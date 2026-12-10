@@ -33,6 +33,12 @@
 - `e669b76` 的源码、Dart 分析、格式及 11 项隔离 SSH 验证通过。Android 通过构建、APK 静态核验和安装，但 `am start -W` 在 10.454 秒后返回系统等待超时。启动前可用内存约 2.5 GB，旧脚本提前结束，崩溃、退出原因和后续首帧均缺少证据。 [第二轮托管运行](https://github.com/koajsj/PocketOps/actions/runs/48491199514)
 - 冒烟现保留同一次启动的系统首帧事件，核对启动后的 PID 和前台 Activity。遇启动等待超时时继续有界观察，失败时收集退出历史与日志。 [AOSP 首帧事件](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/services/core/java/com/android/server/wm/ActivityMetricsLogger.java)
 
+## 本轮托管证据
+
+- `1066aec` 的 Release 演练生成并核验了临时签名的 AOT APK，API 36 的 16 KiB 模拟器首帧为 2.570 秒，进程保持存活。后续设备授权检查超时，完整设备验收失败。APK SHA-256 为 `ce670330219a8d2726113a0f577a9e17529166915a279b951d7127245ed9deac`，演练只保留审查材料。 [Release 演练](https://github.com/koajsj/PocketOps/actions/runs/48502988035)
+- 同一演练取得 65 个 APK ZIP 文件、4 个原生库、34 个 Pub 运行时可达依赖、48 个 Maven 解析组件和 108 个 Flutter 通知标签的证据。引擎、Dart、Skia、ICU、BoringSSL 和字体的固定来源已观察。仍缺完整的 91 个组件审查记录，当前 CycloneDX 的闭包状态为 incomplete。 [依赖和许可](LICENSE_COMPLIANCE.md)
+- `47bef3a` 的托管 Dart 分析及 12 项隔离 SSH 检查通过。源码格式差异由 runner 生成，本地应用该差异后由后续提交复核。 [分支 CI](https://github.com/koajsj/PocketOps/actions/runs/48504174882)
+
 ## 发布门槛
 
 - 最近完成的界面迭代经过 GitHub 托管检查。提交 `9e2c1bf` 的源码、Dart 分析和格式、11 项隔离 SSH 验收以及 Debug APK 的安装与冷启动通过。该次模拟器记录首帧 7.412 秒，APK SHA-256 为 `22b7e4f57c07c29bdff0a247b47118b8a792d9f1a0290607a5f06b2f61575f4e`。 [运行与报告](https://github.com/koajsj/PocketOps/actions/runs/48499305017)

@@ -173,7 +173,9 @@ class _FileBrowserPageState extends State<FileBrowserPage> {
         directory!.path,
         entry,
         (count, size) {
-          if (!mounted || id != operation || activity == _FileActivity.cancelling)
+          if (!mounted ||
+              id != operation ||
+              activity == _FileActivity.cancelling)
             return;
           if (activity != _FileActivity.transferring) {
             widget.onDownloadState(FileViewState.transferring);
@@ -202,13 +204,15 @@ class _FileBrowserPageState extends State<FileBrowserPage> {
       });
       setState(
         () => message = switch (status) {
-          DownloadStatus.verified => '已保存${name == null ? '' : '「$name」'}，本地大小和 SHA-256 回读一致。',
+          DownloadStatus.verified =>
+            '已保存${name == null ? '' : '「$name」'}，本地大小和 SHA-256 回读一致。',
           DownloadStatus.cancelled => '下载已取消。',
           DownloadStatus.timeout => '下载超时，目标目录未开始写入。',
           DownloadStatus.permission => '本机目录拒绝访问。',
-          DownloadStatus.unknown => name == null
-              ? '保存结果未知，请检查目标目录是否有未完成的新文件。'
-              : '保存结果未知，请检查目标目录中的「$name」。',
+          DownloadStatus.unknown =>
+            name == null
+                ? '保存结果未知，请检查目标目录是否有未完成的新文件。'
+                : '保存结果未知，请检查目标目录中的「$name」。',
           DownloadStatus.failed => '下载失败，请检查存储空间和目录权限。',
         },
       );
@@ -365,7 +369,9 @@ class _FileBrowserPageState extends State<FileBrowserPage> {
                     onPressed: busy
                         ? null
                         : () => setState(() => showHidden = !showHidden),
-                    icon: Icon(showHidden ? Icons.visibility : Icons.visibility_off),
+                    icon: Icon(
+                      showHidden ? Icons.visibility : Icons.visibility_off,
+                    ),
                   ),
                   PopupMenuButton<FileSort>(
                     tooltip: '排序方式',
@@ -375,7 +381,10 @@ class _FileBrowserPageState extends State<FileBrowserPage> {
                     itemBuilder: (context) => const [
                       PopupMenuItem(value: FileSort.name, child: Text('按名称')),
                       PopupMenuItem(value: FileSort.size, child: Text('按大小')),
-                      PopupMenuItem(value: FileSort.modified, child: Text('按修改时间')),
+                      PopupMenuItem(
+                        value: FileSort.modified,
+                        child: Text('按修改时间'),
+                      ),
                     ],
                   ),
                 ],
@@ -403,19 +412,26 @@ class _FileBrowserPageState extends State<FileBrowserPage> {
                 else
                   LinearProgressIndicator(semanticsLabel: current.label),
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 4,
+                  ),
                   child: Row(
                     children: [
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Semantics(liveRegion: true, child: Text(current.label)),
+                            Semantics(
+                              liveRegion: true,
+                              child: Text(current.label),
+                            ),
                             if (current == _FileActivity.transferring)
                               ValueListenableBuilder<int>(
                                 valueListenable: copied,
-                                builder: (context, count, _) =>
-                                    Text('${_fileSize(count)} / ${_fileSize(total)}'),
+                                builder: (context, count, _) => Text(
+                                  '${_fileSize(count)} / ${_fileSize(total)}',
+                                ),
                               ),
                           ],
                         ),
@@ -439,7 +455,10 @@ class _FileBrowserPageState extends State<FileBrowserPage> {
                     description: failedPath != null && result != null
                         ? '以下为上次打开的目录。'
                         : null,
-                    action: failedPath != null && !busy && widget.connection.isActive
+                    action:
+                        failedPath != null &&
+                            !busy &&
+                            widget.connection.isActive
                         ? TextButton(
                             onPressed: () => _load(failedPath!),
                             child: const Text('重新读取目录'),
@@ -486,9 +505,9 @@ class _FileBrowserPageState extends State<FileBrowserPage> {
                   : '权限 ${(entry.mode! & 4095).toRadixString(8).padLeft(4, '0')}';
               final time = entry.modified == null
                   ? '时间未知'
-                  : DateTime.fromMillisecondsSinceEpoch(
-                      entry.modified! * 1000,
-                    ).toLocal().toString();
+                  : DateTime.fromMillisecondsSinceEpoch(entry.modified! * 1000)
+                        .toLocal()
+                        .toString();
               final allowed = entry.canRead(maxDownloadBytes);
               final canPreview = entry.canRead(maxPreviewBytes);
               final detail = entry.regularFile && !allowed
@@ -513,9 +532,7 @@ class _FileBrowserPageState extends State<FileBrowserPage> {
                   '${entry.size == null ? '大小未知' : _fileSize(entry.size!)} · $mode\n$time$detail',
                 ),
                 onTap: !busy && entry.directory && !entry.symlink
-                    ? () => _load(
-                        ReadOnlyFiles.join(result.path, entry.name),
-                      )
+                    ? () => _load(ReadOnlyFiles.join(result.path, entry.name))
                     : !busy && canPreview
                     ? () => _preview(entry)
                     : null,

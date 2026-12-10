@@ -188,7 +188,8 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
               TextFormField(
                 maxLength: 128,
                 onChanged: (text) => unit = text.trim(),
-                validator: (_) => unit.isEmpty || template.withUnit(unit) != null
+                validator: (_) =>
+                    unit.isEmpty || template.withUnit(unit) != null
                     ? null
                     : '请输入以字母或数字开头的服务单元名称。',
                 autovalidateMode: AutovalidateMode.onUserInteraction,
@@ -275,8 +276,7 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
                   prefix.length > 64)) {
       setState(() {
         _candidates = const [];
-        _completionStatus =
-            '可补全首个命令名和以 /、./、../ 开头的路径。路径有空格时可加单引号，光标放在引号内。';
+        _completionStatus = '可补全首个命令名和以 /、./、../ 开头的路径。路径有空格时可加单引号，光标放在引号内。';
       });
       return;
     }
@@ -360,9 +360,7 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
       _completionDraft = value;
       _completionRange = (start: start, end: end, quoted: false);
       _candidates = words;
-      _completionStatus = words.isEmpty
-          ? '离线目录中没有匹配词。'
-          : '离线目录建议 · 选择后替换当前词';
+      _completionStatus = words.isEmpty ? '离线目录中没有匹配词。' : '离线目录建议 · 选择后替换当前词';
     });
   }
 

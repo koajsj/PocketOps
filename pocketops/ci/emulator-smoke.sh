@@ -152,7 +152,7 @@ printf '%s\n' 'startup=VERIFIED' >> "$report"
 if [[ "$device_acceptance" == --device-acceptance ]]; then
   if ! python3 "$(dirname "$0")/emulator-acceptance.py" "$adb" "$report"; then
     # The harness records sanitized assertion labels and never publishes UI field contents.
-    grep -E '^(deviceAcceptance|hostedMandatory)=' "$report" >&2 || true
+    grep -E '^(credentialPhase|credentialSurface|deviceAcceptance|hostedMandatory)=' "$report" >&2 || true
     fail_smoke 'device acceptance failed; see the assertion above or the retained report'
   fi
   printf '%s\n' 'scope=installation, startup and observed hosted device acceptance checks; see coverage entries' >> "$report"

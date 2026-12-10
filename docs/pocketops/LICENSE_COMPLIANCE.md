@@ -25,6 +25,10 @@ PocketOps 的组合应用采用 GNU AGPL-3.0。[原文](../../LICENSE)、[上游
 
 Hosted 依赖的版本和归档 SHA-256 来自锁文件。提交的候选清单结合远端 LICENSE/NOTICE 与 Pub 图复核。quiver 3.2.2 的独立 NOTICE 要保留，dartssh2 的 MIT 与内嵌 bcrypt 的 BSD / ISC 声明分别保留，sky_engine 的多许可证聚合要对照实际 Flutter 引擎来源和 APK 通知。clock 1.1.3 的 Apache-2.0 正文不能证明组件版权持有人。
 
+## Release 演练取证
+
+`1066aec` 的 Release APK 取证匹配了 37 个既有 Pub 许可文本记录。Flutter 本地化和测试 SDK 包仍需以固定框架来源复核。Maven 两个无源 JAR 的节点是 `kotlin-stdlib-common@2.4.10` 和 `kotlinx-coroutines-bom@1.7.1`，在该变体仅有元数据，未观察到对应 APK 条目。六个 Flutter Maven 工件仍由引擎来源对账。91 个组件的完整许可处置、108 个 Flutter 通知标签的来源映射及对应源码清单仍待审核。 [Release 演练](https://github.com/koajsj/PocketOps/actions/runs/48502988035)
+
 ## 发布所需证据
 
 [APK 闭包核验脚本](../../pocketops/ci/review-apk-closure.py) 为候选 APK 产出实际材料清单、CycloneDX、许可矩阵和待补证据。原始 LICENSE、NOTICE 和 AAR/JAR 内嵌文本先按摘要记录。POM 许可声明用于追溯，最终结论还须有实际制品与对应发布源码支持。Flutter 生成的 APK 通知必须按实际解压内容逐标签复核，字体剪裁前后的散列需要保留。历史记录由 APK、有效依赖图和归档实际路径再核对。来源候选不具备 CLEARED 状态。

@@ -305,7 +305,10 @@ class _ManagementPageState extends State<ManagementPage> {
               title: const Text('原始读数'),
               children: [
                 SelectableText(
-                  visible.split('\n').where((line) => !line.startsWith('BOOT ')).join('\n'),
+                  visible
+                      .split('\n')
+                      .where((line) => !line.startsWith('BOOT '))
+                      .join('\n'),
                 ),
               ],
             )

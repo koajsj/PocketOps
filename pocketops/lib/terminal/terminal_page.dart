@@ -316,9 +316,7 @@ class _TerminalPageState extends State<TerminalPage> {
           ),
           IconButton(
             tooltip: _tabs.length >= _limit ? '最多同时打开三个终端' : '新建终端',
-            onPressed: _opening || !widget.connection.isActive
-                ? null
-                : _open,
+            onPressed: _opening || !widget.connection.isActive ? null : _open,
             icon: _opening
                 ? const SizedBox(
                     width: 20,
@@ -363,9 +361,7 @@ class _TerminalPageState extends State<TerminalPage> {
                 ),
                 const SizedBox(width: 8),
                 TextButton(
-                  onPressed: !_draftSendable(value)
-                      ? null
-                      : active.sendDraft,
+                  onPressed: !_draftSendable(value) ? null : active.sendDraft,
                   child: const Text('发送文本'),
                 ),
               ],
@@ -380,9 +376,7 @@ class _TerminalPageState extends State<TerminalPage> {
             TextButton(
               onPressed: active.isClosed
                   ? null
-                  : () => setState(
-                      () => active.showDraft = !active.showDraft,
-                    ),
+                  : () => setState(() => active.showDraft = !active.showDraft),
               child: Text(active.showDraft ? '收起草稿' : '中文草稿'),
             ),
             Semantics(
@@ -446,9 +440,7 @@ class _TerminalPageState extends State<TerminalPage> {
               (label: 'Delete', key: TerminalKey.delete),
             ])
               TextButton(
-                onPressed: active.isClosed
-                    ? null
-                    : () => active.key(key.key),
+                onPressed: active.isClosed ? null : () => active.key(key.key),
                 child: Text(key.label),
               ),
           ],

@@ -64,6 +64,7 @@ class SystemSample {
     final percent = _counter('ROOT');
     return percent == null ? null : percent / 100;
   }
+
   double? get memoryUsage {
     final total = memoryKiB;
     final available = availableKiB;

@@ -392,5 +392,8 @@ Widget _field(
 
 Widget _failure(BuildContext context, String text) => Semantics(
   liveRegion: true,
-  child: Text(text, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+  child: Text(
+    text,
+    style: TextStyle(color: Theme.of(context).colorScheme.error),
+  ),
 );

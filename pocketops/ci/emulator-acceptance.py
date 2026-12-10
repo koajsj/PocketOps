@@ -48,8 +48,9 @@ def wait_for(probe, reason, seconds=25):
 
 
 class Device:
-    def __init__(self, adb):
+    def __init__(self, adb, report):
         self.adb = adb
+        self.report = report
 
     def shell(self, *args, check=True):
         return run(self.adb, "shell", shlex.join(args), check=check).stdout.decode().strip()
@@ -106,21 +107,29 @@ class Device:
         wait_for(lambda: marker in self.shell("dumpsys", "input_method"),
                  f"Android keyboard did not become {'visible' if visible else 'hidden'}", seconds=10)
 
-    def confirmation(self, *, cancel=False):
+    def confirmation(self, phase, *, cancel=False):
         def visible():
-            return re.search(r"topResumedActivity=.*ConfirmLockPassword", self.shell(
-                "dumpsys", "activity", "activities"))
+            activity = self.shell("dumpsys", "activity", "activities")
+            if re.search(r"topResumedActivity=.*com\.android\.settings/[^ }]*ConfirmLockPassword", activity):
+                return "settings-credential"
+            # The credential intent can use SystemUI's BiometricPrompt window
+            # while Settings remains the resumed activity.
+            windows = self.shell("dumpsys", "window", "windows")
+            if re.search(r"mCurrentFocus=Window\{[^}]* BiometricPrompt\}", windows):
+                return "systemui-credential"
+            return None
 
-        wait_for(visible, "system credential prompt did not appear", seconds=20)
-        time.sleep(0.6)
+        print(f"credentialPhase={phase}", file=self.report, flush=True)
+        surface = wait_for(visible, f"{phase}: system credential prompt did not appear", seconds=20)
+        print(f"credentialSurface={surface}", file=self.report, flush=True)
         if cancel:
             self.keys("KEYCODE_BACK")
             time.sleep(0.7)
             if visible():
                 self.keys("KEYCODE_BACK")
+            wait_for(lambda: not visible(), f"{phase}: system prompt did not dismiss", seconds=8)
         else:
-            self.text(PIN)
-            self.keys("KEYCODE_ENTER")
+            self.keys(*(f"KEYCODE_{digit}" for digit in PIN), "KEYCODE_ENTER")
 
     def launch(self):
         self.shell("am", "start", "-n", f"{PACKAGE}/.MainActivity")
@@ -298,7 +307,7 @@ def acceptance(device, ssh, report):
     output = device.shell("locksettings", "set-pin", PIN)
     require("Pin set" in output, "emulator did not provision its synthetic PIN")
     device.save_dialog(ssh.password)
-    device.confirmation()
+    device.confirmation("initial-save")
     device.expect("凭据已加密保存。")
     passed("credentialGeneration", "unsecured save denied; Android confirmation and production Keystore save succeeded")
 
@@ -331,7 +340,7 @@ def acceptance(device, ssh, report):
     device.expect("主机公钥已保存，请重新连接。")
 
     device.tap("连接")
-    device.confirmation(cancel=True)
+    device.confirmation("cancelled-unlock", cancel=True)
     device.expect("已取消设备授权。")
     require(ssh.counts()[1:] == (0, 0) and device.decryptions(debug) in (None, 0),
             "cancelled Android confirmation released a credential")
@@ -346,7 +355,7 @@ def acceptance(device, ssh, report):
     require(device.shell("pidof", PACKAGE) != previous_pid, "application process did not restart")
     device.select_profile()
     device.tap("连接")
-    device.confirmation()
+    device.confirmation("process-restart-unlock")
     device.expect("打开终端")
     require(ssh.counts()[1:] == (1, 1) and device.decryptions(debug) in (None, 1),
             "verified-host reconnect did not authenticate exactly once")
@@ -359,7 +368,7 @@ def acceptance(device, ssh, report):
     device.tap("断开连接")
     device.expect("PocketOps")
     device.save_dialog(ssh.password)
-    device.confirmation()
+    device.confirmation("rotate-credential")
     device.expect("凭据已加密保存。")
     if adb_root:
         original, rotated = inspect_row(device, path, ssh.password)
@@ -406,7 +415,7 @@ def acceptance(device, ssh, report):
     passed("changedHostBlocked", evidence)
 
     device.save_dialog(ssh.password)
-    device.confirmation()
+    device.confirmation("re-enroll-before-delete")
     device.expect("凭据已加密保存。")
     if aliases_available:
         _, replacement = inspect_row(device, path, ssh.password)
@@ -444,7 +453,7 @@ def reconnect(device, ssh, debug):
     accepted = ssh.counts()[2]
     before_calls = device.decryptions(debug)
     device.tap("连接")
-    device.confirmation()
+    device.confirmation("reconnect-unlock")
     device.expect("打开终端")
     require(ssh.counts()[2] == accepted + 1, "expected the current vault record to authenticate")
     if debug:
@@ -456,7 +465,7 @@ def blocked_read(device, ssh, debug, *, expected_calls):
     before_auth = ssh.counts()[1:]
     before_calls = device.decryptions(debug)
     device.tap("连接")
-    device.confirmation()
+    device.confirmation("unusable-credential")
     device.expect("凭据无法读取或私钥格式不受支持，请重新录入。")
     after_calls = device.decryptions(debug)
     require(ssh.counts()[1:] == before_auth, "unavailable vault credential reached password authentication")
@@ -497,9 +506,9 @@ def terminal_acceptance(device, ssh, passed, report):
 def main():
     require(os.environ.get("GITHUB_ACTIONS") == "true" and os.environ.get("RUNNER_OS") == "Linux"
             and os.environ.get("ANDROID_SERIAL") == "emulator-5554", "expected the hosted disposable emulator")
-    device = Device(sys.argv[1])
-    require(device.shell("getprop", "ro.kernel.qemu") == "1", "expected a virtual Android device")
     with Path(sys.argv[2]).open("a") as report, tempfile.TemporaryDirectory(prefix="pocketops-device-", dir="/tmp") as directory:
+        device = Device(sys.argv[1], report)
+        require(device.shell("getprop", "ro.kernel.qemu") == "1", "expected a virtual Android device")
         ssh = LoopbackSsh(Path(directory))
         try:
             mandatory_complete = acceptance(device, ssh, report)
