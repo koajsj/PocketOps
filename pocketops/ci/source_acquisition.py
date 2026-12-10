@@ -1,6 +1,8 @@
 """Read published source archives as data and verify the exact bytes on hosted CI."""
 
 import ast
+import hashlib
+import json
 import re
 import shutil
 import stat
@@ -31,6 +33,7 @@ def download(url, destination, *, timeout=120):
     return subprocess.run([
         "curl", "--disable", "--fail", "--silent", "--show-error", "--location", "--max-redirs", "4",
         "--proto", "=https", "--proto-redir", "=https", "--connect-timeout", "15",
+        "--retry", "2", "--retry-max-time", str(timeout),
         "--max-time", str(timeout), "--max-filesize", "1073741824",
         "--output", str(destination), "--", url,
     ], capture_output=True).returncode
@@ -145,12 +148,21 @@ def verify_observed_source(ref, item, observed):
             "SOURCE_AND_NOTICES_VERIFIED", "INPUT_OBSERVED_PENDING_REVIEW"}):
         raise SystemExit(f"Required locked or SDK source was not observed: {ref}")
     if materialized and (strict or item["source"] == observed["source"]):
-        if any(item[key] != observed[key] for key in ("source", "sha256", "revision")):
+        hash_key = "archiveTreeSha256" if is_gitiles_archive(observed["source"], observed["revision"]) else "sha256"
+        if (not SHA256.fullmatch(item.get(hash_key, ""))
+                or any(item.get(key) != observed.get(key) for key in ("source", hash_key, "revision"))):
             raise SystemExit(f"Reviewed source does not match observed upstream input: {ref}")
 
 
+def is_gitiles_archive(url, revision):
+    parts = urlsplit(url)
+    return (bool(re.fullmatch(r"[a-z0-9.-]+\.googlesource\.com", parts.hostname or ""))
+            and bool(re.fullmatch(r"[0-9a-f]{40}", revision))
+            and parts.path.endswith(f"/+archive/{revision}.tar.gz"))
+
+
 def inspect_archive(path, *, check_distribution=False, collect_notices=False, notice_depth=1,
-                    materialize_to=None, source_paths=()):
+                    materialize_to=None, source_paths=(), tree_entries=None):
     prefixes = {PurePosixPath(item) for item in source_paths}
     if any(prefix.is_absolute() or ".." in prefix.parts or not prefix.parts
            or prefix.as_posix() not in source_paths for prefix in prefixes):
@@ -159,9 +171,10 @@ def inspect_archive(path, *, check_distribution=False, collect_notices=False, no
     notices = {}
     seen = set()
     selected_size = 0
+    tree_size = 0
 
-    def inspect_member(name, size, kind, open_content, executable=False):
-        nonlocal selected_size
+    def inspect_member(name, size, kind, open_content, executable=False, link=None):
+        nonlocal selected_size, tree_size
         relative = PurePosixPath(name)
         if (relative.is_absolute() or ".." in relative.parts or "\\" in name
                 or any(ord(character) < 32 for character in name)):
@@ -173,6 +186,17 @@ def inspect_archive(path, *, check_distribution=False, collect_notices=False, no
         seen.add(relative)
         if len(seen) > 500_000:
             raise SystemExit("Too many entries in a source archive")
+        if tree_entries is not None:
+            value = link
+            if kind == "file":
+                tree_size += size
+                if tree_size > 2 * 1024 * 1024 * 1024:
+                    raise SystemExit("Gitiles archive exceeds source tree size limit")
+                with open_content() as content:
+                    value = hashlib.file_digest(content, "sha256").hexdigest()
+            elif kind not in {"directory", "symlink"}:
+                raise SystemExit(f"Unsupported Gitiles archive member: {name}")
+            tree_entries[relative.as_posix()] = (kind, executable, size, value)
         selected = {prefix for prefix in prefixes if relative == prefix or prefix in relative.parents}
         if check_distribution and (not prefixes or selected):
             if kind not in {"file", "directory"} or EXCLUDED.search(name):
@@ -206,6 +230,8 @@ def inspect_archive(path, *, check_distribution=False, collect_notices=False, no
         return extension, notices
 
     if zipfile.is_zipfile(path):
+        if tree_entries is not None:
+            raise SystemExit("Expected a tar archive for Gitiles source")
         with zipfile.ZipFile(path) as archive:
             for member in archive.infolist():
                 mode = stat.S_IFMT(member.external_attr >> 16)
@@ -217,9 +243,9 @@ def inspect_archive(path, *, check_distribution=False, collect_notices=False, no
         with tarfile.open(path, mode="r:*") as archive:
             suffix = ".tar"
             for member in archive:
-                kind = "directory" if member.isdir() else "file" if member.isfile() else "special"
+                kind = "directory" if member.isdir() else "file" if member.isfile() else "symlink" if member.issym() else "special"
                 inspect_member(member.name, member.size, kind, lambda: archive.extractfile(member),
-                               bool(member.mode & 0o111))
+                               bool(member.mode & 0o111), member.linkname if member.issym() else None)
     except tarfile.TarError as error:
         raise SystemExit("Unsupported source archive format") from error
     with path.open("rb") as content:
@@ -231,3 +257,12 @@ def inspect_archive(path, *, check_distribution=False, collect_notices=False, no
     elif magic == b"\xfd7zXZ\x00":
         suffix = ".tar.xz"
     return complete(suffix)
+
+
+def archive_tree_sha256(entries):
+    if not entries:
+        raise SystemExit("Empty Gitiles source archive")
+    # Bind path, object type, executable bit, size and file bytes or link
+    # target. Archive ordering, gzip headers, owners and timestamps can vary.
+    manifest = json.dumps(entries, sort_keys=True, ensure_ascii=True, separators=(",", ":"))
+    return hashlib.sha256(manifest.encode("ascii")).hexdigest()

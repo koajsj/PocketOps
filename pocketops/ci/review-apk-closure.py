@@ -16,6 +16,7 @@ from apk_evidence import (FLUTTER_ASSETS, FONT_SUFFIXES, LEGAL_NAME, NOTICE_PATH
 REVIEW = Path("docs/pocketops/release/source-inputs.json")
 SOURCE_ROOT = REVIEW.parent
 PUB_LICENSE_REVIEW = Path("docs/pocketops/pub-license-evidence.json")
+FLUTTER_LICENSE_SEPARATOR = "\n" + "-" * 80 + "\n"
 SIGNATURES = {
     "debug": {"DEBUG-SIGNED"},
     "release": {"DEBUG-SIGNED", "DEVICE-PREVIEW-SIGNED", "RELEASE-KEY-SIGNED"},
@@ -59,13 +60,37 @@ def dex_classes(data):
 
 def flutter_sections(text):
     sections = defaultdict(set)
-    for block in text.split("\n" + "-" * 80 + "\n"):
+    for block in text.split(FLUTTER_LICENSE_SEPARATOR):
         labels, separator, license_text = block.lstrip("\n").partition("\n\n")
         require(separator and labels.strip() and license_text.strip(), "Malformed Flutter notice section")
         digest = sha256(license_text.strip().encode())
         for label in labels.splitlines():
             sections[label].add(digest)
     return {label: sorted(digests) for label, digests in sorted(sections.items())}
+
+
+def flutter_notice_sources(pub):
+    # Reconcile the pinned Flutter collector's selected package files with the
+    # emitted APK sections. The SDK's sky_engine LICENSE contains many labels.
+    sources = defaultdict(lambda: defaultdict(list))
+    for ref, record in sorted(pub.items()):
+        legal = {notice["name"]: notice for notice in record["notices"]}
+        selected = legal.get("NOTICES") or legal.get("LICENSE")
+        if selected is None:
+            continue
+        package = ref.removeprefix("pkg:pub/").split("@", 1)[0]
+        sections = notice_bytes(selected).decode("utf-8").split(FLUTTER_LICENSE_SEPARATOR)
+        source = {"componentRef": ref, "file": selected["name"], "fileSha256": selected["sha256"]}
+        for block in sections:
+            labels, separator, body = block.partition("\n\n")
+            if len(sections) == 1 or not separator:
+                labels, body = package, block
+            digest = sha256(body.strip().encode())
+            for label in labels.splitlines():
+                inputs = sources[label][digest]
+                if source not in inputs:
+                    inputs.append(source)
+    return {label: dict(digests) for label, digests in sources.items()}
 
 
 def archive_assets(apk, build, evidence_dir):
@@ -416,6 +441,7 @@ def main():
     classes, apk_legal, flutter = archive_assets(args.apk, build, evidence_dir)
     require(report["flutterNoticesSha256"] == sha256(flutter), "APK Flutter notices differ from inspection")
     flutter_labels = flutter_sections(flutter.decode("utf-8"))
+    notice_sources = flutter_notice_sources(pub)
     rows, support = rows_for_inputs(pub, maven, build, classes, flutter_labels)
     support["APK"] = [*sorted(apk_legal.items()), (NOTICE_PATH + " (decompressed)", flutter)]
     maven_payloads = defaultdict(list)
@@ -437,6 +463,11 @@ def main():
                 rows["flutter-engine"]["apkPaths"].append(name)
     gaps = [f"缺少 APK 文件的字节级来源证明 `{name}`" for name, item in origins.items()
             if item["kind"].startswith("unmatched-")]
+    observed_pairs = {(label, digest) for label, digests in flutter_labels.items() for digest in digests}
+    input_pairs = {(label, digest) for label, digests in notice_sources.items() for digest in digests}
+    if observed_pairs != input_pairs:
+        gaps.append(f"Flutter 通知与 SDK 和 Pub 输入不一致：APK 独有 {len(observed_pairs - input_pairs)} 项，"
+                    f"输入独有 {len(input_pairs - observed_pairs)} 项")
     links = native_links(report["nativeElf"], build["androidSystemLibraryStubs"])
     gaps.extend(f"缺少 ELF 动态依赖来源 `{name}` → `{dependency}`"
                 for name, dependencies in links.items() for dependency, link in dependencies.items()
@@ -458,7 +489,7 @@ def main():
         "artifactManifest": [{key: item[key] for key in ("ref", "filename", "sha256")}
                              for item in maven["artifacts"]],
         "buildClasspath": build_gradle, "pubGraph": input_digests["pub-dependencies.json"],
-        "mavenGraph": maven["modules"], "notices": flutter_labels,
+        "mavenGraph": maven["modules"], "notices": flutter_labels, "noticeSources": notice_sources,
         "apkLegal": {name: sha256(data) for name, data in apk_legal.items()},
         "fontArchive": font_archive, "fontInputs": build["materialFontInputs"],
         "androidSystemLibraryStubs": build["androidSystemLibraryStubs"],
@@ -473,6 +504,7 @@ def main():
                 "closureSha256": closure_hash, "inputDigests": input_digests, "entries": entries,
                 "entryInventorySha256": canonical_hash(entries), "nativeAndFontOrigins": origins,
                 "nativeElf": report["nativeElf"], "nativeLinks": links, "flutterNoticeSections": flutter_labels,
+                "flutterNoticeSources": notice_sources,
                 "materialFontArchiveReceipt": font_archive,
                 "components": rows, "gaps": gaps, "status": "BLOCKED" if gaps else "REVIEWED"}
     write_reports(output, report, observed, maven, rows, support, gaps, evidence)

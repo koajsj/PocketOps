@@ -11,7 +11,8 @@ from pathlib import Path, PurePosixPath
 
 from source_acquisition import (
     DARTSSH_MANIFEST, DARTSSH_REF, DARTSSH_REVISION, ENGINE_SOURCE_CHECKOUTS, deps_git_checkouts,
-    digest, download, engine_archive_urls, file_checksums, inspect_archive, locked_pub_sources,
+    archive_tree_sha256, digest, download, engine_archive_urls, file_checksums, inspect_archive,
+    is_gitiles_archive, locked_pub_sources,
 )
 
 audit = Path(sys.argv[1])
@@ -89,7 +90,10 @@ def observe_input(label, revision, url, *, font_asset=False, source_archive=Fals
                 }
             return record, notices
         if source_archive:
-            _, notices = inspect_archive(upstream, collect_notices=True, notice_depth=2)
+            tree = {} if is_gitiles_archive(url, revision) else None
+            _, notices = inspect_archive(upstream, collect_notices=True, notice_depth=2, tree_entries=tree)
+            if tree is not None:
+                record["archiveTreeSha256"] = archive_tree_sha256(tree)
             record["noticeSha256"] = {name: hashlib.sha256(data).hexdigest() for name, data in notices.items()}
             return record, notices
         return record, {label: upstream.read_bytes()}

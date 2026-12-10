@@ -9,8 +9,8 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from source_acquisition import (
-    DARTSSH_MANIFEST, DARTSSH_REF, DARTSSH_REVISION, SHA256, digest, download, file_checksums,
-    inspect_archive, locked_pub_sources, verify_observed_source,
+    DARTSSH_MANIFEST, DARTSSH_REF, DARTSSH_REVISION, SHA256, archive_tree_sha256, digest, download, file_checksums,
+    inspect_archive, is_gitiles_archive, locked_pub_sources, verify_observed_source,
 )
 
 def component_index(inventory):
@@ -157,12 +157,17 @@ included = Path("upstream-sources")
 with tempfile.TemporaryDirectory() as scratch:
     archive = Path(scratch) / "source"
     for url, entries in sorted(archives.items()):
-        expected_digest = entries[0]["sha256"]
-        if any(item["sha256"] != expected_digest for item in entries):
+        gitiles = is_gitiles_archive(url, entries[0]["revision"])
+        hash_key = "archiveTreeSha256" if gitiles else "sha256"
+        expected_digest = entries[0].get(hash_key, "")
+        if not SHA256.fullmatch(expected_digest) or any(
+                item.get(hash_key) != expected_digest or is_gitiles_archive(url, item["revision"]) != gitiles
+                for item in entries):
             raise SystemExit(f"Conflicting checksums for archive {url}")
         if download(url, archive, timeout=300):
             raise SystemExit(f"Reviewed source archive is unavailable: {url}")
-        if digest(archive) != expected_digest:
+        downloaded_digest = digest(archive)
+        if not gitiles and downloaded_digest != expected_digest:
             raise SystemExit(f"Reviewed source archive has a different SHA-256: {url}")
         shipped = [item for item in entries if item["delivery"] == "archive"]
         paths = sorted({path for item in shipped for path in item.get("sourcePaths", [])})
@@ -170,10 +175,13 @@ with tempfile.TemporaryDirectory() as scratch:
             raise SystemExit(f"Source records disagree on full or selected delivery: {url}")
         hosts_pub = any(item["id"] in pub_sources for item in entries)
         selection = included / expected_digest if paths else None
+        tree = {} if gitiles else None
         extension, original_notices = inspect_archive(
             archive, check_distribution=bool(shipped), collect_notices=True,
-            notice_depth=1 if hosts_pub else 2, materialize_to=selection, source_paths=paths,
+            notice_depth=1 if hosts_pub else 2, materialize_to=selection, source_paths=paths, tree_entries=tree,
         )
+        if tree is not None and archive_tree_sha256(tree) != expected_digest:
+            raise SystemExit(f"Reviewed Gitiles source archive has a different tree SHA-256: {url}")
         if hosts_pub and not original_notices:
             raise SystemExit(f"Reviewed locked Pub archive contains no original attribution: {url}")
         for name, content in original_notices.items():
@@ -182,13 +190,13 @@ with tempfile.TemporaryDirectory() as scratch:
         destination = selection
         if shipped and destination is None:
             included.mkdir(exist_ok=True)
-            destination = included / (expected_digest + extension)
+            destination = included / (downloaded_digest + extension)
             if not destination.exists():
                 with archive.open("rb") as origin, destination.open("xb") as target:
                     shutil.copyfileobj(origin, target)
         for item in entries:
             path = destination.as_posix() if item["delivery"] == "archive" else None
-            receipt.append({**item, "materializedPath": path})
+            receipt.append({**item, "materializedPath": path, "downloadedSha256": downloaded_digest})
         archive.unlink()
 
 output = Path("build-evidence") / "source-acquisition.json"

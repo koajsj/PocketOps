@@ -31,9 +31,13 @@ Hosted 依赖的版本和归档 SHA-256 来自锁文件。提交的候选清单�
 
 复核同轮报告时，先对 35 个锁定 Pub 归档的许可原文逐文件比对取证 SHA-256，再用 Flutter 通知采用的文本摘要对照同名标签。34 个标签的正文全部匹配。`equatable` 标签含两份正文。2026 年版权文本匹配 Pub 归档，2018 年版权文本匹配引擎 DEPS 固定的 `2117551ff3054f8edb1a58f63ffe1832a8d25623`，去掉上游 LICENSE 的标题后正文 SHA-256 为 `0df5a14ed85c453b0fbc330e9f02d473a60e2974e1100571ed6a2790bc6d2d6d`。两个来源均应保留。 [Equatable 固定版本 LICENSE](https://github.com/felangel/equatable/blob/2117551ff3054f8edb1a58f63ffe1832a8d25623/LICENSE)
 
-43 个 Maven 源 JAR 已取得摘要，源 JAR 在该轮取证范围内均无 LICENSE 或 NOTICE。逐组件还需从同版本上游源、二进制制品和有效声明找出原文及归属。正文比对已经完成上述范围，组件分发处置和完整 SBOM 仍待审核。
+实际 APK 的 108 个 Flutter 标签包含 1,708 组标签与正文摘要、1,583 个去重后的正文摘要。按固定 Flutter 收集器从锁定的 Pub 和 SDK 许可输入重新展开，三次历史取证均完全匹配。`sky_engine` 的 SDK 许可原文 SHA-256 为 `0d5050142d6b4605704d8844fcd5656ac23e718cf8f7d1e41149950da5edb4ef`，贡献 73 个标签下的 1,671 组记录。APK 闭包脚本现在保留每组正文的输入包、文件名和原始摘要。SDK 聚合文件到原始第三方源码、版权与通知的映射仍需完成。 [固定版本的 Flutter 许可收集器](https://github.com/flutter/flutter/blob/ae9b586f34a8443573f82ef57c3bf914a908cbf7/packages/flutter_tools/lib/src/license_collector.dart)
+
+同轮 43 个 Maven 源 JAR 的坐标、原始 URL、SHA-256 和实际 APK DEX 类名匹配数已登记。取证深度内各 JAR 都未嵌入许可文件。已对 38 项找到确切上游版本的根许可，其中 29 项为 AndroidX，另外 9 项为 ReLinker、Kotlin、协程、JetBrains Annotations 与 JSpecify。4 项旧版 AndroidX 仍缺已确认的发布源码根，1 项有父 POM 声明。DEX 类名关联用于定位入包代码。逐文件版权、源 JAR 与上游树的等价性和分发处置仍待审阅。 [逐项 Maven 证据](maven-source-license-evidence.tsv) · [AndroidX 发布记录](https://developer.android.com/jetpack/androidx/versions)
 
 `com.google.guava:listenablefuture:1.0` 的 POM 通过 `guava-parent:26.0-android` 继承 Apache-2.0。已核对父 POM 的 SHA-256 `f8698ab46ca996ce889c1afc8ca4f25eb8ac6b034dc898d4583742360016cc04`。发布通知仍需复核该版本原文和版权。 [Maven Central 父 POM](https://repo.maven.apache.org/maven2/com/google/guava/guava-parent/26.0-android/guava-parent-26.0-android.pom)
+
+Material Icons 原始 OTF 已与固定 Flutter 字体归档和 APK 字体裁剪输入对上。Flutter 上游说明该 OTF 使用其字体生成器。当前仍缺该 OTF 的对应授权与源材料。 [Flutter 字体归档更新](https://github.com/flutter/flutter/commit/fb2f4c9cb9b1fc503a6eed81fc21a899cbc31150) · [Flutter 维护者说明](https://github.com/flutter/flutter/issues/103202#issuecomment-1140884493)
 
 ## 发布所需证据
 

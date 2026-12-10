@@ -13,6 +13,10 @@
 
 Gradle 解析与 APK 构建收到明确的依赖仓库 HTTP 429、500、502、503 或 504 时，最多执行三次同一锁定命令，间隔 15–22 秒和 30–37 秒。校验失败、缺失制品和其他错误保留失败状态。Gradle 的诊断没有返回 `Retry-After`，因此使用有界退避。工具链下载沿用 curl 的 HTTP 重试及 SHA-256 校验。
 
+同一固定 Gitiles 源 URL 的 gzip 文件在两次历史演练中出现了不同的传输摘要。对应源码审阅对 Gitiles 使用 `archiveTreeSha256`，绑定归档路径、对象类型、可执行位、文件字节和符号链接目标。实际下载的文件 SHA-256 另记于收据。Pub 锁、Maven 制品及其他固定归档继续核对原始字节 SHA-256。 [首轮源码取证](https://github.com/koajsj/PocketOps/actions/runs/48502988035) · [第二轮源码取证](https://github.com/koajsj/PocketOps/actions/runs/48504821584)
+
+正式标签需要仓库管理员事先配置 `pocketops-beta-signing` 和 `pocketops-beta-release` 的必需审核人，并开启禁止发起者自审。审核通过后由维护者在这两个环境配置精确的 `POCKETOPS_BETA_REVIEWED_COMMIT`。标签预检读取保护规则，签名和发布分别等待所在环境批准。 [GitHub 部署环境文档](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
+
 ## 仓库维护者真机体验包
 
 仓库所有者可在 `main` 手动运行 Android 工作流并启用 `device_preview`。流程使用同一套依赖锁，要求源码、Dart 分析和隔离 SSH 安全检查通过。此模式只构建 Release APK，使用仅本次运行有效的临时签名，并核验合并 Manifest、证书、两个 ABI、16 KiB 对齐和包内许可资源。需要在 16 KiB 模拟器通过安装与启动，才能生成维护者草稿。

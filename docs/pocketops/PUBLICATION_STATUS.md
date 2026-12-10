@@ -10,7 +10,7 @@
 | Android 声明范围 | PARTIAL | 原有安全和主要产品调用链的源码保留。当前是 Flutter + Dart SSH + Kotlin 平台桥。Pub 与 Maven 运行时已用 GitHub 托管解析结果锁定。与最终 APK 对应的完整 Android 许可闭包仍需复核。详见 [Android 闭包](ANDROID_DEPENDENCY_CLOSURE.md) |
 | Rust / FRB | EXCLUDED | Android 功能沿 Flutter/Dart SSH 与 Kotlin 平台桥实现。生产入口与构建声明没有 Rust/FRB 调用链。 |
 | 第三方许可与对应源码 | PARTIAL / BLOCKED | 本地固定许可、原文和归属已提供，dartssh2 已逐文件嵌入。缺实际解析的完整第三方来源、审核通知、SBOM 与对应源码记录。详见 [许可](LICENSE_COMPLIANCE.md) |
-| 远端工作流 | Debug 已验证，Beta 待审 | `9e2c1bf` 的分支运行通过源码、Dart、隔离 SSH 以及 Android 安装与冷启动检查。Release 的 SBOM、对应源码与批准另有独立门槛。详见 [远端流程](SOURCE_BUNDLE.md) |
+| 远端工作流 | PARTIAL | 已有源码、Dart、隔离 SSH、Android 安装与冷启动证据。完整设备验收和公开制品资格见本页最新运行记录。 [远端流程](SOURCE_BUNDLE.md) |
 
 ## 原项目保护
 
@@ -41,9 +41,11 @@
 - `3246376` 的 Android 首次构建遇到 Maven Central 429，重跑完成构建、安装与冷启动。报告记录 Settings 已接收凭据确认请求，脚本仍未识别系统弹层。 [重跑报告](https://github.com/koajsj/PocketOps/actions/runs/48506472664/attempts/2)
 - `8882d35` 的源码、Dart 分析和格式、12 项隔离 SSH 检查均通过。Debug APK 完成签名、两 ABI、16 KiB 检查及模拟器冷启动，首帧 6.311 秒。CI 已识别 API 36 的 SystemUI 凭据弹层，首次凭据保存的成功提示仍未出现，完整设备验收失败。APK SHA-256 为 `a916ac75d7557dffe92f152b9d4d7610d2b8ae6abe8a4d557a7e2171b93f207c`。 [分支报告](https://github.com/koajsj/PocketOps/actions/runs/48508771229)
 - `486f980` 的前两次 Android 任务在解析 Kotlin 插件 BOM 时收到 Maven Central HTTP 429。第三次成功构建并通过 Debug APK 核验，API 36 的 16 KiB 模拟器首帧 9.859 秒。实际 SystemUI PIN 输入框获得焦点后，首次加密保存、密文行与应用 UID、Keystore 别名归属、未知主机零认证和取消授权均通过。进程重启后的 Android 授权返回成功，但「打开终端」未出现。该次报告缺少重启后的解密结果和 SSH 计数，完整验收仍失败。APK SHA-256 为 `5586613e02fbfb90af6df39feaacef5685a324a1758a90466f34965d33da9d91`。 [第三次运行](https://github.com/koajsj/PocketOps/actions/runs/48510648267/attempts/3)
+- `cb2584b` 的源码、Dart 和 12 项隔离 SSH 检查通过。Debug APK 在 API 36 的 16 KiB 模拟器完成安装，`am start -W` 等待超时后观察到同一次启动首帧 17.561 秒，进程和前台 Activity 均存在。重启后 Android 返回 `prompt-approved` 和 `decrypt-succeeded`，OpenSSH 密码请求与接受数均为 0。Flutter 引擎交给 MethodChannel 的只读回包在旧路径被调用方原地清零，异常发生在发送密码之前。凭据桥现返回可由调用方清零的独立缓冲。 [Android 运行报告](https://github.com/koajsj/PocketOps/actions/runs/48516957825) · [固定 Flutter 引擎实现](https://github.com/flutter/flutter/blob/4d35714800b9266b6693a58e1225ecd7e9e45ed7/engine/src/flutter/lib/ui/window/platform_message_response_dart.cc)
 
 ## 发布门槛
 
 - 最近完成的界面迭代经过 GitHub 托管检查。提交 `9e2c1bf` 的源码、Dart 分析和格式、11 项隔离 SSH 验收以及 Debug APK 的安装与冷启动通过。该次模拟器记录首帧 7.412 秒，APK SHA-256 为 `22b7e4f57c07c29bdff0a247b47118b8a792d9f1a0290607a5f06b2f61575f4e`。 [运行与报告](https://github.com/koajsj/PocketOps/actions/runs/48499305017)
 - 维护者可在 `main` 手动勾选 `beta_rehearsal`。该流程生成与 Beta 使用同一版本规则的 Release AOT 包，以临时 Android Debug 证书签名，核对签名、合并 Manifest、ELF 和实际 APK 的许可输入，并保留逐项审查材料。报告中的缺口必须逐项处理。
 - 正式标签要求准确提交已通过分支 CI，审核人批准同一 SHA，Release 的许可和对应源码可复核。最终发布 job 检查标签、制品交接、所有 Release 资产的字节数与 SHA-256。物理设备结果单独列于[验收矩阵](acceptance-matrix.md)。
+- 2026-12-10 通过 GitHub 环境 API 核对，仓库尚无签名和公开发布环境。管理员需在许可、对应源码与设备验收完成后配置环境审核人及精确提交批准。 [仓库部署环境设置](https://github.com/koajsj/PocketOps/settings/environments)

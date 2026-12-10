@@ -37,11 +37,15 @@ class CredentialVault {
 
   // Called exclusively by a verified hop. The attempt is checked again after
   // the platform returns, before any bytes reach authentication.
-  Future<Uint8List?> openVerified(Profile profile, String attempt) =>
-      _channel.invokeMethod<Uint8List>('openVerified', {
-        ..._identity(profile),
-        'attempt': attempt,
-      });
+  Future<Uint8List?> openVerified(Profile profile, String attempt) async {
+    final bytes = await _channel.invokeMethod<Uint8List>('openVerified', {
+      ..._identity(profile),
+      'attempt': attempt,
+    });
+    // Flutter wraps platform replies in read-only buffers. The caller must
+    // own a writable copy so it can wipe the bytes on every exit path.
+    return bytes == null ? null : Uint8List.fromList(bytes);
+  }
 
   Future<void> cancel(String attempt) =>
       _channel.invokeMethod<void>('cancel', attempt);

@@ -24,6 +24,7 @@ docs/pocketops/implementation-status.md	文档	用法、架构、验收或发布
 docs/pocketops/legacy-license-dispositions.csv	清单或锁	依赖、许可或审查索引 legacy-license-dispositions.csv	MECHANICALLY_CHECKED	—	无	路径、行数、版本、摘要或字段交叉复核
 docs/pocketops/linux-docker.md	文档	用法、架构、验收或发布约定 linux-docker.md	FULLY_REVIEWED	—	无	目录、链接及与实现的对应关系
 docs/pocketops/local-static-audit.md	文档	用法、架构、验收或发布约定 local-static-audit.md	FULLY_REVIEWED	—	无	目录、链接及与实现的对应关系
+docs/pocketops/maven-source-license-evidence.tsv	清单或锁	Release Maven 源 JAR 摘要和待审许可记录	MECHANICALLY_CHECKED	—	新增	43 项坐标和摘要与托管报告对账
 docs/pocketops/migration-decisions.md	文档	用法、架构、验收或发布约定 migration-decisions.md	FULLY_REVIEWED	—	无	目录、链接及与实现的对应关系
 docs/pocketops/notices/crypto-3.0.8.BSD-3-Clause.txt	许可和归属	项目或第三方许可原文与通知	MECHANICALLY_CHECKED	—	无	归属记录、文件清单及固定文本比对
 docs/pocketops/notices/flutter-3.50.1.BSD-3-Clause.txt	许可和归属	项目或第三方许可原文与通知	MECHANICALLY_CHECKED	—	无	归属记录、文件清单及固定文本比对

@@ -40,6 +40,9 @@
 | APP-05 | P2 | 审核后的草稿逐字发送，避免修饰键改写。终端控件在键盘调起时有高度上限。 | [终端](../../pocketops/lib/terminal/terminal_page.dart) |
 | APP-06 | P1 | 同一端点切换不同档案时丢弃旧账号连接。 | [工作区导航](../../pocketops/lib/ui/candidate_home.dart) |
 | CI-03 | P2 | API 36 已启动系统凭据确认，脚本从窗口列表取焦点却读不到 SystemUI 弹层。改读显示器焦点并保留真实 PIN 输入与后续 Keystore 断言。 | [托管失败报告](https://github.com/koajsj/PocketOps/actions/runs/48506472664/attempts/2) · [焦点采集](../../pocketops/ci/emulator-acceptance.py) |
+| CI-04 | P2 | Kotlin 插件的 BOM 下载在 Maven Central 限流时中断。按明确瞬态状态退避重试，分支缓存仅在 Debug APK 构建并核验后保存。 | [失败日志](https://github.com/koajsj/PocketOps/actions/runs/48510648267/attempts/2) · [构建脚本](../../pocketops/ci/build-android.sh) |
+| VAULT-02 | P1 | 原生解密成功后的 MethodChannel 字节只读，旧 Dart 回调在返回密码前尝试清零时抛异常。平台桥分配独立可写字节，SSH 调用方继续在使用或作废时清零。 | [托管报告](https://github.com/koajsj/PocketOps/actions/runs/48516957825) · [Dart 凭据桥](../../pocketops/lib/platform/credential_vault.dart) |
+| REL-02 | P1 | 三个固定 Gitiles 源在两轮演练的 gzip 字节摘要不同。按归档成员和内容校验源树，保留实际下载摘要及原有分发检查。 | [对应源码门槛](../../pocketops/ci/review-release.py) · [两轮证据](SOURCE_BUNDLE.md) |
 
 ## 验证及发行限制
 
