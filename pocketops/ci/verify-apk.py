@@ -100,8 +100,13 @@ def verify(apk, version, code, report_dir):
             if item.file_size in (321784, 18296):
                 digest = hashlib.sha256(archive.read(item)).hexdigest()
                 checked(digest not in excluded_hashes, f"Excluded ELF content: {item.filename}")
-        entries = [item for item in archive.infolist()
-                   if re.fullmatch(r"lib/[^/]+/[^/]+\.so", item.filename)]
+        entries = []
+        for item in archive.infolist():
+            if re.fullmatch(r"lib/[^/]+/[^/]+\.so", item.filename):
+                entries.append(item)
+            elif not item.is_dir():
+                with archive.open(item) as content:
+                    checked(content.read(4) != b"\x7fELF", f"ELF outside the native library layout: {item.filename}")
         expected = {"arm64-v8a": "AArch64", "x86_64": "Advanced Micro Devices X86-64"}
         for item in entries:
             _, abi, name = item.filename.split("/")

@@ -180,6 +180,8 @@ jobs:
           package_version=$(awk '/^version:/ {print $2}' pocketops/pubspec.yaml)
           python3 pocketops/ci/verify-apk.py "$POCKETOPS_OUTPUT/pocketops-debug-signed.apk" \
             "${package_version%+*}" "${package_version##*+}" "$POCKETOPS_OUTPUT"
+          bash pocketops/ci/emulator-smoke.sh "$POCKETOPS_OUTPUT/pocketops-debug-signed.apk" \
+            "$POCKETOPS_OUTPUT/emulator-smoke.txt"
           rm -- "$POCKETOPS_OUTPUT/pocketops-debug-signed.apk"
       - name: Build uncredentialed APK for optional Release signing
         if: github.ref_type == 'tag'
