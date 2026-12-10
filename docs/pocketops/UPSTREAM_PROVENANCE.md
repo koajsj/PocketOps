@@ -6,7 +6,7 @@
 | 批准迁移基线 | [2aa0fbf04f4aba90172ab2a0d1dc5b24854f1e15](https://github.com/LollipopKit/flutter_server_box/tree/2aa0fbf04f4aba90172ab2a0d1dc5b24854f1e15) |
 | 稳定版对照 | [v1.0.2072](https://github.com/LollipopKit/flutter_server_box/tree/v1.0.2072) · `e73642655e872853cd9b8afeae50963ecc5c5850` |
 | PocketOps 候选 | `flutter-candidate` · `a58ca5ebc73605df48c36c0fa12ab03628563e98`，另含 PocketOps 迭代 `a49c2f14b127c24f345ea0b9b1f7f8d2ded8ae2e` |
-| 独立发布线 | 本仓库 `flutter-release`。创建时仅一个无父提交，与 Kotlin 和 ServerBox 分属独立历史 |
+| 独立发布线 | 本仓库 `main`。该历史最初发布于 `flutter-release`，仅有一个无父提交，与 Kotlin 和 ServerBox 分属独立历史 |
 | 历史归属 | ServerBox 原 README 的许可署名为 lollipopkit 和所有贡献者。保持原 [AGPL v3 许可文本](../../LICENSE)，SHA-1 Git blob 为 `bae94e189e62df1b8d5bd11435d954b25bee9d7b` |
 
 ## 复制范围和修改说明

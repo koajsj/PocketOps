@@ -4,7 +4,7 @@
 
 | 门槛 | 状态 | 实际证据及缺口 |
 |---|---|---|
-| 单一发布路线 | CLEARED | 唯一发布分支为 GitHub `flutter-release`，独立根为 `d98b1d837555ed204fd88c1fb03af5783870a470`。详见 [上游归属](UPSTREAM_PROVENANCE.md) |
+| 单一发布路线 | CLEARED | 发布分支为 GitHub `main`，保留 Flutter 独立根 `d98b1d837555ed204fd88c1fb03af5783870a470`。详见 [上游归属](UPSTREAM_PROVENANCE.md) |
 | 历史 ELF Git 排除 | CLEARED / EXCLUDED | 以 Git blob ID、SHA-256 和源码清单对账。准确的二进制对应源仍待取证，真实 APK 路径和 ELF 待远端核验。详见 [ELF 报告](BINARY_PROVENANCE.md) |
 | 历史 48 项 | EXCLUDED | 48 条逐项排除。未知的上游权利记录仍为 NEEDS_EVIDENCE。详见 [许可矩阵](legacy-license-dispositions.csv) |
 | Android 声明范围 | PARTIAL | 原有安全和主要产品调用链的源码保留。当前是 Flutter + Dart SSH + Kotlin 平台桥。Pub 与 Maven 运行时已用 GitHub 托管解析结果锁定。与最终 APK 对应的完整 Android 许可闭包仍需复核。详见 [Android 闭包](ANDROID_DEPENDENCY_CLOSURE.md) |
@@ -14,7 +14,7 @@
 
 ## 原项目保护
 
-- Kotlin `main` / `2a45fd5eddf2a5681bce4a7b6e873295073b7d95`。远端 `origin=https://github.com/koajsj/PocketOps.git`。32 个已跟踪未暂存修改、14 个未跟踪文件，暂存为空。
+- 本机原 Kotlin `main` / `2a45fd5eddf2a5681bce4a7b6e873295073b7d95`。迁移前记录了 32 个已跟踪未暂存修改、14 个未跟踪文件，暂存为空。该工作树和原提交仍在本机，GitHub `main` 用于 Flutter 发布。
 - Flutter `flutter-candidate` / `a58ca5ebc73605df48c36c0fa12ab03628563e98`。远端 `upstream=https://github.com/LollipopKit/flutter_server_box.git`。主工作树干净，递归 11 个引用、10 个初始化且工作树干净，`fl_build` 保持未初始化。
 - 前后保护快照比对覆盖路径、权限模式、改动文件的内容摘要、状态、索引、staged/unstaged 差异、分支、HEAD、远端与子模块状态。历史固定源通过只读 Git 导出。
 - 原项目在首次推送前的两份保护快照 SHA-256 均为 `0600ee275e24001383803349fe0b083d69e18da54ac5ebbd14b050e2fde9019c`。

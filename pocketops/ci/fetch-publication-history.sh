@@ -6,4 +6,4 @@ if [[ "$(git rev-parse --is-shallow-repository)" == true ]]; then
   history+=(--unshallow)
 fi
 git fetch "${history[@]}" --no-tags origin \
-  refs/heads/flutter-release:refs/remotes/origin/flutter-release
+  refs/heads/main:refs/remotes/origin/main

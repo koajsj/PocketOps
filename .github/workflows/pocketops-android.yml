@@ -2,7 +2,7 @@ name: PocketOps Android
 
 on:
   push:
-    branches: [flutter-release]
+    branches: [main]
     tags: ['flutter-v*']
   workflow_dispatch:
 
@@ -19,7 +19,7 @@ env:
 
 jobs:
   source:
-    if: github.repository == 'koajsj/PocketOps' && (github.ref == 'refs/heads/flutter-release' || startsWith(github.ref, 'refs/tags/flutter-v'))
+    if: github.repository == 'koajsj/PocketOps' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/flutter-v'))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -39,7 +39,7 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$GITHUB_REF_NAME" =~ ^flutter-v[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*$ ]]
-          git merge-base --is-ancestor HEAD refs/remotes/origin/flutter-release
+          git merge-base --is-ancestor HEAD refs/remotes/origin/main
           for input in pocketops/pubspec.lock pocketops/android/app/gradle.lockfile \
                        docs/pocketops/release/source-inputs.json docs/pocketops/release/sbom.cdx.json \
                        docs/pocketops/release/THIRD-PARTY-NOTICES.txt; do
@@ -48,7 +48,7 @@ jobs:
           done
           sha=$(git rev-parse HEAD)
           # Limit this permission to reading Actions metadata from this one job.
-          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/pocketops-android.yml/runs?branch=flutter-release&event=push&head_sha=$sha&status=success" \
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/pocketops-android.yml/runs?branch=main&event=push&head_sha=$sha&status=success" \
             --jq 'any(.workflow_runs[]; .conclusion == "success")' | grep -Fx true
     permissions:
       contents: read
