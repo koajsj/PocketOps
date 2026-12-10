@@ -14,8 +14,12 @@ case "$1" in
     flutter build apk --debug "${options[@]}"
     cp build/app/outputs/flutter-apk/app-debug.apk "$POCKETOPS_OUTPUT/pocketops-debug-signed.apk"
     ;;
-  release)
-    [[ "$GITHUB_REF_TYPE" == tag ]]
+  release|preview)
+    if [[ "$1" == preview ]]; then
+      [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/main ]]
+    else
+      [[ "$GITHUB_REF_TYPE" == tag ]]
+    fi
     flutter build apk --release "${options[@]}"
     cp build/app/outputs/flutter-apk/app-release.apk "$POCKETOPS_OUTPUT/pocketops-release-unsigned.apk"
     ;;

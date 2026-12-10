@@ -5,12 +5,17 @@ on:
     branches: [main]
     tags: ['flutter-v*']
   workflow_dispatch:
+    inputs:
+      device_preview:
+        description: 'Build an APK for a private device-preview draft'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: pocketops-android-${{ github.ref }}-${{ github.sha }}
+  group: pocketops-android-${{ github.ref }}-${{ github.sha }}-${{ github.event_name }}
   cancel-in-progress: ${{ github.ref_type == 'branch' }}
 
 env:
@@ -249,6 +254,64 @@ jobs:
           path: ${{ runner.temp }}/pocketops-ssh-verification.txt
           if-no-files-found: ignore
           retention-days: 14
+
+  device-preview:
+    if: >-
+      github.repository == 'koajsj/PocketOps' && github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_dispatch' && inputs.device_preview &&
+      github.actor == 'koajsj' && github.triggering_actor == 'koajsj'
+    needs: [analysis, security]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: zulu
+          java-version: '21.0.10'
+      - run: bash pocketops/ci/toolchain.sh flutter
+      - run: bash pocketops/ci/toolchain.sh android
+      - run: bash pocketops/ci/fetch-publication-history.sh
+      - name: Build, sign and check the device preview APK
+        run: |
+          set -euo pipefail
+          export POCKETOPS_OUTPUT="$RUNNER_TEMP/pocketops-preview-build"
+          preview="$RUNNER_TEMP/pocketops-device-preview"
+          (cd pocketops && flutter pub get --enforce-lockfile)
+          bash pocketops/ci/build-android.sh preview
+          git diff --exit-code -- pocketops/pubspec.lock pocketops/android/app/gradle.lockfile
+          bash pocketops/ci/sign-android.sh "$POCKETOPS_OUTPUT" "$preview" preview
+          package_version=$(awk '/^version:/ {print $2}' pocketops/pubspec.yaml)
+          apk="$preview/pocketops-preview-signed.apk"
+          python3 pocketops/ci/verify-apk.py "$apk" \
+            "${package_version%+*}" "${package_version##*+}" "$preview"
+          bash pocketops/ci/emulator-smoke.sh "$apk" "$preview/emulator-smoke.txt"
+          bash pocketops/ci/source-bundle.sh snapshot "$POCKETOPS_OUTPUT" "$preview/pocketops-source-snapshot.tar.gz"
+          (cd "$preview" && sha256sum -- * > SHA256SUMS && sha256sum --strict --check SHA256SUMS)
+      - name: Save the APK to an unpublished draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          preview="$RUNNER_TEMP/pocketops-device-preview"
+          notes="$RUNNER_TEMP/pocketops-device-preview-notes.md"
+          draft="device-preview-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          cat > "$notes" <<EOF
+          仓库维护者真机体验包。源码提交为 \`$GITHUB_SHA\`。
+
+          下载 \`pocketops-preview-signed.apk\`，并使用同一草稿的 \`SHA256SUMS\` 校验。
+          本包为 Release 构建，使用本次运行生成的临时签名。
+          若设备已有不同签名的同包名应用，先备份非秘密配置，再卸载旧体验包。
+          请保留草稿状态。公开分发须完成许可、对应源码及安全审核。
+          EOF
+          gh release create "$draft" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
+            --title "PocketOps Android 真机体验 · ${GITHUB_SHA:0:7}" --notes-file "$notes" -- "$preview"/*
+          gh release view "$draft" --repo "$GITHUB_REPOSITORY" --json isDraft,assets,url \
+            | jq -e 'select(.isDraft and any(.assets[]; .name == "pocketops-preview-signed.apk" and .size > 0)) | .url'
 
   sign:
     if: github.ref_type == 'tag'

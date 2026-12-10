@@ -107,8 +107,14 @@ def check_snapshot(files):
     for field in ("allowBackup", "usesCleartextTraffic", "fullBackupContent"):
         if app.get(ns + field) != "false":
             raise SystemExit(f"Unexpected manifest setting: {field}")
-    if [node.tag for node in app] != ["activity", "meta-data"]:
+    if [node.tag for node in app] != ["activity", "meta-data", "receiver"]:
         raise SystemExit("Unexpected Android component in source manifest")
+    receiver = app[-1]
+    if len(receiver) or receiver.attrib != {
+        ns + "name": "androidx.profileinstaller.ProfileInstallReceiver",
+        "{http://schemas.android.com/tools}node": "remove",
+    }:
+        raise SystemExit("Expected a manifest merge rule removing the profile installer receiver")
     print(f"Verified Android source manifest and {len(pinned)} vendored dartssh2 source files")
 
 

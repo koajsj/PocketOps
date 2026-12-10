@@ -58,7 +58,13 @@ def verify(apk, version, code, report_dir):
     checked(app is not None, "Missing application")
     for field in ("allowBackup", "usesCleartextTraffic", "fullBackupContent"):
         checked(get(app, field) == "false", f"Unexpected manifest setting: {field}")
-    debug = apk.name.endswith("-debug-signed.apk")
+    signing_type = {
+        "pocketops-debug-signed.apk": "DEBUG-SIGNED",
+        "pocketops-preview-signed.apk": "DEVICE-PREVIEW-SIGNED",
+        "pocketops-release-signed.apk": "RELEASE-KEY-SIGNED",
+    }[apk.name]
+    debug = signing_type == "DEBUG-SIGNED"
+    preview = signing_type == "DEVICE-PREVIEW-SIGNED"
     checked((get(app, "debuggable") == "true") == debug, "Debug manifest mismatch")
     exported = [
         (node.tag, get(node, "name"))
@@ -72,6 +78,8 @@ def verify(apk, version, code, report_dir):
     checked(len(hashes) == 1, "Exactly one signer is required")
     checked(bool(re.search(r"(?m)^Signer #1 certificate DN: .*CN=Android Debug", signature)) == debug,
             "Certificate does not match the selected signing type")
+    checked(bool(re.search(r"(?m)^Signer #1 certificate DN: CN=PocketOps Device Preview$", signature)) == preview,
+            "Certificate does not match the selected device preview signing type")
     command(tools / "zipalign", "-c", "-P", "16", "4", apk)
     excluded_hashes = {
         "f56f70226f098b4896e406e152ad77706359fd9f6008e2315ce0da08438d51b1",
@@ -140,7 +148,7 @@ def verify(apk, version, code, report_dir):
     (report_dir / f"{apk.stem}.json").write_text(json.dumps({
         "package": pkg, "version": version, "versionCode": int(code),
         "minSdk": 28, "targetSdk": 36, "abis": sorted(expected),
-        "signature": "DEBUG-SIGNED" if debug else "RELEASE-KEY-SIGNED",
+        "signature": signing_type,
         "certificateSha256": hashes[0].lower(), "libraries": libs,
         "legalAndFontAssets": assets,
         "flutterNoticesSha256": hashlib.sha256(bundled_notices).hexdigest(),
