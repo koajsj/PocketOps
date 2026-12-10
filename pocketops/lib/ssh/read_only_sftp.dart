@@ -8,10 +8,11 @@ class ReadOnlySftpChannel {
 
   Future<String> absolute(String path) => _client.absolute(path);
   Stream<List<SftpName>> readdir(String path) => _client.readdir(path);
-  Future<SftpFileAttrs> stat(String path) => _client.stat(path, followLink: false);
+  Future<SftpFileAttrs> stat(String path) =>
+      _client.stat(path, followLink: false);
 
   Future<SftpReadHandle> openRead(String path) async =>
-    SftpReadHandle._(await _client.open(path, mode: SftpFileOpenMode.read));
+      SftpReadHandle._(await _client.open(path, mode: SftpFileOpenMode.read));
 }
 
 class SftpReadHandle {
@@ -20,6 +21,6 @@ class SftpReadHandle {
 
   Future<SftpFileAttrs> stat() => _file.stat();
   Stream<Uint8List> read(int length) =>
-    _file.read(length: length, chunkSize: 32 * 1024, maxPendingRequests: 1);
+      _file.read(length: length, chunkSize: 32 * 1024, maxPendingRequests: 1);
   Future<void> close() => _file.close();
 }

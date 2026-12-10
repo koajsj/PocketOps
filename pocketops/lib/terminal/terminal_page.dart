@@ -11,7 +11,11 @@ import '../ssh/workspace.dart';
 
 /// A view of independent remote shells on one verified connection.
 class TerminalPage extends StatefulWidget {
-  const TerminalPage({super.key, required this.connection, required this.visible});
+  const TerminalPage({
+    super.key,
+    required this.connection,
+    required this.visible,
+  });
 
   final VerifiedConnection connection;
   final bool visible;
@@ -82,13 +86,9 @@ class _TerminalPageState extends State<TerminalPage> {
         lease.close();
         return;
       }
-      final tab = _TerminalTab(
-        ++_serial,
-        lease,
-        () {
-          if (mounted) setState(() {});
-        },
-      );
+      final tab = _TerminalTab(++_serial, lease, () {
+        if (mounted) setState(() {});
+      });
       setState(() {
         if (_tabs.isNotEmpty) _tabs[_selected].focus.unfocus();
         _tabs.add(tab);
@@ -127,8 +127,11 @@ class _TerminalPageState extends State<TerminalPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) => tab.dispose());
   }
 
-  bool _isSelected(_TerminalTab tab) => mounted && widget.visible &&
-    _tabs.isNotEmpty && identical(_tabs[_selected], tab);
+  bool _isSelected(_TerminalTab tab) =>
+      mounted &&
+      widget.visible &&
+      _tabs.isNotEmpty &&
+      identical(_tabs[_selected], tab);
 
   Future<void> _paste(_TerminalTab tab) async {
     if (!_isSelected(tab) || tab.isClosed) return;
@@ -141,9 +144,11 @@ class _TerminalPageState extends State<TerminalPage> {
 
   void _stagePaste(_TerminalTab tab, String text) {
     if (!_isSelected(tab) || tab.isClosed) return;
-    setState(() => _message = tab.stagePaste(text)
-      ? '已放入中文草稿。检查后可发送文本。'
-      : '请先结束输入法选字。粘贴仅支持不含控制字符的单行文本，草稿上限 2,048 字符。');
+    setState(
+      () => _message = tab.stagePaste(text)
+          ? '已放入中文草稿。检查后可发送文本。'
+          : '请先结束输入法选字。粘贴仅支持不含控制字符的单行文本，草稿上限 2,048 字符。',
+    );
   }
 
   Future<void> _copy(_TerminalTab tab) async {
@@ -152,7 +157,9 @@ class _TerminalPageState extends State<TerminalPage> {
       setState(() => _message = '请先长按选取要复制的输出。');
       return;
     }
-    await Clipboard.setData(ClipboardData(text: tab.terminal.buffer.getText(selection)));
+    await Clipboard.setData(
+      ClipboardData(text: tab.terminal.buffer.getText(selection)),
+    );
   }
 
   @override
@@ -183,9 +190,16 @@ class _TerminalPageState extends State<TerminalPage> {
                       children: [
                         TextButton(
                           onPressed: () => _select(index),
-                          style: index == _selected ? TextButton.styleFrom(backgroundColor:
-                            Theme.of(context).colorScheme.secondaryContainer) : null,
-                          child: Text('终端 ${tab.number}${tab.isClosed ? ' · 已关闭' : ''}'),
+                          style: index == _selected
+                              ? TextButton.styleFrom(
+                                  backgroundColor: Theme.of(context)
+                                      .colorScheme
+                                      .secondaryContainer,
+                                )
+                              : null,
+                          child: Text(
+                            '终端 ${tab.number}${tab.isClosed ? ' · 已关闭' : ''}',
+                          ),
                         ),
                         IconButton(
                           tooltip: '关闭终端 ${tab.number}',
@@ -199,7 +213,9 @@ class _TerminalPageState extends State<TerminalPage> {
               ),
               IconButton(
                 tooltip: '新建终端',
-                onPressed: _opening || !widget.connection.isActive ? null : _open,
+                onPressed: _opening || !widget.connection.isActive
+                    ? null
+                    : _open,
                 icon: _opening
                     ? const SizedBox(
                         width: 20,
@@ -255,22 +271,30 @@ class _TerminalPageState extends State<TerminalPage> {
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
               child: ValueListenableBuilder<TextEditingValue>(
                 valueListenable: active.draft,
-                builder: (context, value, _) => Row(children: [
-                  Expanded(child: TextField(
-                    key: ValueKey(active.number),
-                    controller: active.draft,
-                    maxLength: 2048,
-                    decoration: const InputDecoration(labelText: '中文输入草稿', counterText: ''),
-                    autocorrect: false,
-                    enableIMEPersonalizedLearning: false,
-                  )),
-                  const SizedBox(width: 8),
-                  TextButton(
-                    onPressed: !_draftSendable(value)
-                        ? null : active.sendDraft,
-                    child: const Text('发送文本'),
-                  ),
-                ]),
+                builder: (context, value, _) => Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        key: ValueKey(active.number),
+                        controller: active.draft,
+                        maxLength: 2048,
+                        decoration: const InputDecoration(
+                          labelText: '中文输入草稿',
+                          counterText: '',
+                        ),
+                        autocorrect: false,
+                        enableIMEPersonalizedLearning: false,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    TextButton(
+                      onPressed: !_draftSendable(value)
+                          ? null
+                          : active.sendDraft,
+                      child: const Text('发送文本'),
+                    ),
+                  ],
+                ),
               ),
             ),
           SingleChildScrollView(
@@ -278,24 +302,39 @@ class _TerminalPageState extends State<TerminalPage> {
             child: Row(
               children: [
                 TextButton(
-                  onPressed: active.isClosed ? null : () => setState(() => active.showDraft = !active.showDraft),
+                  onPressed: active.isClosed
+                      ? null
+                      : () => setState(
+                          () => active.showDraft = !active.showDraft,
+                        ),
                   child: Text(active.showDraft ? '收起草稿' : '中文草稿'),
                 ),
                 PopupMenuButton<String>(
                   tooltip: '终端剪贴板与滚动操作',
                   onSelected: (action) {
                     switch (action) {
-                      case 'copy': unawaited(_copy(active));
-                      case 'paste': unawaited(_paste(active));
-                      case 'end': active.scrollToEnd();
-                      case 'clear': active.clearDisplay();
+                      case 'copy':
+                        unawaited(_copy(active));
+                      case 'paste':
+                        unawaited(_paste(active));
+                      case 'end':
+                        active.scrollToEnd();
+                      case 'clear':
+                        active.clearDisplay();
                     }
                   },
                   itemBuilder: (_) => [
                     const PopupMenuItem(value: 'copy', child: Text('复制选中输出')),
-                    PopupMenuItem(value: 'paste', enabled: !active.isClosed, child: const Text('粘贴到草稿')),
+                    PopupMenuItem(
+                      value: 'paste',
+                      enabled: !active.isClosed,
+                      child: const Text('粘贴到草稿'),
+                    ),
                     const PopupMenuItem(value: 'end', child: Text('回到最新输出')),
-                    const PopupMenuItem(value: 'clear', child: Text('清除本地显示与滚动记录')),
+                    const PopupMenuItem(
+                      value: 'clear',
+                      child: Text('清除本地显示与滚动记录'),
+                    ),
                   ],
                 ),
                 TextButton(
@@ -333,11 +372,15 @@ class _TerminalPageState extends State<TerminalPage> {
   }
 }
 
-final _terminalDraftControls = RegExp(r'[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]');
+final _terminalDraftControls = RegExp(
+  r'[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]',
+);
 
-bool _draftSendable(TextEditingValue value) => value.text.isNotEmpty &&
-  value.text.length <= 2048 && !_terminalDraftControls.hasMatch(value.text) &&
-  (!value.isComposingRangeValid || value.composing.isCollapsed);
+bool _draftSendable(TextEditingValue value) =>
+    value.text.isNotEmpty &&
+    value.text.length <= 2048 &&
+    !_terminalDraftControls.hasMatch(value.text) &&
+    (!value.isComposingRangeValid || value.composing.isCollapsed);
 
 /// Owns the emulator, PTY lease, input queue and composition widget state.
 class _TerminalTab {
@@ -357,17 +400,17 @@ class _TerminalTab {
         .cast<List<int>>()
         .transform(const Utf8Decoder(allowMalformed: true))
         .listen(_receive, onDone: _streamDone, onError: (_) => stop('终端输出中断'));
-    lease.value.done.then(
-      (_) {},
-      onError: (_) => stop('终端连接中断'),
-    );
+    lease.value.done.then((_) {}, onError: (_) => stop('终端连接中断'));
   }
 
   static const _maxPendingBytes = 64 * 1024;
   final int number;
   final ChannelLease<SSHSession> lease;
   final VoidCallback changed;
-  final terminal = Terminal(maxLines: 2000, platform: TerminalTargetPlatform.android);
+  final terminal = Terminal(
+    maxLines: 2000,
+    platform: TerminalTargetPlatform.android,
+  );
   final controller = TerminalController();
   final scroll = ScrollController();
   final focus = FocusNode();
@@ -408,12 +451,17 @@ class _TerminalTab {
 
   bool stagePaste(String text) {
     final value = draft.value;
-    if (text.isEmpty || text.length > 2048 || value.isComposingRangeValid && !value.composing.isCollapsed) return false;
+    if (text.isEmpty ||
+        text.length > 2048 ||
+        value.isComposingRangeValid && !value.composing.isCollapsed)
+      return false;
     final selection = value.selection;
     final start = selection.isValid ? selection.start : value.text.length;
     final end = selection.isValid ? selection.end : start;
-    final updated = TextEditingValue(text: value.text.replaceRange(start, end, text),
-      selection: TextSelection.collapsed(offset: start + text.length));
+    final updated = TextEditingValue(
+      text: value.text.replaceRange(start, end, text),
+      selection: TextSelection.collapsed(offset: start + text.length),
+    );
     if (!_draftSendable(updated)) return false;
     draft.value = updated;
     showDraft = true;
@@ -448,7 +496,8 @@ class _TerminalTab {
     if (userInput && (ctrl || alt)) {
       if (data.runes.length == 1) {
         final code = data.runes.single;
-        if (ctrl && ((code >= 65 && code <= 90) || (code >= 97 && code <= 122))) {
+        if (ctrl &&
+            ((code >= 65 && code <= 90) || (code >= 97 && code <= 122))) {
           data = String.fromCharCode((code & 31));
         }
         if (alt) data = '\x1b$data';

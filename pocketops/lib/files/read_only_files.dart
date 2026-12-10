@@ -75,11 +75,13 @@ class ReadOnlyFiles {
     _lease = null;
     final token = _downloadToken;
     _downloadToken = null;
-    if (token != null) _channel.invokeMethod<void>('abort', {'token': token}).ignore();
+    if (token != null)
+      _channel.invokeMethod<void>('abort', {'token': token}).ignore();
   }
 
   void _check(int generation) {
-    if (generation != _generation || _cancelled || !_connection.isActive) throw FileOperationCancelled();
+    if (generation != _generation || _cancelled || !_connection.isActive)
+      throw FileOperationCancelled();
   }
 
   Future<T> _withChannel<T>(
@@ -95,7 +97,8 @@ class ReadOnlyFiles {
       final opening = _connection.openFiles();
       // A late channel must be closed even when the caller has timed out.
       opening.then((lease) {
-        if (generation != _generation || _cancelled || !_connection.isActive) lease.close();
+        if (generation != _generation || _cancelled || !_connection.isActive)
+          lease.close();
       }, onError: (Object _, StackTrace __) {});
       return await (() async {
         final lease = await opening;
@@ -103,10 +106,13 @@ class ReadOnlyFiles {
         _check(generation);
         _lease = lease;
         return work(lease.value, generation);
-      })().timeout(timeout, onTimeout: () {
-        cancel();
-        throw TimeoutException('文件操作超时');
-      });
+      })().timeout(
+        timeout,
+        onTimeout: () {
+          cancel();
+          throw TimeoutException('文件操作超时');
+        },
+      );
     } finally {
       owned?.close();
       if (identical(_lease, owned)) _lease = null;
@@ -114,24 +120,26 @@ class ReadOnlyFiles {
     }
   }
 
-  Future<DirectoryResult> list(String path) =>
-      _withChannel(const Duration(seconds: 25), (client, generation) async {
-        final canonical = await client.absolute(path);
-        _validateAbsolute(canonical);
+  Future<DirectoryResult> list(String path) => _withChannel(
+    const Duration(seconds: 25),
+    (client, generation) async {
+      final canonical = await client.absolute(path);
+      _validateAbsolute(canonical);
+      _check(generation);
+      final entries = <FileEntry>[];
+      var truncated = false;
+      var received = 0;
+      await for (final batch in client.readdir(canonical)) {
         _check(generation);
-        final entries = <FileEntry>[];
-        var truncated = false;
-        var received = 0;
-        await for (final batch in client.readdir(canonical)) {
-          _check(generation);
-          for (final item in batch) {
-            if (++received > _entryLimit) {
-              truncated = true;
-              break;
-            }
-            if (!_validName(item.filename)) continue;
-            final attrs = item.attr;
-            entries.add(FileEntry(
+        for (final item in batch) {
+          if (++received > _entryLimit) {
+            truncated = true;
+            break;
+          }
+          if (!_validName(item.filename)) continue;
+          final attrs = item.attr;
+          entries.add(
+            FileEntry(
               name: item.filename,
               directory: attrs.isDirectory,
               regularFile: attrs.isFile,
@@ -139,25 +147,37 @@ class ReadOnlyFiles {
               size: attrs.size,
               modified: attrs.modifyTime,
               mode: attrs.mode?.value,
-            ));
-          }
-          if (truncated) break;
+            ),
+          );
         }
-        entries.sort((a, b) {
-          if (a.directory != b.directory) return a.directory ? -1 : 1;
-          return a.name.compareTo(b.name);
-        });
-        return DirectoryResult(canonical, List.unmodifiable(entries), truncated);
+        if (truncated) break;
+      }
+      entries.sort((a, b) {
+        if (a.directory != b.directory) return a.directory ? -1 : 1;
+        return a.name.compareTo(b.name);
       });
+      return DirectoryResult(canonical, List.unmodifiable(entries), truncated);
+    },
+  );
 
   Future<String> preview(String directory, FileEntry entry) {
     if (!entry.canRead(maxPreviewBytes)) throw FilePreviewUnsupported();
     final target = join(directory, entry.name);
-    return _withChannel(const Duration(seconds: 20), (client, generation) async {
+    return _withChannel(const Duration(seconds: 20), (
+      client,
+      generation,
+    ) async {
       final bytes = BytesBuilder(copy: false);
-      await _readVerified(client, generation, target, entry.size!, entry.modified!, (chunk) async {
-        bytes.add(chunk);
-      });
+      await _readVerified(
+        client,
+        generation,
+        target,
+        entry.size!,
+        entry.modified!,
+        (chunk) async {
+          bytes.add(chunk);
+        },
+      );
       try {
         final value = utf8.decode(bytes.takeBytes());
         if (RegExp(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]').hasMatch(value)) {
@@ -185,23 +205,42 @@ class ReadOnlyFiles {
     _downloadToken = token;
     var publishing = false;
     try {
-      final selected = await _channel.invokeMethod<bool>('choose', {'token': token});
-      if (selected != true || pickerGeneration != _generation || _cancelled || !_connection.isActive) {
+      final selected = await _channel.invokeMethod<bool>('choose', {
+        'token': token,
+      });
+      if (selected != true ||
+          pickerGeneration != _generation ||
+          _cancelled ||
+          !_connection.isActive) {
         return 'cancelled';
       }
-      return await _withChannel(const Duration(seconds: 120), (client, generation) async {
-        await _channel.invokeMethod<void>('start', {'token': token, 'size': size});
+      return await _withChannel(const Duration(seconds: 120), (
+        client,
+        generation,
+      ) async {
+        await _channel.invokeMethod<void>('start', {
+          'token': token,
+          'size': size,
+        });
         _check(generation);
         var transferred = 0;
-        await _readVerified(client, generation, target, size, entry.modified!, (chunk) async {
-          await _channel.invokeMethod<void>('append', {'token': token, 'bytes': chunk});
+        await _readVerified(client, generation, target, size, entry.modified!, (
+          chunk,
+        ) async {
+          await _channel.invokeMethod<void>('append', {
+            'token': token,
+            'bytes': chunk,
+          });
           transferred += chunk.length;
           progress(transferred, size);
         });
         _check(generation);
         publishing = true;
         beforePublish();
-        final result = await _channel.invokeMethod<String>('publish', {'token': token, 'name': entry.name});
+        final result = await _channel.invokeMethod<String>('publish', {
+          'token': token,
+          'name': entry.name,
+        });
         publishing = false;
         return result ?? 'unknown';
       });
@@ -258,7 +297,10 @@ class ReadOnlyFiles {
   }
 
   static Future<void> _requireSource(
-    ReadOnlySftpChannel client, String path, int size, int modified,
+    ReadOnlySftpChannel client,
+    String path,
+    int size,
+    int modified,
   ) async {
     if (await client.absolute(path) != path) throw FileSourceChanged();
     _matches(await client.stat(path), size, modified);
@@ -271,18 +313,32 @@ class ReadOnlyFiles {
   }
 
   static void _validateAbsolute(String path) {
-    if (!path.startsWith('/') || path.length > 4096 || _unsafeName.hasMatch(path) ||
+    if (!path.startsWith('/') ||
+        path.length > 4096 ||
+        _unsafeName.hasMatch(path) ||
         (path.length > 1 && path.endsWith('/')) ||
-        (path != '/' && (path.split('/').length > 65 ||
-          path.split('/').skip(1).any((part) => part.isEmpty || part == '.' || part == '..')))) {
+        (path != '/' &&
+            (path.split('/').length > 65 ||
+                path
+                    .split('/')
+                    .skip(1)
+                    .any(
+                      (part) => part.isEmpty || part == '.' || part == '..',
+                    )))) {
       throw FileSourceChanged();
     }
   }
 
   static bool _validName(String name) =>
-      name.isNotEmpty && name.length <= 255 && name != '.' && name != '..' &&
-      !name.contains('/') && !name.contains('\uFFFD') &&
+      name.isNotEmpty &&
+      name.length <= 255 &&
+      name != '.' &&
+      name != '..' &&
+      !name.contains('/') &&
+      !name.contains('\uFFFD') &&
       !_unsafeName.hasMatch(name);
 }
 
-final _unsafeName = RegExp(r'[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]');
+final _unsafeName = RegExp(
+  r'[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]',
+);

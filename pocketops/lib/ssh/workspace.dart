@@ -17,23 +17,55 @@ part 'management_probe.dart';
 
 const _dialTimeout = Duration(seconds: 12);
 const _channelTimeout = Duration(seconds: 12);
-const _hostAlgorithms = SSHAlgorithms(hostkey: [
-  SSHHostkeyType.ed25519, SSHHostkeyType.ecdsa256, SSHHostkeyType.ecdsa384,
-  SSHHostkeyType.ecdsa521, SSHHostkeyType.rsaSha512, SSHHostkeyType.rsaSha256,
-], pubkey: [
-  SSHPubkeyType.ed25519, SSHPubkeyType.ecdsa256, SSHPubkeyType.ecdsa384,
-  SSHPubkeyType.ecdsa521, SSHPubkeyType.rsaSha512, SSHPubkeyType.rsaSha256,
-]);
+const _hostAlgorithms = SSHAlgorithms(
+  hostkey: [
+    SSHHostkeyType.ed25519,
+    SSHHostkeyType.ecdsa256,
+    SSHHostkeyType.ecdsa384,
+    SSHHostkeyType.ecdsa521,
+    SSHHostkeyType.rsaSha512,
+    SSHHostkeyType.rsaSha256,
+  ],
+  pubkey: [
+    SSHPubkeyType.ed25519,
+    SSHPubkeyType.ecdsa256,
+    SSHPubkeyType.ecdsa384,
+    SSHPubkeyType.ecdsa521,
+    SSHPubkeyType.rsaSha512,
+    SSHPubkeyType.rsaSha256,
+  ],
+);
 
-enum ConnectionState { idle, dialing, checking, authenticating, connected, trustRequired, failed }
+enum ConnectionState {
+  idle,
+  dialing,
+  checking,
+  authenticating,
+  connected,
+  trustRequired,
+  failed,
+}
 
 enum ConnectionError {
-  timeout, network, protocol, authentication, missingCredential, unlockCancelled, deviceLock,
-  credentialUnavailable, channelCleanup, localStorage,
+  timeout,
+  network,
+  protocol,
+  authentication,
+  missingCredential,
+  unlockCancelled,
+  deviceLock,
+  credentialUnavailable,
+  channelCleanup,
+  localStorage,
 }
 
 class TrustChallenge {
-  const TrustChallenge._(this.endpoint, this.algorithm, this.fingerprint, this.previous);
+  const TrustChallenge._(
+    this.endpoint,
+    this.algorithm,
+    this.fingerprint,
+    this.previous,
+  );
   final Endpoint endpoint;
   final String algorithm;
   final String fingerprint;
@@ -54,8 +86,11 @@ class SshWorkspace extends ChangeNotifier {
 
   Future<void> connect(List<Profile> route) async {
     if (_attempt != null || _savingTrust) return;
-    if (route.isEmpty || route.length > 5 || route.any((profile) => !_store.contains(profile)) ||
-        route.map((profile) => profile.endpoint).toSet().length != route.length) {
+    if (route.isEmpty ||
+        route.length > 5 ||
+        route.any((profile) => !_store.contains(profile)) ||
+        route.map((profile) => profile.endpoint).toSet().length !=
+            route.length) {
       throw const FormatException();
     }
     final attempt = _Attempt(List.unmodifiable(route));
@@ -67,33 +102,43 @@ class SshWorkspace extends ChangeNotifier {
         attempt.hopIndex = index;
         _state(ConnectionState.dialing);
         final publicKey = profile.kind != CredentialKind.password
-          ? await attempt.wait(_vault.publicKey(profile)) : null;
+            ? await attempt.wait(_vault.publicKey(profile))
+            : null;
         if (!await attempt.wait(_vault.hasCredential(profile)) ||
             (profile.kind != CredentialKind.password && publicKey == null) ||
-            (profile.kind == CredentialKind.ed25519 && publicKey?.algorithm != 'ssh-ed25519')) {
+            (profile.kind == CredentialKind.ed25519 &&
+                publicKey?.algorithm != 'ssh-ed25519')) {
           throw const _ConnectFailure(ConnectionError.missingCredential);
         }
         final SSHSocket socket;
         if (attempt.clients.isEmpty) {
-          socket = await attempt.wait(SSHSocket.connect(profile.endpoint.host,
-            profile.endpoint.port, timeout: _dialTimeout).then((socket) {
+          socket = await attempt.wait(
+            SSHSocket.connect(
+              profile.endpoint.host,
+              profile.endpoint.port,
+              timeout: _dialTimeout,
+            ).then((socket) {
               if (!attempt.isActive) {
                 socket.destroy();
                 throw const _Cancelled();
               }
               return socket;
-            }));
+            }),
+          );
         } else {
           // Only the immediately previous authenticated hop opens direct-tcpip.
-          socket = await attempt.wait(attempt.clients.last.forwardLocal(
-            profile.endpoint.host, profile.endpoint.port,
-          ).then((socket) {
-            if (!attempt.isActive) {
-              socket.destroy();
-              throw const _Cancelled();
-            }
-            return socket;
-          }).timeout(_dialTimeout));
+          socket = await attempt.wait(
+            attempt.clients.last
+                .forwardLocal(profile.endpoint.host, profile.endpoint.port)
+                .then((socket) {
+                  if (!attempt.isActive) {
+                    socket.destroy();
+                    throw const _Cancelled();
+                  }
+                  return socket;
+                })
+                .timeout(_dialTimeout),
+          );
         }
         if (!attempt.isActive) {
           socket.destroy();
@@ -141,7 +186,10 @@ class SshWorkspace extends ChangeNotifier {
   }
 
   Future<void> _authenticateHop(
-    _Attempt attempt, Profile profile, PublicKeyIdentity? publicKey, SSHSocket socket,
+    _Attempt attempt,
+    Profile profile,
+    PublicKeyIdentity? publicKey,
+    SSHSocket socket,
   ) async {
     final trust = _store.trustFor(profile.endpoint);
     TrustChallenge? rejected;
@@ -152,7 +200,11 @@ class SshWorkspace extends ChangeNotifier {
     Future<Uint8List?> unlock() async {
       // Re-check the full completed trust prefix and this hop immediately before
       // and after the platform unlock. No first-use or changed-key branch calls it.
-      if (!authorized || unlocking || !attempt.isActive || !attempt.trustCurrent(_store)) return null;
+      if (!authorized ||
+          unlocking ||
+          !attempt.isActive ||
+          !attempt.trustCurrent(_store))
+        return null;
       // Distinct RSA algorithms can each request a signature after PK_OK.
       // Permit sequential unlocks within the client's bounded auth attempts.
       unlocking = true;
@@ -174,9 +226,14 @@ class SshWorkspace extends ChangeNotifier {
 
     final SSHClient client;
     try {
-      client = SSHClient(socket, username: profile.username, algorithms: _hostAlgorithms,
-        deferAuthentication: true, handshakeTimeout: _dialTimeout,
-        authTimeout: const Duration(seconds: 45), maxAuthAttempts: 4,
+      client = SSHClient(
+        socket,
+        username: profile.username,
+        algorithms: _hostAlgorithms,
+        deferAuthentication: true,
+        handshakeTimeout: _dialTimeout,
+        authTimeout: const Duration(seconds: 45),
+        maxAuthAttempts: 4,
         onCheckHostKey: (type, wireFingerprint) {
           if (!attempt.isActive) return SSHHostkeyVerdict.reject;
           final algorithm = switch (type) {
@@ -184,33 +241,47 @@ class SshWorkspace extends ChangeNotifier {
             _ => type.name,
           };
           final fingerprint = utf8.decode(wireFingerprint);
-          if (trust?.key.fingerprint == fingerprint && trust?.key.algorithm == algorithm &&
+          if (trust?.key.fingerprint == fingerprint &&
+              trust?.key.algorithm == algorithm &&
               _store.trustFor(profile.endpoint)?.revision == trust?.revision) {
             return SSHHostkeyVerdict.accept;
           }
-          rejected = TrustChallenge._(profile.endpoint, algorithm, fingerprint, trust);
-          return trust == null ? SSHHostkeyVerdict.reject : SSHHostkeyVerdict.mismatch;
+          rejected = TrustChallenge._(
+            profile.endpoint,
+            algorithm,
+            fingerprint,
+            trust,
+          );
+          return trust == null
+              ? SSHHostkeyVerdict.reject
+              : SSHHostkeyVerdict.mismatch;
         },
-        onPasswordRequest: publicKey != null ? null : () async {
-          final bytes = await unlock();
-          if (bytes == null) return null;
-          try {
-            if (!attempt.isActive) return null;
-            return utf8.decode(bytes);
-          } on FormatException {
-            credentialError = ConnectionError.credentialUnavailable;
-            return null;
-          } finally {
-            bytes.fillRange(0, bytes.length, 0);
-          }
-        },
-        signers: publicKey == null ? null : [
-          for (final algorithm in publicKey.algorithm == 'ssh-rsa'
-              ? ['rsa-sha2-512', 'rsa-sha2-256'] : [publicKey.algorithm])
-            _VaultSigner(publicKey, algorithm, unlock, () {
-              credentialError ??= ConnectionError.credentialUnavailable;
-            }),
-        ],
+        onPasswordRequest: publicKey != null
+            ? null
+            : () async {
+                final bytes = await unlock();
+                if (bytes == null) return null;
+                try {
+                  if (!attempt.isActive) return null;
+                  return utf8.decode(bytes);
+                } on FormatException {
+                  credentialError = ConnectionError.credentialUnavailable;
+                  return null;
+                } finally {
+                  bytes.fillRange(0, bytes.length, 0);
+                }
+              },
+        signers: publicKey == null
+            ? null
+            : [
+                for (final algorithm
+                    in publicKey.algorithm == 'ssh-rsa'
+                        ? ['rsa-sha2-512', 'rsa-sha2-256']
+                        : [publicKey.algorithm])
+                  _VaultSigner(publicKey, algorithm, unlock, () {
+                    credentialError ??= ConnectionError.credentialUnavailable;
+                  }),
+              ],
       );
     } catch (_) {
       socket.destroy();
@@ -226,18 +297,23 @@ class SshWorkspace extends ChangeNotifier {
       rethrow;
     }
     attempt.ensureActive();
-    if (trust == null || _store.trustFor(profile.endpoint)?.revision != trust.revision) {
+    if (trust == null ||
+        _store.trustFor(profile.endpoint)?.revision != trust.revision) {
       throw const _ConnectFailure(ConnectionError.protocol);
     }
     attempt.trustRevisions[profile.endpoint] = trust.revision;
-    if (!attempt.trustCurrent(_store)) throw const _ConnectFailure(ConnectionError.protocol);
+    if (!attempt.trustCurrent(_store))
+      throw const _ConnectFailure(ConnectionError.protocol);
     authorized = true;
     try {
       _state(ConnectionState.authenticating);
       attempt.ensureActive();
-      if (!attempt.trustCurrent(_store)) throw const _ConnectFailure(ConnectionError.protocol);
+      if (!attempt.trustCurrent(_store))
+        throw const _ConnectFailure(ConnectionError.protocol);
       client.authenticate();
-      await attempt.wait(client.authenticated.timeout(const Duration(seconds: 45)));
+      await attempt.wait(
+        client.authenticated.timeout(const Duration(seconds: 45)),
+      );
     } on SSHError {
       throw _ConnectFailure(credentialError ?? ConnectionError.authentication);
     } finally {
@@ -245,22 +321,33 @@ class SshWorkspace extends ChangeNotifier {
     }
     attempt.ensureActive();
     if (client.isClosed) throw const _ConnectFailure(ConnectionError.network);
-    unawaited(client.done.then((_) => _fail(attempt, ConnectionError.network),
-      onError: (Object _) => _fail(attempt, ConnectionError.network)));
+    unawaited(
+      client.done.then(
+        (_) => _fail(attempt, ConnectionError.network),
+        onError: (Object _) => _fail(attempt, ConnectionError.network),
+      ),
+    );
   }
 
-  Future<void> confirmTrust(TrustChallenge observed, String independentKey) async {
+  Future<void> confirmTrust(
+    TrustChallenge observed,
+    String independentKey,
+  ) async {
     if (!identical(challenge, observed) || _attempt != null || _savingTrust) {
       throw const FormatException();
     }
     final key = PublicKeyIdentity.parse(independentKey);
-    if (key.algorithm != observed.algorithm || key.fingerprint != observed.fingerprint) {
+    if (key.algorithm != observed.algorithm ||
+        key.fingerprint != observed.fingerprint) {
       throw const FormatException();
     }
     _savingTrust = true;
     try {
-      await _store.confirmTrust(endpoint: observed.endpoint, key: key,
-        expectedRevision: observed.previous?.revision);
+      await _store.confirmTrust(
+        endpoint: observed.endpoint,
+        key: key,
+        expectedRevision: observed.previous?.revision,
+      );
       challenge = null;
       _state(ConnectionState.idle);
     } finally {
@@ -315,13 +402,15 @@ class SshWorkspace extends ChangeNotifier {
   }
 }
 
-ConnectionError _platformError(PlatformException failure) => switch (failure.code) {
-  'device_lock' => ConnectionError.deviceLock,
-  'cancelled' => ConnectionError.unlockCancelled,
-  'missing_credential' => ConnectionError.missingCredential,
-  'credential_unavailable' || 'device_locked' => ConnectionError.credentialUnavailable,
-  _ => ConnectionError.localStorage,
-};
+ConnectionError _platformError(PlatformException failure) =>
+    switch (failure.code) {
+      'device_lock' => ConnectionError.deviceLock,
+      'cancelled' => ConnectionError.unlockCancelled,
+      'missing_credential' => ConnectionError.missingCredential,
+      'credential_unavailable' ||
+      'device_locked' => ConnectionError.credentialUnavailable,
+      _ => ConnectionError.localStorage,
+    };
 
 class _ConnectFailure implements Exception {
   const _ConnectFailure(this.error);
@@ -348,7 +437,10 @@ class _Attempt {
   }
 
   bool trustCurrent(ProfileStore store) =>
-    route.every(store.contains) && trustRevisions.entries.every((e) => store.trustFor(e.key)?.revision == e.value);
+      route.every(store.contains) &&
+      trustRevisions.entries.every(
+        (e) => store.trustFor(e.key)?.revision == e.value,
+      );
 
   Future<T> wait<T>(Future<T> pending) {
     if (!isActive) {
@@ -358,11 +450,14 @@ class _Attempt {
     final result = Completer<T>();
     void cancel() => result.completeError(const _Cancelled());
     _waiting.add(cancel);
-    pending.then((value) {
-      if (_waiting.remove(cancel)) result.complete(value);
-    }, onError: (Object failure, StackTrace stack) {
-      if (_waiting.remove(cancel)) result.completeError(failure, stack);
-    });
+    pending.then(
+      (value) {
+        if (_waiting.remove(cancel)) result.complete(value);
+      },
+      onError: (Object failure, StackTrace stack) {
+        if (_waiting.remove(cancel)) result.completeError(failure, stack);
+      },
+    );
     return result.future;
   }
 
@@ -382,7 +477,7 @@ class _Attempt {
 
 class _VaultSigner implements SSHSigner {
   _VaultSigner(PublicKeyIdentity key, this.type, this._unlock, this._invalid)
-      : publicKey = base64.decode(key.blob).asUnmodifiableView();
+    : publicKey = base64.decode(key.blob).asUnmodifiableView();
   final Future<Uint8List?> Function() _unlock;
   final VoidCallback _invalid;
   @override
@@ -398,9 +493,13 @@ class _VaultSigner implements SSHSigner {
       final stored = utf8.decode(bytes);
       // Legacy entries contain the raw PEM. New entries bundle the PEM and
       // optional passphrase inside the same Keystore-encrypted credential.
-      final record = stored.startsWith('{') ? jsonDecode(stored) as Map<String, dynamic> : null;
+      final record = stored.startsWith('{')
+          ? jsonDecode(stored) as Map<String, dynamic>
+          : null;
       final pem = record == null ? stored : record['privateKey'] as String;
-      final passphrase = record == null ? null : record['passphrase'] as String?;
+      final passphrase = record == null
+          ? null
+          : record['passphrase'] as String?;
       if (!pem.startsWith('-----BEGIN OPENSSH PRIVATE KEY-----')) {
         throw const FormatException();
       }
@@ -408,18 +507,25 @@ class _VaultSigner implements SSHSigner {
       final keyData = OpenSSHKeyPairs.decode(encoded.content);
       final options = keyData.kdfOptions;
       if (keyData.publicKeys.length != 1 ||
-          (keyData.isEncrypted && (options is! OpenSSHBcryptKdfOptions ||
-            options.rounds < 1 || options.rounds > 64))) {
+          (keyData.isEncrypted &&
+              (options is! OpenSSHBcryptKdfOptions ||
+                  options.rounds < 1 ||
+                  options.rounds > 64))) {
         throw const FormatException();
       }
       final encrypted = keyData.isEncrypted;
       if (encrypted != (passphrase != null && passphrase.isNotEmpty)) {
         throw const FormatException();
       }
-      final pair = SSHKeyPair.fromPem(pem, encrypted ? passphrase : null).single;
-      if (pair is OpenSSHRsaKeyPair && pair.n.bitLength < 2048) throw const FormatException();
+      final pair = SSHKeyPair.fromPem(
+        pem,
+        encrypted ? passphrase : null,
+      ).single;
+      if (pair is OpenSSHRsaKeyPair && pair.n.bitLength < 2048)
+        throw const FormatException();
       final signer = pair.signerFor(type);
-      if (signer == null || !listEquals(signer.publicKey, publicKey)) throw const FormatException();
+      if (signer == null || !listEquals(signer.publicKey, publicKey))
+        throw const FormatException();
       return await signer.sign(data);
     } on FormatException {
       _invalid();
@@ -470,42 +576,59 @@ class VerifiedConnection {
   final _leases = <VoidCallback>{};
   CommandIntent? _pending;
 
-  bool get isActive => _attempt.isActive && !_client.isClosed && _attempt.trustCurrent(_store);
+  bool get isActive =>
+      _attempt.isActive && !_client.isClosed && _attempt.trustCurrent(_store);
   Future<void> get closed => _attempt._closed.future;
   String get targetLabel => _attempt.route.last.targetLabel;
   int get terminalCount => _channels[_ChannelKind.shell] ?? 0;
   bool get fileChannelInUse => (_channels[_ChannelKind.files] ?? 0) > 0;
-  List<String> get routeLabels => List.unmodifiable(_attempt.route.map((profile) => profile.targetLabel));
+  List<String> get routeLabels =>
+      List.unmodifiable(_attempt.route.map((profile) => profile.targetLabel));
 
-  Future<ChannelLease<SSHSession>> openShell({int columns = 80, int rows = 24}) =>
-    _open(_ChannelKind.shell, 3, () => _client.shell(pty: SSHPtyConfig(
-      type: 'xterm-256color', width: columns, height: rows,
-    )), (session) {
+  Future<ChannelLease<SSHSession>> openShell({
+    int columns = 80,
+    int rows = 24,
+  }) => _open(
+    _ChannelKind.shell,
+    3,
+    () => _client.shell(
+      pty: SSHPtyConfig(type: 'xterm-256color', width: columns, height: rows),
+    ),
+    (session) {
       session.close();
       return session.done;
-    });
+    },
+  );
 
   Future<ChannelLease<ReadOnlySftpChannel>> openFiles() =>
-    _open(_ChannelKind.files, 1, () async {
-      final sftp = await _client.sftp();
-      sftp.handshake.ignore();
-      return ReadOnlySftpChannel._(sftp);
-    }, (files) => files._client.close());
+      _open(_ChannelKind.files, 1, () async {
+        final sftp = await _client.sftp();
+        sftp.handshake.ignore();
+        return ReadOnlySftpChannel._(sftp);
+      }, (files) => files._client.close());
 
-  Future<ChannelLease<T>> _open<T>(_ChannelKind kind, int limit,
-    Future<T> Function() create, Future<void> Function(T) dispose) async {
+  Future<ChannelLease<T>> _open<T>(
+    _ChannelKind kind,
+    int limit,
+    Future<T> Function() create,
+    Future<void> Function(T) dispose,
+  ) async {
     if (!isActive || (_channels[kind] ?? 0) >= limit) throw const _Cancelled();
     _channels[kind] = (_channels[kind] ?? 0) + 1;
 
     final T value;
     try {
-      value = await _attempt.wait(create().then((value) {
-        if (!isActive) {
-          dispose(value).ignore();
-          throw const _Cancelled();
-        }
-        return value;
-      })).timeout(_channelTimeout);
+      value = await _attempt
+          .wait(
+            create().then((value) {
+              if (!isActive) {
+                dispose(value).ignore();
+                throw const _Cancelled();
+              }
+              return value;
+            }),
+          )
+          .timeout(_channelTimeout);
       if (!isActive) {
         dispose(value).ignore();
         throw const _Cancelled();
@@ -529,12 +652,19 @@ class VerifiedConnection {
     late final ChannelLease<T> lease;
     lease = ChannelLease._(value, () {
       _leases.remove(lease.close);
-      unawaited(Future.sync(() => dispose(value)).timeout(_channelTimeout).then((_) {
-        _release(kind);
-      }, onError: (Object _) {
-        _release(kind);
-        if (isActive) _transportUnsafe();
-      }));
+      unawaited(
+        Future.sync(() => dispose(value))
+            .timeout(_channelTimeout)
+            .then(
+              (_) {
+                _release(kind);
+              },
+              onError: (Object _) {
+                _release(kind);
+                if (isActive) _transportUnsafe();
+              },
+            ),
+      );
     });
     _leases.add(lease.close);
     return lease;
@@ -552,13 +682,18 @@ class VerifiedConnection {
   }
 
   CommandIntent createIntent(String command, {required CommandSource source}) =>
-    _prepareCommand(this, command, source);
+      _prepareCommand(this, command, source);
 
-  Future<BashCompletion> completeBash(String prefix, {required bool path, required Future<void> cancel}) =>
-    _completeBash(this, prefix, path, cancel);
+  Future<BashCompletion> completeBash(
+    String prefix, {
+    required bool path,
+    required Future<void> cancel,
+  }) => _completeBash(this, prefix, path, cancel);
 
   void revokeApproval() => _pending = null;
 
-  Future<CommandResult> executeApproved(CommandIntent intent, {required bool impactConfirmed}) =>
-    _executeCommand(this, intent, impactConfirmed);
+  Future<CommandResult> executeApproved(
+    CommandIntent intent, {
+    required bool impactConfirmed,
+  }) => _executeCommand(this, intent, impactConfirmed);
 }

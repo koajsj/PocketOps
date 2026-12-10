@@ -1,16 +1,27 @@
 part of 'workspace.dart';
 
 enum CommandSource { template, draft }
+
 enum CommandRisk { readOnly, modifying, high, destructive }
+
 enum CommandOutcome { notSubmitted, submittedUnknown, succeeded, failed }
+
 enum _CaptureStop { none, outputLimit, timeout, cancelled }
 
 class CommandIntent {
   CommandIntent._({
-    required this.serverId, required this.profileId, required this.endpoint,
-    required this.username, required this.routeIdentity, required this.trustRevisions,
-    required this.generation, required this.command, required this.source,
-    required this.risk, required this.createdAt, required this.expiresAt,
+    required this.serverId,
+    required this.profileId,
+    required this.endpoint,
+    required this.username,
+    required this.routeIdentity,
+    required this.trustRevisions,
+    required this.generation,
+    required this.command,
+    required this.source,
+    required this.risk,
+    required this.createdAt,
+    required this.expiresAt,
     required this.approvalId,
   }) : _age = Stopwatch()..start();
 
@@ -24,14 +35,16 @@ class CommandIntent {
   final String command;
   final CommandSource source;
   final CommandRisk risk;
-  bool get highRisk => risk == CommandRisk.high || risk == CommandRisk.destructive;
+  bool get highRisk =>
+      risk == CommandRisk.high || risk == CommandRisk.destructive;
   final DateTime createdAt;
   final DateTime expiresAt;
   final String approvalId;
   final Stopwatch _age;
 
   String get targetLabel => '$username@${endpointLabel(endpoint)}';
-  int get remainingSeconds => (30999 - _age.elapsedMilliseconds).clamp(0, 30999) ~/ 1000;
+  int get remainingSeconds =>
+      (30999 - _age.elapsedMilliseconds).clamp(0, 30999) ~/ 1000;
 }
 
 class CommandResult {
@@ -43,9 +56,20 @@ class CommandResult {
 
 // Only these exact single commands receive the low-impact presentation.
 // Templates given by a caller are not proof of read-only semantics.
-const _readOnly = {'pwd', 'ls', 'ls -l', 'ls -la', 'uptime', 'uname -a', 'df -h', 'free -m'};
+const _readOnly = {
+  'pwd',
+  'ls',
+  'ls -l',
+  'ls -la',
+  'uptime',
+  'uname -a',
+  'df -h',
+  'free -m',
+};
 final _simpleChange = RegExp(r'^(mkdir|touch) [A-Za-z0-9_./]+$');
-final _destructive = RegExp(r'(^|[ ;&|])(?:rm|rmdir|shred|wipefs|mkfs(?:\.[a-z0-9]+)?|dd|dropdb|blkdiscard)(?:[ ]|$)');
+final _destructive = RegExp(
+  r'(^|[ ;&|])(?:rm|rmdir|shred|wipefs|mkfs(?:\.[a-z0-9]+)?|dd|dropdb|blkdiscard)(?:[ ]|$)',
+);
 
 CommandRisk _commandRisk(String command) {
   if (_readOnly.contains(command)) return CommandRisk.readOnly;
@@ -54,42 +78,74 @@ CommandRisk _commandRisk(String command) {
   return CommandRisk.high;
 }
 
-final _unsafeText = RegExp(r'[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]');
+final _unsafeText = RegExp(
+  r'[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]',
+);
 
-CommandIntent _prepareCommand(VerifiedConnection connection, String command, CommandSource source) {
+CommandIntent _prepareCommand(
+  VerifiedConnection connection,
+  String command,
+  CommandSource source,
+) {
   connection.revokeApproval();
-  if (!connection.isActive || command.trim().isEmpty || command.length > 4096 ||
-      _unsafeText.hasMatch(command) || utf8.decode(utf8.encode(command)) != command) {
+  if (!connection.isActive ||
+      command.trim().isEmpty ||
+      command.length > 4096 ||
+      _unsafeText.hasMatch(command) ||
+      utf8.decode(utf8.encode(command)) != command) {
     throw const FormatException();
   }
   final attempt = connection._attempt;
   final profile = attempt.route.last;
   final now = DateTime.now().toUtc();
   return connection._pending = CommandIntent._(
-    serverId: profile.id, profileId: profile.id, endpoint: profile.endpoint,
-    username: profile.username, routeIdentity: List.unmodifiable(attempt.route.map((p) => p.binding)),
-    trustRevisions: List.unmodifiable(attempt.route.map((p) => attempt.trustRevisions[p.endpoint]!)),
-    generation: attempt.generation, command: command, source: source,
+    serverId: profile.id,
+    profileId: profile.id,
+    endpoint: profile.endpoint,
+    username: profile.username,
+    routeIdentity: List.unmodifiable(attempt.route.map((p) => p.binding)),
+    trustRevisions: List.unmodifiable(
+      attempt.route.map((p) => attempt.trustRevisions[p.endpoint]!),
+    ),
+    generation: attempt.generation,
+    command: command,
+    source: source,
     risk: _commandRisk(command),
-    createdAt: now, expiresAt: now.add(const Duration(seconds: 30)), approvalId: newId(),
+    createdAt: now,
+    expiresAt: now.add(const Duration(seconds: 30)),
+    approvalId: newId(),
   );
 }
 
-Future<CommandResult> _executeCommand(VerifiedConnection connection, CommandIntent intent, bool impactConfirmed) async {
+Future<CommandResult> _executeCommand(
+  VerifiedConnection connection,
+  CommandIntent intent,
+  bool impactConfirmed,
+) async {
   const notSubmitted = CommandResult(CommandOutcome.notSubmitted);
   final attempt = connection._attempt;
   final profile = attempt.route.last;
   if (!identical(connection._pending, intent)) return notSubmitted;
   connection.revokeApproval();
-  if (!connection.isActive || intent._age.elapsedMilliseconds >= 30000 ||
+  if (!connection.isActive ||
+      intent._age.elapsedMilliseconds >= 30000 ||
       !DateTime.now().toUtc().isBefore(intent.expiresAt) ||
       (intent.highRisk && !impactConfirmed) ||
-      profile.id != intent.profileId || profile.id != intent.serverId ||
-      profile.endpoint != intent.endpoint || profile.username != intent.username ||
+      profile.id != intent.profileId ||
+      profile.id != intent.serverId ||
+      profile.endpoint != intent.endpoint ||
+      profile.username != intent.username ||
       intent.generation != attempt.generation ||
-      !listEquals(intent.routeIdentity, attempt.route.map((p) => p.binding).toList()) ||
-      !listEquals(intent.trustRevisions, attempt.route.map((p) => attempt.trustRevisions[p.endpoint]).toList()) ||
-      (connection._channels[_ChannelKind.command] ?? 0) != 0) return notSubmitted;
+      !listEquals(
+        intent.routeIdentity,
+        attempt.route.map((p) => p.binding).toList(),
+      ) ||
+      !listEquals(
+        intent.trustRevisions,
+        attempt.route.map((p) => attempt.trustRevisions[p.endpoint]).toList(),
+      ) ||
+      (connection._channels[_ChannelKind.command] ?? 0) != 0)
+    return notSubmitted;
 
   return (await _captureExec(connection, intent.command)).result;
 }
@@ -111,23 +167,36 @@ Future<({CommandResult result, _CaptureStop stop, String stderr})> _captureExec(
   var submissionStarted = false;
   final ChannelLease<SSHSession> lease;
   try {
-    lease = await connection._open(_ChannelKind.command, 1, () {
-      // Before execute() returns, OPEN and exec are a single opaque operation.
-      // An interruption from here is conservatively unknown.
-      submissionStarted = true;
-      return connection._client.execute(command);
-    }, (session) {
-      session.close();
-      return session.done;
-    });
+    lease = await connection._open(
+      _ChannelKind.command,
+      1,
+      () {
+        // Before execute() returns, OPEN and exec are a single opaque operation.
+        // An interruption from here is conservatively unknown.
+        submissionStarted = true;
+        return connection._client.execute(command);
+      },
+      (session) {
+        session.close();
+        return session.done;
+      },
+    );
   } on SSHChannelOpenError {
     return (result: notSubmitted, stop: _CaptureStop.none, stderr: '');
   } on SSHChannelRequestError {
     return (result: notSubmitted, stop: _CaptureStop.none, stderr: '');
   } on Exception {
-    return (result: submissionStarted ? unknown : notSubmitted, stop: _CaptureStop.none, stderr: '');
+    return (
+      result: submissionStarted ? unknown : notSubmitted,
+      stop: _CaptureStop.none,
+      stderr: '',
+    );
   } on SSHError {
-    return (result: submissionStarted ? unknown : notSubmitted, stop: _CaptureStop.none, stderr: '');
+    return (
+      result: submissionStarted ? unknown : notSubmitted,
+      stop: _CaptureStop.none,
+      stderr: '',
+    );
   }
 
   activeLease = lease;
@@ -145,7 +214,8 @@ Future<({CommandResult result, _CaptureStop stop, String stderr})> _captureExec(
       if (!lease.isActive) break;
       final remaining = limit - bytes.length - errors.length;
       if (chunk.length > remaining) {
-        if (remaining > 0) target.add(Uint8List.sublistView(chunk, 0, remaining));
+        if (remaining > 0)
+          target.add(Uint8List.sublistView(chunk, 0, remaining));
         truncated = true;
         lease.close();
         break;
@@ -156,25 +226,44 @@ Future<({CommandResult result, _CaptureStop stop, String stderr})> _captureExec(
 
   try {
     final done = Future.wait([
-      drain(session.stdout, bytes), drain(session.stderr, separateStderr ? errors : bytes), session.done,
+      drain(session.stdout, bytes),
+      drain(session.stderr, separateStderr ? errors : bytes),
+      session.done,
     ], eagerError: true);
-    await (cancel == null ? done : Future.any<void>([done.then<void>((_) {}), cancel]))
-      .timeout(const Duration(seconds: 20));
-    if (cancelled) return (result: unknown, stop: _CaptureStop.cancelled, stderr: '');
-    if (truncated) return (
-      result: separateStderr ? CommandResult(CommandOutcome.submittedUnknown,
-        output: utf8.decode(bytes.takeBytes(), allowMalformed: true)) : unknown,
-      stop: _CaptureStop.outputLimit, stderr: '',
-    );
-    if (!connection.isActive) return (result: unknown, stop: _CaptureStop.none, stderr: '');
+    await (cancel == null
+            ? done
+            : Future.any<void>([done.then<void>((_) {}), cancel]))
+        .timeout(const Duration(seconds: 20));
+    if (cancelled)
+      return (result: unknown, stop: _CaptureStop.cancelled, stderr: '');
+    if (truncated)
+      return (
+        result: separateStderr
+            ? CommandResult(
+                CommandOutcome.submittedUnknown,
+                output: utf8.decode(bytes.takeBytes(), allowMalformed: true),
+              )
+            : unknown,
+        stop: _CaptureStop.outputLimit,
+        stderr: '',
+      );
+    if (!connection.isActive)
+      return (result: unknown, stop: _CaptureStop.none, stderr: '');
     final exit = session.exitCode;
     final outcome = switch (exit) {
-      null => session.exitSignal == null ? CommandOutcome.submittedUnknown : CommandOutcome.failed,
+      null =>
+        session.exitSignal == null
+            ? CommandOutcome.submittedUnknown
+            : CommandOutcome.failed,
       0 => CommandOutcome.succeeded,
       _ => CommandOutcome.failed,
     };
     return (
-      result: CommandResult(outcome, output: utf8.decode(bytes.takeBytes(), allowMalformed: true), exitCode: exit),
+      result: CommandResult(
+        outcome,
+        output: utf8.decode(bytes.takeBytes(), allowMalformed: true),
+        exitCode: exit,
+      ),
       stop: _CaptureStop.none,
       stderr: utf8.decode(errors.takeBytes(), allowMalformed: true),
     );

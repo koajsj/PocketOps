@@ -13,7 +13,9 @@ class CommandHistoryEntry {
 
 /// Persists only built-in template IDs and timestamps through the Android store.
 class CommandLibrary {
-  static const _channel = MethodChannel('dev.pocketops.candidate/command_library');
+  static const _channel = MethodChannel(
+    'dev.pocketops.candidate/command_library',
+  );
   static const _historyLimit = 50;
   final favorites = <String>{};
   final history = <CommandHistoryEntry>[];
@@ -24,14 +26,20 @@ class CommandLibrary {
       final data = await _channel.invokeMapMethod<String, Object?>('load');
       final savedFavorites = data?['favorites'];
       if (savedFavorites is List) {
-        favorites.addAll(savedFavorites.whereType<String>().where(templatesById.containsKey));
+        favorites.addAll(
+          savedFavorites.whereType<String>().where(templatesById.containsKey),
+        );
       }
       final savedHistory = data?['history'];
       if (savedHistory is List) {
         for (final row in savedHistory.take(_historyLimit)) {
-          if (row is Map && row['id'] is String && row['timestamp'] is int &&
+          if (row is Map &&
+              row['id'] is String &&
+              row['timestamp'] is int &&
               templatesById.containsKey(row['id'])) {
-            history.add(CommandHistoryEntry(row['id'] as String, row['timestamp'] as int));
+            history.add(
+              CommandHistoryEntry(row['id'] as String, row['timestamp'] as int),
+            );
           }
         }
       }
@@ -51,8 +59,12 @@ class CommandLibrary {
 
   void record(String id) {
     if (!templatesById.containsKey(id)) return;
-    history.insert(0, CommandHistoryEntry(id, DateTime.now().millisecondsSinceEpoch));
-    if (history.length > _historyLimit) history.removeRange(_historyLimit, history.length);
+    history.insert(
+      0,
+      CommandHistoryEntry(id, DateTime.now().millisecondsSinceEpoch),
+    );
+    if (history.length > _historyLimit)
+      history.removeRange(_historyLimit, history.length);
     _save();
   }
 

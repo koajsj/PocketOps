@@ -1,6 +1,14 @@
 part of 'workspace.dart';
 
-enum CompletionStatus { candidates, empty, unsupported, permissionDenied, timeout, expired, failed }
+enum CompletionStatus {
+  candidates,
+  empty,
+  unsupported,
+  permissionDenied,
+  timeout,
+  expired,
+  failed,
+}
 
 class BashCompletion {
   const BashCompletion(this.status, [this.candidates = const []]);
@@ -50,10 +58,17 @@ final _prefix = RegExp(r'^[a-zA-Z0-9_][a-zA-Z0-9_.+-]{0,63}$');
 final _candidate = RegExp(r'^[a-zA-Z0-9_][a-zA-Z0-9_.+-]{0,127}$');
 final _path = RegExp(r'^(?:/|\./|\.\./)[a-zA-Z0-9_.+/ -]*$');
 
-Future<BashCompletion> _completeBash(VerifiedConnection connection, String prefix, bool path, Future<void> cancel) async {
+Future<BashCompletion> _completeBash(
+  VerifiedConnection connection,
+  String prefix,
+  bool path,
+  Future<void> cancel,
+) async {
   const expired = BashCompletion(CompletionStatus.expired);
   if (!connection.isActive) return expired;
-  if (path ? prefix.length > 128 || !_path.hasMatch(prefix) : !_prefix.hasMatch(prefix)) {
+  if (path
+      ? prefix.length > 128 || !_path.hasMatch(prefix)
+      : !_prefix.hasMatch(prefix)) {
     return const BashCompletion(CompletionStatus.unsupported);
   }
   if ((connection._channels[_ChannelKind.completion] ?? 0) != 0) {
@@ -67,11 +82,15 @@ Future<BashCompletion> _completeBash(VerifiedConnection connection, String prefi
     lease?.close();
   });
   try {
-    lease = await connection._open(_ChannelKind.completion, 1,
-      () => connection._client.execute(_completionCommand), (session) {
+    lease = await connection._open(
+      _ChannelKind.completion,
+      1,
+      () => connection._client.execute(_completionCommand),
+      (session) {
         session.close();
         return session.done;
-      });
+      },
+    );
     if (cancelled || !lease.isActive || !connection.isActive) return expired;
     final session = lease.value;
     final output = BytesBuilder(copy: false);
@@ -84,41 +103,75 @@ Future<BashCompletion> _completeBash(VerifiedConnection connection, String prefi
       }
     }
 
-    final response = Future.wait([drain(session.stdout, keep: true),
-      drain(session.stderr, keep: false), session.done], eagerError: true);
-    session.write(Uint8List.fromList(utf8.encode('${path ? 'path' : 'command'}\n$prefix\n')));
+    final response = Future.wait([
+      drain(session.stdout, keep: true),
+      drain(session.stderr, keep: false),
+      session.done,
+    ], eagerError: true);
+    session.write(
+      Uint8List.fromList(
+        utf8.encode('${path ? 'path' : 'command'}\n$prefix\n'),
+      ),
+    );
     // Keep the session writable until the command acknowledges closure.
-    await Future.any<void>([response.then<void>((_) {}), cancel]).timeout(const Duration(seconds: 6));
+    await Future.any<void>([response.then<void>((_) {}), cancel])
+        .timeout(const Duration(seconds: 6));
     if (cancelled || !connection.isActive) return expired;
     switch (session.exitCode) {
-      case 124: return const BashCompletion(CompletionStatus.timeout);
-      case 125 || 127: return const BashCompletion(CompletionStatus.unsupported);
-      case 126: return const BashCompletion(CompletionStatus.permissionDenied);
-      case 0: break;
-      default: return const BashCompletion(CompletionStatus.failed);
+      case 124:
+        return const BashCompletion(CompletionStatus.timeout);
+      case 125 || 127:
+        return const BashCompletion(CompletionStatus.unsupported);
+      case 126:
+        return const BashCompletion(CompletionStatus.permissionDenied);
+      case 0:
+        break;
+      default:
+        return const BashCompletion(CompletionStatus.failed);
     }
     final frames = utf8.decode(output.takeBytes()).split('\n');
-    if (frames.first != 'pocketops-bash-2' || frames.last.isNotEmpty || frames.length > 34) {
+    if (frames.first != 'pocketops-bash-2' ||
+        frames.last.isNotEmpty ||
+        frames.length > 34) {
       return const BashCompletion(CompletionStatus.failed);
     }
-    final names = frames.skip(1).take(frames.length - 2)
-      .where((value) => value.length <= 220 && (path ? _path : _candidate).hasMatch(value) && value.startsWith(prefix))
-      .toSet().toList()..sort((first, next) {
-        if (first == next) return 0;
-        if (first == prefix) return -1;
-        if (next == prefix) return 1;
-        return first.compareTo(next);
-      });
-    return names.isEmpty ? const BashCompletion(CompletionStatus.empty) :
-      BashCompletion(CompletionStatus.candidates, List.unmodifiable(names));
+    final names =
+        frames
+            .skip(1)
+            .take(frames.length - 2)
+            .where(
+              (value) =>
+                  value.length <= 220 &&
+                  (path ? _path : _candidate).hasMatch(value) &&
+                  value.startsWith(prefix),
+            )
+            .toSet()
+            .toList()
+          ..sort((first, next) {
+            if (first == next) return 0;
+            if (first == prefix) return -1;
+            if (next == prefix) return 1;
+            return first.compareTo(next);
+          });
+    return names.isEmpty
+        ? const BashCompletion(CompletionStatus.empty)
+        : BashCompletion(CompletionStatus.candidates, List.unmodifiable(names));
   } on TimeoutException {
     return const BashCompletion(CompletionStatus.timeout);
   } on SSHChannelOpenError catch (failure) {
-    return BashCompletion(failure.code == 1 ? CompletionStatus.permissionDenied : CompletionStatus.failed);
+    return BashCompletion(
+      failure.code == 1
+          ? CompletionStatus.permissionDenied
+          : CompletionStatus.failed,
+    );
   } on Exception {
-    return connection.isActive ? const BashCompletion(CompletionStatus.failed) : expired;
+    return connection.isActive
+        ? const BashCompletion(CompletionStatus.failed)
+        : expired;
   } on SSHError {
-    return connection.isActive ? const BashCompletion(CompletionStatus.failed) : expired;
+    return connection.isActive
+        ? const BashCompletion(CompletionStatus.failed)
+        : expired;
   } finally {
     lease?.close();
   }

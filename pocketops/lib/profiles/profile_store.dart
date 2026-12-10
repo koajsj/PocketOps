@@ -8,10 +8,13 @@ import 'package:flutter/services.dart';
 
 final _idPattern = RegExp(r'^[a-f0-9]{32}$');
 final _dnsLabel = RegExp(r'^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$');
-final _displayControl = RegExp(r'[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]');
+final _displayControl = RegExp(
+  r'[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]',
+);
 final _random = Random.secure();
 String newId() => List.generate(
-  16, (_) => _random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+  16,
+  (_) => _random.nextInt(256).toRadixString(16).padLeft(2, '0'),
 ).join();
 
 enum CredentialKind { password, ed25519, privateKey }
@@ -19,7 +22,9 @@ enum CredentialKind { password, ed25519, privateKey }
 typedef Endpoint = ({String host, int port});
 
 String endpointLabel(Endpoint endpoint) {
-  final host = endpoint.host.contains(':') ? '[${endpoint.host}]' : endpoint.host;
+  final host = endpoint.host.contains(':')
+      ? '[${endpoint.host}]'
+      : endpoint.host;
   return '$host:${endpoint.port}';
 }
 
@@ -33,11 +38,15 @@ String canonicalHost(String input) {
   if (ip != null) {
     if (ip.type == InternetAddressType.IPv4) return ip.rawAddress.join('.');
     final bytes = ip.rawAddress;
-    return List.generate(8, (i) => ((bytes[2*i] << 8) | bytes[2*i+1]).toRadixString(16)).join(':');
+    return List.generate(
+      8,
+      (i) => ((bytes[2 * i] << 8) | bytes[2 * i + 1]).toRadixString(16),
+    ).join(':');
   }
   final absolute = value.endsWith('.');
   if (absolute) value = value.substring(0, value.length - 1);
-  if (value.length > 253 || !value.split('.').every(_dnsLabel.hasMatch) ||
+  if (value.length > 253 ||
+      !value.split('.').every(_dnsLabel.hasMatch) ||
       RegExp(r'^[0-9.]+$').hasMatch(value)) {
     throw const FormatException();
   }
@@ -46,14 +55,23 @@ String canonicalHost(String input) {
 
 String _label(String value, int max, {bool allowEmpty = false}) {
   final text = value.trim();
-  if ((!allowEmpty && text.isEmpty) || text.length > max || _displayControl.hasMatch(text)) {
+  if ((!allowEmpty && text.isEmpty) ||
+      text.length > max ||
+      _displayControl.hasMatch(text)) {
     throw const FormatException();
   }
   return text;
 }
 
 class Profile {
-  const Profile._(this.id, this.name, this.group, this.endpoint, this.username, this.kind);
+  const Profile._(
+    this.id,
+    this.name,
+    this.group,
+    this.endpoint,
+    this.username,
+    this.kind,
+  );
   final String id;
   final String name;
   final String group;
@@ -62,31 +80,58 @@ class Profile {
   final CredentialKind kind;
 
   factory Profile.create({
-    String? id, required String name, String group = '', required String host,
-    required int port, required String username, required CredentialKind kind,
+    String? id,
+    required String name,
+    String group = '',
+    required String host,
+    required int port,
+    required String username,
+    required CredentialKind kind,
   }) {
     if (port < 1 || port > 65535 || (id != null && !_idPattern.hasMatch(id))) {
       throw const FormatException();
     }
-    return Profile._(id ?? newId(), _label(name, 100), _label(group, 100, allowEmpty: true),
-      (host: canonicalHost(host), port: port), _label(username, 128), kind);
+    return Profile._(
+      id ?? newId(),
+      _label(name, 100),
+      _label(group, 100, allowEmpty: true),
+      (host: canonicalHost(host), port: port),
+      _label(username, 128),
+      kind,
+    );
   }
 
   factory Profile.fromJson(Map<String, dynamic> row) => Profile.create(
     id: row['id'] as String,
-    name: row['name'] as String, group: row['group'] as String,
-    host: row['host'] as String, port: row['port'] as int,
-    username: row['username'] as String, kind: CredentialKind.values.byName(row['kind'] as String),
+    name: row['name'] as String,
+    group: row['group'] as String,
+    host: row['host'] as String,
+    port: row['port'] as int,
+    username: row['username'] as String,
+    kind: CredentialKind.values.byName(row['kind'] as String),
   );
 
   String get targetLabel => '$username@${endpointLabel(endpoint)}';
-  String get binding => jsonEncode([id, endpoint.host, endpoint.port, username, kind.name]);
-  Object toJson() => {'id': id, 'name': name, 'group': group, 'host': endpoint.host,
-    'port': endpoint.port, 'username': username, 'kind': kind.name};
+  String get binding =>
+      jsonEncode([id, endpoint.host, endpoint.port, username, kind.name]);
+  Object toJson() => {
+    'id': id,
+    'name': name,
+    'group': group,
+    'host': endpoint.host,
+    'port': endpoint.port,
+    'username': username,
+    'kind': kind.name,
+  };
 }
 
-const _hostAlgorithms = {'ssh-ed25519', 'ecdsa-sha2-nistp256', 'ecdsa-sha2-nistp384',
-  'ecdsa-sha2-nistp521', 'ssh-rsa'};
+const _hostAlgorithms = {
+  'ssh-ed25519',
+  'ecdsa-sha2-nistp256',
+  'ecdsa-sha2-nistp384',
+  'ecdsa-sha2-nistp521',
+  'ssh-rsa',
+};
 
 class PublicKeyIdentity {
   const PublicKeyIdentity._(this.algorithm, this.blob, this.fingerprint);
@@ -106,22 +151,36 @@ class PublicKeyIdentity {
     final bytes = base64.decode(fields[1]);
     if (bytes.length < 8 || bytes.length > 4096) throw const FormatException();
     final size = ByteData.sublistView(bytes).getUint32(0);
-    if (size < 1 || size > 64 || size + 4 >= bytes.length ||
+    if (size < 1 ||
+        size > 64 ||
+        size + 4 >= bytes.length ||
         utf8.decode(bytes.sublist(4, 4 + size)) != fields.first) {
       throw const FormatException();
     }
     if (fields.first == 'ssh-ed25519' &&
-        (bytes.length != 4 + size + 4 + 32 || ByteData.sublistView(bytes).getUint32(4 + size) != 32)) {
+        (bytes.length != 4 + size + 4 + 32 ||
+            ByteData.sublistView(bytes).getUint32(4 + size) != 32)) {
       throw const FormatException();
     }
-    final fingerprint = base64.encode(sha256.convert(bytes).bytes).replaceAll('=', '');
-    return PublicKeyIdentity._(fields.first, base64.encode(bytes), 'SHA256:$fingerprint');
+    final fingerprint = base64
+        .encode(sha256.convert(bytes).bytes)
+        .replaceAll('=', '');
+    return PublicKeyIdentity._(
+      fields.first,
+      base64.encode(bytes),
+      'SHA256:$fingerprint',
+    );
   }
 }
 
 class HostTrust {
-  const HostTrust({required this.endpoint, required this.key, required this.revision,
-    required this.firstVerified, required this.lastVerified});
+  const HostTrust({
+    required this.endpoint,
+    required this.key,
+    required this.revision,
+    required this.firstVerified,
+    required this.lastVerified,
+  });
   final Endpoint endpoint;
   final PublicKeyIdentity key;
   final String revision;
@@ -129,24 +188,45 @@ class HostTrust {
   final DateTime lastVerified;
 
   factory HostTrust.fromJson(Map<String, dynamic> row) {
-    final key = PublicKeyIdentity.parse('${row['algorithm']} ${row['publicKey']}');
+    final key = PublicKeyIdentity.parse(
+      '${row['algorithm']} ${row['publicKey']}',
+    );
     final revision = row['revision'] as String;
     final port = row['port'] as int;
-    if (port < 1 || port > 65535 || !_idPattern.hasMatch(revision) ||
-        row['fingerprint'] != key.fingerprint || row['status'] != 'verified' ||
-        row['source'] != 'outOfBandPublicKey') throw const FormatException();
+    if (port < 1 ||
+        port > 65535 ||
+        !_idPattern.hasMatch(revision) ||
+        row['fingerprint'] != key.fingerprint ||
+        row['status'] != 'verified' ||
+        row['source'] != 'outOfBandPublicKey')
+      throw const FormatException();
     return HostTrust(
       endpoint: (host: canonicalHost(row['host'] as String), port: port),
-      key: key, revision: revision,
-      firstVerified: DateTime.fromMillisecondsSinceEpoch(row['firstVerified'] as int, isUtc: true),
-      lastVerified: DateTime.fromMillisecondsSinceEpoch(row['lastVerified'] as int, isUtc: true),
+      key: key,
+      revision: revision,
+      firstVerified: DateTime.fromMillisecondsSinceEpoch(
+        row['firstVerified'] as int,
+        isUtc: true,
+      ),
+      lastVerified: DateTime.fromMillisecondsSinceEpoch(
+        row['lastVerified'] as int,
+        isUtc: true,
+      ),
     );
   }
 
-  Object toJson() => {'host': endpoint.host, 'port': endpoint.port, 'algorithm': key.algorithm,
-    'publicKey': key.blob, 'fingerprint': key.fingerprint, 'revision': revision,
-    'firstVerified': firstVerified.millisecondsSinceEpoch, 'lastVerified': lastVerified.millisecondsSinceEpoch,
-    'status': 'verified', 'source': 'outOfBandPublicKey'};
+  Object toJson() => {
+    'host': endpoint.host,
+    'port': endpoint.port,
+    'algorithm': key.algorithm,
+    'publicKey': key.blob,
+    'fingerprint': key.fingerprint,
+    'revision': revision,
+    'firstVerified': firstVerified.millisecondsSinceEpoch,
+    'lastVerified': lastVerified.millisecondsSinceEpoch,
+    'status': 'verified',
+    'source': 'outOfBandPublicKey',
+  };
 }
 
 class ProfileStore {
@@ -163,17 +243,29 @@ class ProfileStore {
     if (input == null) return;
     final object = jsonDecode(input) as Map<String, dynamic>;
     if (object['version'] != 1) throw const FormatException();
-    final profiles = (object['profiles'] as List).cast<Map<String, dynamic>>().map(Profile.fromJson).toList();
-    final pins = (object['trust'] as List).cast<Map<String, dynamic>>().map(HostTrust.fromJson);
+    final profiles = (object['profiles'] as List)
+        .cast<Map<String, dynamic>>()
+        .map(Profile.fromJson)
+        .toList();
+    final pins = (object['trust'] as List).cast<Map<String, dynamic>>().map(
+      HostTrust.fromJson,
+    );
     _profiles = List.unmodifiable(profiles);
     _trust = Map.unmodifiable({for (final pin in pins) pin.endpoint: pin});
   }
 
-  Future<void> _save(List<Profile> profiles, Map<Endpoint, HostTrust> trust) async {
+  Future<void> _save(
+    List<Profile> profiles,
+    Map<Endpoint, HostTrust> trust,
+  ) async {
     if (_saving) throw StateError('Local update in progress');
     _saving = true;
     try {
-      final input = jsonEncode({'version': 1, 'profiles': profiles, 'trust': trust.values.toList()});
+      final input = jsonEncode({
+        'version': 1,
+        'profiles': profiles,
+        'trust': trust.values.toList(),
+      });
       await _channel.invokeMethod<void>('save', input);
       _profiles = List.unmodifiable(profiles);
       _trust = Map.unmodifiable(trust);
@@ -182,39 +274,64 @@ class ProfileStore {
     }
   }
 
-  Future<void> addProfiles(List<Profile> pending, {bool requireNewTrust = false}) {
-    if (pending.isEmpty || _profiles.length + pending.length > 200) throw const FormatException();
+  Future<void> addProfiles(
+    List<Profile> pending, {
+    bool requireNewTrust = false,
+  }) {
+    if (pending.isEmpty || _profiles.length + pending.length > 200)
+      throw const FormatException();
     final targets = {for (final profile in _profiles) profile.targetLabel};
-    if (!pending.every((profile) => targets.add(profile.targetLabel))) throw const FormatException();
-    final imported = requireNewTrust ? pending.map((profile) => profile.endpoint).toSet() : const <Endpoint>{};
-    final trust = Map<Endpoint, HostTrust>.of(_trust)..removeWhere((endpoint, _) => imported.contains(endpoint));
+    if (!pending.every((profile) => targets.add(profile.targetLabel)))
+      throw const FormatException();
+    final imported = requireNewTrust
+        ? pending.map((profile) => profile.endpoint).toSet()
+        : const <Endpoint>{};
+    final trust = Map<Endpoint, HostTrust>.of(_trust)
+      ..removeWhere((endpoint, _) => imported.contains(endpoint));
     return _save([..._profiles, ...pending], trust);
   }
 
   Future<void> renameProfile(Profile profile, String name, String group) {
     if (!contains(profile)) throw const FormatException();
-    final updated = Profile.create(id: profile.id, name: name, group: group,
-      host: profile.endpoint.host, port: profile.endpoint.port,
-      username: profile.username, kind: profile.kind);
-    return _save(_profiles.map((row) => row == profile ? updated : row).toList(), _trust);
+    final updated = Profile.create(
+      id: profile.id,
+      name: name,
+      group: group,
+      host: profile.endpoint.host,
+      port: profile.endpoint.port,
+      username: profile.username,
+      kind: profile.kind,
+    );
+    return _save(
+      _profiles.map((row) => row == profile ? updated : row).toList(),
+      _trust,
+    );
   }
 
-  Future<void> deleteProfile(Profile profile) => _save(
-    _profiles.where((row) => row.id != profile.id).toList(), _trust,
-  );
+  Future<void> deleteProfile(Profile profile) =>
+      _save(_profiles.where((row) => row.id != profile.id).toList(), _trust);
 
   Future<void> confirmTrust({
-    required Endpoint endpoint, required PublicKeyIdentity key, required String? expectedRevision,
+    required Endpoint endpoint,
+    required PublicKeyIdentity key,
+    required String? expectedRevision,
   }) {
     final prior = _trust[endpoint];
-    if (prior?.revision != expectedRevision || (prior == null && _trust.length >= 200)) {
+    if (prior?.revision != expectedRevision ||
+        (prior == null && _trust.length >= 200)) {
       throw const FormatException();
     }
     final now = DateTime.now().toUtc();
-    return _save(_profiles, {..._trust, endpoint: HostTrust(
-      endpoint: endpoint, key: key, revision: newId(),
-      firstVerified: now, lastVerified: now,
-    )});
+    return _save(_profiles, {
+      ..._trust,
+      endpoint: HostTrust(
+        endpoint: endpoint,
+        key: key,
+        revision: newId(),
+        firstVerified: now,
+        lastVerified: now,
+      ),
+    });
   }
 
   Future<void> markVerified(Map<Endpoint, String> expected) async {
@@ -222,9 +339,15 @@ class ProfileStore {
     final updated = {..._trust};
     for (final entry in expected.entries) {
       final pin = updated[entry.key];
-      if (pin == null || pin.revision != entry.value) throw const FormatException();
-      updated[entry.key] = HostTrust(endpoint: pin.endpoint, key: pin.key, revision: pin.revision,
-        firstVerified: pin.firstVerified, lastVerified: now);
+      if (pin == null || pin.revision != entry.value)
+        throw const FormatException();
+      updated[entry.key] = HostTrust(
+        endpoint: pin.endpoint,
+        key: pin.key,
+        revision: pin.revision,
+        firstVerified: pin.firstVerified,
+        lastVerified: now,
+      );
     }
     await _save(_profiles, updated);
   }
@@ -234,25 +357,48 @@ class ProfileStore {
     if (data == null) return null;
     try {
       final root = jsonDecode(utf8.decode(data));
-      if (root is! Map<String, dynamic> || root.length != 2 || root['version'] is! int || root['version'] != 1) {
+      if (root is! Map<String, dynamic> ||
+          root.length != 2 ||
+          root['version'] is! int ||
+          root['version'] != 1) {
         throw const FormatException();
       }
       final rows = root['hosts'];
-      if (rows is! List || rows.isEmpty || rows.length > 200) throw const FormatException();
-      const keys = {'name', 'group', 'hostname', 'port', 'username', 'authMethod'};
+      if (rows is! List || rows.isEmpty || rows.length > 200)
+        throw const FormatException();
+      const keys = {
+        'name',
+        'group',
+        'hostname',
+        'port',
+        'username',
+        'authMethod',
+      };
       return rows.indexed.map((entry) {
         final (index, row) = entry;
-        if (row is! Map<String, dynamic> || row.length != keys.length || !keys.every(row.containsKey) ||
-            row['name'] is! String || row['group'] is! String || row['hostname'] is! String ||
-            row['port'] is! int || row['username'] is! String) throw ImportRowError(index + 1);
+        if (row is! Map<String, dynamic> ||
+            row.length != keys.length ||
+            !keys.every(row.containsKey) ||
+            row['name'] is! String ||
+            row['group'] is! String ||
+            row['hostname'] is! String ||
+            row['port'] is! int ||
+            row['username'] is! String)
+          throw ImportRowError(index + 1);
         final kind = switch (row['authMethod']) {
           'PASSWORD' => CredentialKind.password,
           'PRIVATE_KEY' => CredentialKind.privateKey,
           _ => throw ImportRowError(index + 1),
         };
         try {
-          return Profile.create(name: row['name'], group: row['group'], host: row['hostname'],
-            port: row['port'], username: row['username'], kind: kind);
+          return Profile.create(
+            name: row['name'],
+            group: row['group'],
+            host: row['hostname'],
+            port: row['port'],
+            username: row['username'],
+            kind: kind,
+          );
         } on FormatException {
           throw ImportRowError(index + 1);
         }
@@ -263,22 +409,31 @@ class ProfileStore {
   }
 
   Future<bool> exportProfiles() async {
-    final bytes = utf8.encode(const JsonEncoder.withIndent('  ').convert({
-      'version': 1,
-      'hosts': [
-        for (final profile in _profiles)
-          {
-            'name': profile.name,
-            'group': profile.group,
-            'hostname': profile.endpoint.host,
-            'port': profile.endpoint.port,
-            'username': profile.username,
-            'authMethod': profile.kind == CredentialKind.password ? 'PASSWORD' : 'PRIVATE_KEY',
-          },
-      ],
-    }));
-    if (_profiles.isEmpty || bytes.length > 256 * 1024) throw const FormatException();
-    return await _channel.invokeMethod<bool>('exportProfiles', Uint8List.fromList(bytes)) ?? false;
+    final bytes = utf8.encode(
+      const JsonEncoder.withIndent('  ').convert({
+        'version': 1,
+        'hosts': [
+          for (final profile in _profiles)
+            {
+              'name': profile.name,
+              'group': profile.group,
+              'hostname': profile.endpoint.host,
+              'port': profile.endpoint.port,
+              'username': profile.username,
+              'authMethod': profile.kind == CredentialKind.password
+                  ? 'PASSWORD'
+                  : 'PRIVATE_KEY',
+            },
+        ],
+      }),
+    );
+    if (_profiles.isEmpty || bytes.length > 256 * 1024)
+      throw const FormatException();
+    return await _channel.invokeMethod<bool>(
+          'exportProfiles',
+          Uint8List.fromList(bytes),
+        ) ??
+        false;
   }
 }
 

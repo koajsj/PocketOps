@@ -7,18 +7,31 @@ import '../profiles/profile_store.dart';
 import '../ssh/workspace.dart';
 
 Future<Profile?> editProfile(BuildContext context) => showDialog<Profile>(
-  context: context, builder: (_) => const _NewProfileDialog(),
+  context: context,
+  builder: (_) => const _NewProfileDialog(),
 );
 
-Future<({Uint8List bytes, String? publicKey})?> editCredential(BuildContext context, Profile profile) =>
-  showDialog(context: context, builder: (_) => _CredentialDialog(profile: profile));
+Future<({Uint8List bytes, String? publicKey})?> editCredential(
+  BuildContext context,
+  Profile profile,
+) => showDialog(
+  context: context,
+  builder: (_) => _CredentialDialog(profile: profile),
+);
 
 Future<({String name, String group})?> renameProfile(
-  BuildContext context, Profile profile,
-) => showDialog(context: context, builder: (_) => _ProfileLabelDialog(profile: profile));
+  BuildContext context,
+  Profile profile,
+) => showDialog(
+  context: context,
+  builder: (_) => _ProfileLabelDialog(profile: profile),
+);
 
 Future<String?> reviewHostKey(BuildContext context, TrustChallenge challenge) =>
-  showDialog(context: context, builder: (_) => _TrustDialog(challenge: challenge));
+    showDialog(
+      context: context,
+      builder: (_) => _TrustDialog(challenge: challenge),
+    );
 
 class _NewProfileDialog extends StatefulWidget {
   const _NewProfileDialog();
@@ -38,8 +51,14 @@ class _NewProfileDialogState extends State<_NewProfileDialog> {
 
   void _save() {
     try {
-      final profile = Profile.create(name: _name.text, group: _group.text, host: _host.text,
-        port: int.parse(_port.text), username: _user.text, kind: _kind);
+      final profile = Profile.create(
+        name: _name.text,
+        group: _group.text,
+        host: _host.text,
+        port: int.parse(_port.text),
+        username: _user.text,
+        kind: _kind,
+      );
       Navigator.pop(context, profile);
     } on FormatException {
       setState(() => _error = '请检查名称、DNS 主机名或 IP、端口和账号。');
@@ -71,8 +90,14 @@ class _NewProfileDialogState extends State<_NewProfileDialog> {
           decoration: const InputDecoration(labelText: '认证方式'),
           items: const [
             DropdownMenuItem(value: CredentialKind.password, child: Text('密码')),
-            DropdownMenuItem(value: CredentialKind.ed25519, child: Text('Ed25519 私钥')),
-            DropdownMenuItem(value: CredentialKind.privateKey, child: Text('OpenSSH 私钥（RSA / ECDSA / Ed25519）')),
+            DropdownMenuItem(
+              value: CredentialKind.ed25519,
+              child: Text('Ed25519 私钥'),
+            ),
+            DropdownMenuItem(
+              value: CredentialKind.privateKey,
+              child: Text('OpenSSH 私钥（RSA / ECDSA / Ed25519）'),
+            ),
           ],
           onChanged: (value) => setState(() => _kind = value!),
         ),
@@ -80,7 +105,10 @@ class _NewProfileDialogState extends State<_NewProfileDialog> {
       ],
     ),
     actions: [
-      TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('取消'),
+      ),
       FilledButton(onPressed: _save, child: const Text('添加')),
     ],
   );
@@ -109,16 +137,25 @@ class _ProfileLabelDialogState extends State<_ProfileLabelDialog> {
   Widget build(BuildContext context) => AlertDialog(
     title: const Text('编辑服务器名称与分组'),
     scrollable: true,
-    content: Column(mainAxisSize: MainAxisSize.min, children: [
-      _field(_name, '名称', 100),
-      _field(_group, '分组（可选）', 100),
-      Text(widget.profile.targetLabel),
-      const Text('更改端点、账号或认证方式时，请添加新配置并重新录入凭据。'),
-    ]),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _field(_name, '名称', 100),
+        _field(_group, '分组（可选）', 100),
+        Text(widget.profile.targetLabel),
+        const Text('更改端点、账号或认证方式时，请添加新配置并重新录入凭据。'),
+      ],
+    ),
     actions: [
-      TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
-      FilledButton(onPressed: () => Navigator.pop(context, (name: _name.text, group: _group.text)),
-        child: const Text('保存')),
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('取消'),
+      ),
+      FilledButton(
+        onPressed: () =>
+            Navigator.pop(context, (name: _name.text, group: _group.text)),
+        child: const Text('保存'),
+      ),
     ],
   );
 }
@@ -142,9 +179,13 @@ class _CredentialDialogState extends State<_CredentialDialog> {
     final clipboard = await Clipboard.getData(Clipboard.kTextPlain);
     if (!mounted) return;
     final text = clipboard?.text;
-    final pem = text == null || text.length > 65536 ? null : text.replaceAll('\r\n', '\n').trim();
-    final valid = pem != null && pem.startsWith('-----BEGIN OPENSSH PRIVATE KEY-----\n') &&
-      pem.endsWith('\n-----END OPENSSH PRIVATE KEY-----');
+    final pem = text == null || text.length > 65536
+        ? null
+        : text.replaceAll('\r\n', '\n').trim();
+    final valid =
+        pem != null &&
+        pem.startsWith('-----BEGIN OPENSSH PRIVATE KEY-----\n') &&
+        pem.endsWith('\n-----END OPENSSH PRIVATE KEY-----');
     setState(() {
       _privateKey = valid ? pem : null;
       _error = valid ? null : '剪贴板中没有完整的 OpenSSH 私钥。请保留原始换行。';
@@ -156,14 +197,16 @@ class _CredentialDialogState extends State<_CredentialDialog> {
     final text = useKey ? _privateKey ?? '' : _secret.text;
     try {
       final key = useKey ? PublicKeyIdentity.parse(_publicKey.text) : null;
-      if (text.isEmpty || (useKey &&
-          ((widget.profile.kind == CredentialKind.ed25519 && key?.algorithm != 'ssh-ed25519') ||
-            !text.startsWith('-----BEGIN OPENSSH PRIVATE KEY-----')))) {
+      if (text.isEmpty ||
+          (useKey &&
+              ((widget.profile.kind == CredentialKind.ed25519 &&
+                      key?.algorithm != 'ssh-ed25519') ||
+                  !text.startsWith('-----BEGIN OPENSSH PRIVATE KEY-----')))) {
         throw const FormatException();
       }
       final stored = useKey
-        ? jsonEncode({'privateKey': text, 'passphrase': _passphrase.text})
-        : text;
+          ? jsonEncode({'privateKey': text, 'passphrase': _passphrase.text})
+          : text;
       final bytes = const Utf8Encoder().convert(stored);
       if (bytes.length > 65536 || utf8.decode(bytes) != stored) {
         bytes.fillRange(0, bytes.length, 0);
@@ -201,24 +244,48 @@ class _CredentialDialogState extends State<_CredentialDialog> {
           Text(widget.profile.targetLabel),
           const SizedBox(height: 12),
           if (useKey) _field(_publicKey, '对应公钥（.pub 单行）', 6000),
-          if (useKey) OutlinedButton.icon(onPressed: _pastePrivateKey, icon: const Icon(Icons.paste),
-            label: Text(_privateKey == null ? '从剪贴板读取私钥' : '已读取私钥 · 重新粘贴')),
-          if (!useKey) TextField(controller: _secret, maxLength: 4096,
-            maxLines: 1, obscureText: true, autocorrect: false, enableSuggestions: false,
-            enableIMEPersonalizedLearning: false,
-            decoration: const InputDecoration(labelText: 'SSH 密码')),
-          if (useKey) TextField(controller: _passphrase, maxLength: 4096,
-            maxLines: 1, obscureText: true, autocorrect: false, enableSuggestions: false,
-            enableIMEPersonalizedLearning: false,
-            decoration: const InputDecoration(labelText: '私钥口令（如有）')),
-          if (useKey) const Text('支持 OpenSSH Ed25519、RSA 和 ECDSA。私钥与口令一起加密保存。解析与公私钥检查在主机校验成功后进行。'),
+          if (useKey)
+            OutlinedButton.icon(
+              onPressed: _pastePrivateKey,
+              icon: const Icon(Icons.paste),
+              label: Text(_privateKey == null ? '从剪贴板读取私钥' : '已读取私钥 · 重新粘贴'),
+            ),
+          if (!useKey)
+            TextField(
+              controller: _secret,
+              maxLength: 4096,
+              maxLines: 1,
+              obscureText: true,
+              autocorrect: false,
+              enableSuggestions: false,
+              enableIMEPersonalizedLearning: false,
+              decoration: const InputDecoration(labelText: 'SSH 密码'),
+            ),
+          if (useKey)
+            TextField(
+              controller: _passphrase,
+              maxLength: 4096,
+              maxLines: 1,
+              obscureText: true,
+              autocorrect: false,
+              enableSuggestions: false,
+              enableIMEPersonalizedLearning: false,
+              decoration: const InputDecoration(labelText: '私钥口令（如有）'),
+            ),
+          if (useKey)
+            const Text(
+              '支持 OpenSSH Ed25519、RSA 和 ECDSA。私钥与口令一起加密保存。解析与公私钥检查在主机校验成功后进行。',
+            ),
           const SizedBox(height: 8),
           const Text('保存时需要系统锁屏授权。'),
           if (_error != null) _failure(context, _error!),
         ],
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('取消'),
+        ),
         FilledButton(onPressed: _save, child: const Text('加密保存')),
       ],
     );
@@ -255,34 +322,57 @@ class _TrustDialogState extends State<_TrustDialog> {
         children: [
           Text(endpointLabel(widget.challenge.endpoint)),
           const SizedBox(height: 8),
-          SelectableText('${widget.challenge.algorithm}\n${widget.challenge.fingerprint}'),
-          if (old != null) Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: SelectableText('已保存的指纹\n${old.key.fingerprint}'),
+          SelectableText(
+            '${widget.challenge.algorithm}\n${widget.challenge.fingerprint}',
           ),
+          if (old != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: SelectableText('已保存的指纹\n${old.key.fingerprint}'),
+            ),
           const SizedBox(height: 12),
           const Text('通过云控制台、管理员或其他独立渠道取得该服务器的主机公钥，再粘贴 OpenSSH 公钥单行。'),
           const SizedBox(height: 12),
           _field(_key, '独立取得的主机公钥', 10000),
-          CheckboxListTile(contentPadding: EdgeInsets.zero, value: _confirmed,
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            value: _confirmed,
             title: const Text('我已通过独立渠道核对该端点'),
-            onChanged: (value) => setState(() => _confirmed = value ?? false)),
+            onChanged: (value) => setState(() => _confirmed = value ?? false),
+          ),
         ],
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
-        FilledButton(onPressed: !_confirmed ? null : () => Navigator.pop(context, _key.text),
-          child: Text(old == null ? '保存信任' : '替换信任')),
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          onPressed: !_confirmed
+              ? null
+              : () => Navigator.pop(context, _key.text),
+          child: Text(old == null ? '保存信任' : '替换信任'),
+        ),
       ],
     );
   }
 }
 
-Widget _field(TextEditingController controller, String label, int max, {TextInputType? keyboard}) =>
-  Padding(padding: const EdgeInsets.only(bottom: 12), child: TextField(
-    controller: controller, maxLength: max, keyboardType: keyboard, autocorrect: false,
+Widget _field(
+  TextEditingController controller,
+  String label,
+  int max, {
+  TextInputType? keyboard,
+}) => Padding(
+  padding: const EdgeInsets.only(bottom: 12),
+  child: TextField(
+    controller: controller,
+    maxLength: max,
+    keyboardType: keyboard,
+    autocorrect: false,
     decoration: InputDecoration(labelText: label, counterText: ''),
-  ));
+  ),
+);
 
 Widget _failure(BuildContext context, String text) =>
-  Text(text, style: TextStyle(color: Theme.of(context).colorScheme.error));
+    Text(text, style: TextStyle(color: Theme.of(context).colorScheme.error));
