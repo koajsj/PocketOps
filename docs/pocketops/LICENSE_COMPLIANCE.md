@@ -17,6 +17,12 @@ PocketOps 的组合应用采用 GNU AGPL-3.0。[原文](../../LICENSE)、[上游
 
 [二进制溯源](BINARY_PROVENANCE.md)的两枚 ELF 来自资产清单，独立于上述 48 条。除了排除 PRoot，还移除了与 Android 闭包无关的上游字体/图标/图片、平台二进制、网站、Agent、Monitor、桌面目录和对应脚本。当前应用图标为 [PocketOps 原创矢量资源](../../pocketops/android/app/src/main/res/drawable/ic_pocketops.xml)。
 
+## 首次远端 Pub 审查
+
+[解析工件](https://github.com/koajsj/PocketOps/actions/runs/48480524318)显示 34 个主依赖可达包，加 6 个仅开发包。后者是 flutter_test、fake_async、leak_tracker、leak_tracker_flutter_testing、leak_tracker_testing 和 vm_service。quiver 经 matcher 引入的包须以实际依赖图与 APK 核对。组件名称或锁中的 transitive 标记不能推断 APK 纳入。
+
+Hosted 依赖的版本和归档 SHA-256 来自锁文件。提交的候选清单结合远端 LICENSE/NOTICE 与 Pub 图复核。quiver 3.2.2 的独立 NOTICE 要保留，dartssh2 的 MIT 与内嵌 bcrypt 的 BSD / ISC 声明分别保留，sky_engine 的多许可证聚合要对照实际 Flutter 引擎来源和 APK 通知。clock 1.1.3 的 Apache-2.0 正文不能证明组件版权持有人。
+
 ## 发布所需证据
 
 将解析出的 Pub、Gradle、Flutter 引擎、Android 工具链及字体逐一对到固定源、许可证原文、版权和通知。区分 build-only 与实际 APK 组件，保留 AAR/Maven 和引擎原生库证明。比对实际 APK 的许可证包、资源路径、证书、ABI 和 SHA-256。经人工审查后才登记完整 SBOM、逐组件对应源码索引、适用通知与版本化来源，再按 [对应源码流程](SOURCE_BUNDLE.md)生成归档。当前完整依赖许可、SBOM、对应源码可取得性与运行时法律声明验收均为 **BLOCKED / NOT_VERIFIED**。

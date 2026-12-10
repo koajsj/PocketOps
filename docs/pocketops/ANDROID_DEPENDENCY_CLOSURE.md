@@ -21,7 +21,7 @@
 - Flutter SDK 固定框架提交 `ae9b586f34a8443573f82ef57c3bf914a908cbf7`，框架声明 characters、collection、listen、material_color_utilities、meta、vector_math 与 SDK sky_engine。本地化另声明 intl、path。 [Flutter 框架 Pub 清单](https://github.com/flutter/flutter/blob/ae9b586f34a8443573f82ef57c3bf914a908cbf7/packages/flutter/pubspec.yaml)、[Flutter 本地化清单](https://github.com/flutter/flutter/blob/ae9b586f34a8443573f82ef57c3bf914a908cbf7/packages/flutter_localizations/pubspec.yaml)。
 - xterm_plus 的固定 Pub 版声明 meta、quiver、zmodem、convert、Flutter、equatable、collection 和 material_ui。范围还可引入 typed_data、matcher、async、cupertino_ui 等。是否按版本与许可进入 APK 由后续锁、解析图、资源与二进制对账确定。 [xterm_plus 4.1.0 元数据](https://pub.dev/api/packages/xterm_plus/versions/4.1.0)。
 
-[源码级许可清单](dependency-license-inventory.tsv) 区分版本锁定、静态声明范围及缺证义务。批准候选没有真实的应用 `pubspec.lock` 和 `android/app/gradle.lockfile`。ServerBox 根锁及历史资产清单可作为取证线索。使用它们代替 PocketOps 的解析结果会掩盖新旧依赖图差异。Android SDK/NDK、Gradle 插件、Flutter embedding/engine、Dart 运行时、Material 字体，以及 Maven AAR 和原生链接输入须按远端真实产物复核。
+[源码级许可清单](dependency-license-inventory.tsv) 区分版本锁定、静态声明范围及缺证义务。独立发布分支的 `pubspec.lock` 来自 GitHub 托管解析，包含直接、传递和开发依赖。Maven 锁及实际运行证据见 [发布状态](PUBLICATION_STATUS.md)。ServerBox 根锁及历史资产清单可作为取证线索。使用它们代替 PocketOps 的解析结果会掩盖新旧依赖图差异。Android SDK/NDK、Gradle 插件、Flutter embedding/engine、Dart 运行时、Material 字体，以及 Maven AAR 和原生链接输入须按远端真实产物复核。
 
 ## 排除与来源
 

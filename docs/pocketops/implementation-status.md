@@ -17,7 +17,7 @@
 | 按需监测 | PARTIAL | [样本解析](../../pocketops/lib/management/system_sample.dart)与[图表](../../pocketops/lib/management/management_page.dart)展示本连接最多 24 个 CPU、内存、根盘样本，附网络平均速率、当前连接可调的根盘阈值、快照时间和过期状态。样本只在当前内存。持久阈值、长时间历史和后台监控未启用。 |
 | Port Forward、Mosh、Restic、Rust/FRB | DEFERRED | 候选闭包未接入这些组件，发布树排除上游源。Flutter + Rust 发布要求尚未满足。 |
 | AI/MCP、远端 Agent、自动重连/执行、云同步 | DEFERRED | 候选清单没有上游代理、模型、同步及监控依赖和入口。 |
-| 构建、设备与分发 | PARTIAL / BLOCKED | [远端流水线](SOURCE_BUNDLE.md)已准备。真实依赖许可和 Flutter + Rust 要求是[发布门槛](PUBLICATION_STATUS.md)。实际依赖锁、合并 Manifest、APK、签名、SBOM、Release 和模拟器均未生成或运行。 |
+| 构建、设备与分发 | PARTIAL / BLOCKED | [远端流水线](SOURCE_BUNDLE.md)已准备。实际运行证据与完整依赖许可列在[发布状态](PUBLICATION_STATUS.md)。发布须通过真实 APK、签名、ABI、SBOM、对应源码及隔离 SSH 验证。 |
 
 ### SFTP 内容与发布语义
 
