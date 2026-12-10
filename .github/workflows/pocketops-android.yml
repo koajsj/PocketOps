@@ -4,6 +4,16 @@ on:
   push:
     branches: [main]
     tags: ['flutter-v*']
+    paths:
+      - '.github/workflows/pocketops-android.yml'
+      - '.gitattributes'
+      - '.gitignore'
+      - 'LICENSE'
+      - 'THIRD-PARTY-NOTICES.txt'
+      - 'pocketops/**'
+      - 'packages/**'
+      - 'docs/pocketops/dartssh2-source.sha256'
+      - 'docs/pocketops/release/**'
   workflow_dispatch:
     inputs:
       device_preview:
@@ -53,13 +63,22 @@ jobs:
           done
           sha=$(git rev-parse HEAD)
           # Limit this permission to reading Actions metadata from this one job.
-          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/pocketops-android.yml/runs?branch=main&event=push&head_sha=$sha&status=success" \
-            --jq 'any(.workflow_runs[]; .conclusion == "success")' | grep -Fx true
+          run_ids=$(gh api --paginate \
+            "repos/$GITHUB_REPOSITORY/actions/workflows/pocketops-android.yml/runs?branch=main&head_sha=$sha&status=success" \
+            --jq '.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch") | .id')
+          for run_id in $run_ids; do
+            if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/jobs" \
+              --jq 'any(.jobs[]; .name == "android" and .conclusion == "success")' | grep -Fxq true; then
+              exit 0
+            fi
+          done
+          printf '%s\n' 'Run the standard Android workflow on main for this exact commit before publishing.' >&2
+          exit 1
     permissions:
       contents: read
       actions: read
 
-  dependencies:
+  dart:
     needs: source
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -69,17 +88,14 @@ jobs:
           persist-credentials: false
       - run: bash pocketops/ci/toolchain.sh flutter
       - name: Resolve Flutter inputs
+        id: pub
         working-directory: pocketops
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/pocketops-pub-audit"
-          if git ls-files --error-unmatch pubspec.lock >/dev/null 2>&1; then
-            flutter pub get --enforce-lockfile
-            git diff --exit-code -- pubspec.lock
-          else
-            [[ "$GITHUB_REF_TYPE" == branch ]]
-            flutter pub get
-          fi
+          git ls-files --error-unmatch pubspec.lock >/dev/null
+          flutter pub get --enforce-lockfile
+          git diff --exit-code -- pubspec.lock
           flutter pub deps --json > "$RUNNER_TEMP/pocketops-pub-audit/pub-dependencies.json"
       - name: Inventory resolved Pub inputs and collect notices
         run: python3 pocketops/ci/inventory.py "$RUNNER_TEMP/pocketops-pub-audit"
@@ -90,29 +106,32 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  analysis:
-    needs: dependencies
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - run: bash pocketops/ci/toolchain.sh flutter
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: pocketops-pub-audit
-          path: ${{ runner.temp }}/pocketops-pub-audit
       - name: Analyze candidate Dart against the resolved lock
         working-directory: pocketops
         run: |
           set -euo pipefail
-          cp "$RUNNER_TEMP/pocketops-pub-audit/pubspec.lock" pubspec.lock
-          flutter pub get --enforce-lockfile
           dart analyze --fatal-infos lib
           flutter analyze --no-pub lib
+      - name: Verify production SSH, command approval and channel teardown
+        if: ${{ !cancelled() && steps.pub.outcome == 'success' }}
+        working-directory: pocketops
+        run: |
+          set -euo pipefail
+          flutter precache --linux
+          if [[ ! -x /usr/sbin/sshd ]]; then
+            sudo apt-get update
+            sudo apt-get install -y openssh-server
+          fi
+          bash ci/security-fixture.sh | tee "$RUNNER_TEMP/pocketops-ssh-verification.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: ${{ !cancelled() }}
+        with:
+          name: pocketops-ssh-verification
+          path: ${{ runner.temp }}/pocketops-ssh-verification.txt
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Check Dart formatting and produce a reviewable diff
-        if: '!cancelled()'
+        if: ${{ !cancelled() && steps.pub.outcome == 'success' }}
         working-directory: pocketops
         run: |
           set -euo pipefail
@@ -134,7 +153,8 @@ jobs:
           retention-days: 7
 
   android:
-    needs: dependencies
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.device_preview) }}
+    needs: source
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -151,31 +171,24 @@ jobs:
       - run: bash pocketops/ci/toolchain.sh android
       - name: Fetch the source archive history
         run: bash pocketops/ci/fetch-publication-history.sh
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: pocketops-pub-audit
-          path: ${{ runner.temp }}/pocketops-pub-audit
       - name: Gradle configuration, Maven graph and Debug build
         run: |
           set -euo pipefail
           mkdir -p "$POCKETOPS_OUTPUT"
-          cp "$RUNNER_TEMP/pocketops-pub-audit/"* "$POCKETOPS_OUTPUT/"
-          cp "$POCKETOPS_OUTPUT/pubspec.lock" pocketops/pubspec.lock
-          (cd pocketops && flutter pub get --enforce-lockfile)
-          gradle=(./gradlew --no-daemon --console=plain -Ptarget-platform=android-arm64,android-x64)
-          if ! git ls-files --error-unmatch pocketops/android/app/gradle.lockfile >/dev/null 2>&1; then
-            [[ "$GITHUB_REF_TYPE" == branch ]]
-            (cd pocketops/android && "${gradle[@]}" \
-              :app:dependencies --write-locks) > "$RUNNER_TEMP/pocketops-gradle-bootstrap.txt"
-          fi
+          (
+            cd pocketops
+            git ls-files --error-unmatch pubspec.lock >/dev/null
+            flutter pub get --enforce-lockfile
+            flutter pub deps --json > "$POCKETOPS_OUTPUT/pub-dependencies.json"
+          )
+          gradle=(./gradlew --daemon --console=plain -Ptarget-platform=android-arm64,android-x64)
           cp pocketops/android/app/gradle.lockfile "$POCKETOPS_OUTPUT/gradle.lockfile"
           for mode in debug release; do
             (cd pocketops/android && "${gradle[@]}" \
               :app:dependencies --configuration "${mode}RuntimeClasspath") > "$POCKETOPS_OUTPUT/$mode-runtime-classpath.txt"
           done
-          (cd pocketops/android && "${gradle[@]}" :app:buildEnvironment) \
+          (cd pocketops/android && "${gradle[@]}" :app:buildEnvironment :app:pocketopsRuntimeEvidence) \
             > "$POCKETOPS_OUTPUT/gradle-build-environment.txt"
-          (cd pocketops/android && "${gradle[@]}" :app:pocketopsRuntimeEvidence)
           python3 pocketops/ci/inventory.py "$POCKETOPS_OUTPUT"
           bash pocketops/ci/build-android.sh debug
           git diff --exit-code -- pocketops/pubspec.lock pocketops/android/app/gradle.lockfile
@@ -218,49 +231,12 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  security:
-    needs: dependencies
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - run: bash pocketops/ci/toolchain.sh flutter
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: pocketops-pub-audit
-          path: ${{ runner.temp }}/pocketops-pub-audit
-      - name: Prepare locked Flutter inputs and OpenSSH
-        working-directory: pocketops
-        run: |
-          set -euo pipefail
-          cp "$RUNNER_TEMP/pocketops-pub-audit/pubspec.lock" pubspec.lock
-          flutter pub get --enforce-lockfile
-          flutter precache --linux
-          if [[ ! -x /usr/sbin/sshd ]]; then
-            sudo apt-get update
-            sudo apt-get install -y openssh-server
-          fi
-      - name: Verify production SSH, command approval and channel teardown
-        working-directory: pocketops
-        run: |
-          set -euo pipefail
-          bash ci/security-fixture.sh | tee "$RUNNER_TEMP/pocketops-ssh-verification.txt"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: ${{ !cancelled() }}
-        with:
-          name: pocketops-ssh-verification
-          path: ${{ runner.temp }}/pocketops-ssh-verification.txt
-          if-no-files-found: ignore
-          retention-days: 14
-
   device-preview:
     if: >-
       github.repository == 'koajsj/PocketOps' && github.ref == 'refs/heads/main' &&
       github.event_name == 'workflow_dispatch' && inputs.device_preview &&
       github.actor == 'koajsj' && github.triggering_actor == 'koajsj'
-    needs: [analysis, security]
+    needs: dart
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     permissions:
@@ -315,7 +291,7 @@ jobs:
 
   sign:
     if: github.ref_type == 'tag'
-    needs: [analysis, android, security]
+    needs: [dart, android]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: pocketops-beta-signing
@@ -417,7 +393,7 @@ jobs:
 
   publish:
     if: github.ref_type == 'tag'
-    needs: [source, dependencies, analysis, android, security, sign, verify]
+    needs: [source, dart, android, sign, verify]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: pocketops-beta-release
