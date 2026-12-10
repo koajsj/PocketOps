@@ -392,7 +392,9 @@ class _FileBrowserPageState extends State<FileBrowserPage> {
                   ),
                 ),
                 TextButton(
-                  onPressed: current == _FileActivity.cancelling ? null : _cancel,
+                  onPressed: current == _FileActivity.cancelling
+                      ? null
+                      : _cancel,
                   child: const Text('取消'),
                 ),
               ],

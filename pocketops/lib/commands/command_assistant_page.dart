@@ -626,7 +626,7 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Semantics(header: true, child: Text('执行结果')),
+                  Semantics(header: true, child: const Text('执行结果')),
                   const SizedBox(height: 8),
                   SelectableText(
                     _result!,

@@ -549,7 +549,10 @@ class _CandidateHomeState extends State<CandidateHome> {
               child: IndexedStack(
                 index: _selected,
                 children: [
-                  ExcludeFocus(excluding: _selected != 0, child: _servers(context)),
+                  ExcludeFocus(
+                    excluding: _selected != 0,
+                    child: _servers(context),
+                  ),
                   if (connection != null && _visited.contains(1))
                     ExcludeFocus(
                       excluding: _selected != 1,
@@ -568,10 +571,12 @@ class _CandidateHomeState extends State<CandidateHome> {
                         key: ObjectKey(connection),
                         connection: connection,
                         onDirectoryState: (state) {
-                          if (identical(_connection, connection)) _directory = state;
+                          if (identical(_connection, connection))
+                            _directory = state;
                         },
                         onDownloadState: (state) {
-                          if (identical(_connection, connection)) _download = state;
+                          if (identical(_connection, connection))
+                            _download = state;
                         },
                       ),
                     )
@@ -634,8 +639,11 @@ class _CandidateHomeState extends State<CandidateHome> {
     final visible = query.isEmpty
         ? profiles
         : profiles.where((profile) {
-            return [profile.name, profile.group, profile.targetLabel]
-                .any((field) => field.toLowerCase().contains(query));
+            return [
+              profile.name,
+              profile.group,
+              profile.targetLabel,
+            ].any((field) => field.toLowerCase().contains(query));
           }).toList();
     return Center(
       child: ConstrainedBox(
@@ -659,19 +667,25 @@ class _CandidateHomeState extends State<CandidateHome> {
                             : '主机公钥变更，连接已阻止',
                         description: endpointLabel(challenge.endpoint),
                         action: FilledButton(
-                          onPressed: _busy ? null : () => _checkTrust(challenge),
+                          onPressed: _busy
+                              ? null
+                              : () => _checkTrust(challenge),
                           child: const Text('核对主机公钥'),
                         ),
                       ),
                       const SizedBox(height: 12),
                     ],
-                    if (_message != null || error != null || !_storageReady) ...[
+                    if (_message != null ||
+                        error != null ||
+                        !_storageReady) ...[
                       WorkspaceNotice(
                         icon: error != null || !_storageReady
                             ? Icons.error_outline
                             : Icons.info_outline,
                         attention: error != null || !_storageReady,
-                        message: _message ?? (error == null ? status : _errorLabel(error)),
+                        message:
+                            _message ??
+                            (error == null ? status : _errorLabel(error)),
                         action: _storageReady
                             ? null
                             : TextButton(
@@ -696,7 +710,9 @@ class _CandidateHomeState extends State<CandidateHome> {
                         _connectionPanel(
                           context,
                           target,
-                          activeHop == null ? status : '$status · 第 $activeHop / ${_jumpHosts.length + 1} 跳',
+                          activeHop == null
+                              ? status
+                              : '$status · 第 $activeHop / ${_jumpHosts.length + 1} 跳',
                         ),
                         const SizedBox(height: 24),
                       ],
@@ -717,7 +733,8 @@ class _CandidateHomeState extends State<CandidateHome> {
                                 ? null
                                 : IconButton(
                                     tooltip: '清除服务器搜索',
-                                    onPressed: () => setState(_serverSearch.clear),
+                                    onPressed: () =>
+                                        setState(_serverSearch.clear),
                                     icon: const Icon(Icons.clear),
                                   ),
                           ),
@@ -859,7 +876,9 @@ class _CandidateHomeState extends State<CandidateHome> {
                   )
                 else
                   OutlinedButton(
-                    onPressed: _locked || _jumpHosts.length >= 4 ? null : _addJump,
+                    onPressed: _locked || _jumpHosts.length >= 4
+                        ? null
+                        : _addJump,
                     child: const Text('追加跳板'),
                   ),
               ],
@@ -895,10 +914,10 @@ class _CandidateHomeState extends State<CandidateHome> {
         ].join(' · '),
       ),
       selected: _target == profile,
-      leading: Icon(_target == profile ? Icons.check_circle_outline : Icons.dns_outlined),
-      onTap: _locked
-          ? null
-          : () => _selectProfile(profile),
+      leading: Icon(
+        _target == profile ? Icons.check_circle_outline : Icons.dns_outlined,
+      ),
+      onTap: _locked ? null : () => _selectProfile(profile),
       trailing: PopupMenuButton<String>(
         enabled: !_locked,
         tooltip: '${profile.name} 的本地配置操作',

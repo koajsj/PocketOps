@@ -145,7 +145,10 @@ class _ManagementPageState extends State<ManagementPage> {
                     for (final probe in ManagementProbe.values)
                       DropdownMenuItem(
                         value: probe,
-                        child: Text(probe.label, overflow: TextOverflow.ellipsis),
+                        child: Text(
+                          probe.label,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
                   ],
                 ),
@@ -174,24 +177,23 @@ class _ManagementPageState extends State<ManagementPage> {
         WorkspaceNotice(
           icon: stale ? Icons.history : Icons.info_outline,
           message: _request != null
-                ? (reading == null ? '正在读取服务器数据。' : '正在读取服务器数据，以下为上次快照。')
-                : switch (status) {
-                    null => '选择项目后，点查询读取。',
-                    ProbeStatus.ready => stale ? '已过期 · 以下为上次读取的数据。' : '当前快照',
-                    ProbeStatus.empty =>
-                      stale ? '已过期 · 上次查询没有条目。' : '查询成功，没有条目。',
-                    ProbeStatus.busy => '命令通道正忙，请稍后重试。',
-                    ProbeStatus.permission => '当前 SSH 账号权限不足。',
-                    ProbeStatus.unavailable => '服务器工具或服务不可用。',
-                    ProbeStatus.timedOut => '查询超时。',
-                    ProbeStatus.tooLarge =>
-                      stale
-                          ? '结果已过期，且超过 32 KiB。仅显示上次收到的完整行。'
-                          : '结果超过 32 KiB，仅显示已收到的完整行。',
-                    ProbeStatus.cancelled => '已取消等待查询结果。',
-                    ProbeStatus.expired => '连接已失效。',
-                    ProbeStatus.failed => '查询失败，请检查服务器工具与系统版本。',
-                  },
+              ? (reading == null ? '正在读取服务器数据。' : '正在读取服务器数据，以下为上次快照。')
+              : switch (status) {
+                  null => '选择项目后，点查询读取。',
+                  ProbeStatus.ready => stale ? '已过期 · 以下为上次读取的数据。' : '当前快照',
+                  ProbeStatus.empty => stale ? '已过期 · 上次查询没有条目。' : '查询成功，没有条目。',
+                  ProbeStatus.busy => '命令通道正忙，请稍后重试。',
+                  ProbeStatus.permission => '当前 SSH 账号权限不足。',
+                  ProbeStatus.unavailable => '服务器工具或服务不可用。',
+                  ProbeStatus.timedOut => '查询超时。',
+                  ProbeStatus.tooLarge =>
+                    stale
+                        ? '结果已过期，且超过 32 KiB。仅显示上次收到的完整行。'
+                        : '结果超过 32 KiB，仅显示已收到的完整行。',
+                  ProbeStatus.cancelled => '已取消等待查询结果。',
+                  ProbeStatus.expired => '连接已失效。',
+                  ProbeStatus.failed => '查询失败，请检查服务器工具与系统版本。',
+                },
           description: reading == null
               ? null
               : '${stale ? '缓存时间' : '查询时间'} ${reading.at.toString().split('.').first}',
