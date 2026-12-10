@@ -1,6 +1,6 @@
 # PocketOps 全项目静态审查
 
-基线为 `main` 的 `8b95bb13ce64cca061201ab2369744ddfa2910c7`。文件级责任、状态和证据见 [覆盖矩阵](audit-coverage.tsv)。基线清单为 176 个受 Git 跟踪的文件，其中 91 个为固定的 dartssh2 文件。第一方审查覆盖 18 个应用 Dart 文件、5 个 Android Kotlin 文件、15 个 CI 文件及 Android 工作流，并核对依赖锁、平台声明、许可及架构文档。第三方部分核对固定文件摘要和应用实际调用的 SSH、会话与 SFTP 边界。
+原始静态审查基线为 `main` 的 `8b95bb13ce64cca061201ab2369744ddfa2910c7`，覆盖当时 176 个受跟踪文件。2026-12-10 对照 `7d1a7226c8a38b936a938aefa6e4a10dd0079137` 补齐文件清单。该提交有 189 个受跟踪文件，包括 91 个嵌入 dartssh2 文件、20 个应用 Dart 文件和 23 个 CI 文件。文件级责任、审查深度和证据见 [覆盖矩阵](audit-coverage.tsv)。新增文件按实际阅读范围标记为部分语义审查或清单核对。历史第三方审查主要核对固定文件摘要及应用调用的 SSH、会话与 SFTP 边界。文件台账覆盖 189/189，不代表对每个文件完成同等深度的语义审查，也不代表运行验证。
 
 | 编号 | 优先级 | 缺陷及修复 | 源码证据 |
 | --- | --- | --- | --- |
@@ -24,6 +24,6 @@
 
 ## 验证及发行限制
 
-本地以 Git、源代码、解析和依赖边界检查为准。GitHub Actions 的 Dart 分析、格式、隔离 OpenSSH、APK 实物和 16 KiB 模拟器结果，按实际提交在 [发布状态](PUBLICATION_STATUS.md) 记录。历史体验包属于旧提交。
+本地以 Git、源代码、解析和依赖边界检查为准。GitHub Actions [运行 48499305017](https://github.com/koajsj/PocketOps/actions/runs/48499305017) 在提交 `9e2c1bf18229a64674c3b046624435565c46a6d9` 完成 source、Dart 和 Android 任务，包含 Dart 分析、格式、隔离 OpenSSH、Debug APK 和 16 KiB 模拟器启动。该证据不覆盖后续提交，最新结果见 [发布状态](PUBLICATION_STATUS.md)。历史体验包属于旧提交。
 
 Dart 的合成凭据读取计数可验证生产工作区鉴权边界。原生 Keystore、真机中文 IME、完整 UI 验收、服务器侧 SFTP 并发变化和各发行版兼容性需要单独的运行证据。公开制品还缺最终 APK 的逐组件许可、完整 SBOM、可核对的对应源码以及发行环境批准。 [手工验收](acceptance-matrix.md) · [发布流程](SOURCE_BUNDLE.md)

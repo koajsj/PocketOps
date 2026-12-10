@@ -150,8 +150,11 @@ printf 'foregroundActivity=%s\n' "$foreground" >> "$report"
 [[ "$foreground" == *" $activity "* ]] || fail_startup 'app activity was not in the foreground'
 printf '%s\n' 'startup=VERIFIED' >> "$report"
 if [[ "$device_acceptance" == --device-acceptance ]]; then
-  python3 "$(dirname "$0")/emulator-acceptance.py" "$adb" "$report" \
-    || fail_smoke 'device acceptance failed; see its last result in the report'
+  if ! python3 "$(dirname "$0")/emulator-acceptance.py" "$adb" "$report"; then
+    # The harness records sanitized assertion labels and never publishes UI field contents.
+    grep -E '^(deviceAcceptance|hostedMandatory)=' "$report" >&2 || true
+    fail_smoke 'device acceptance failed; see the assertion above or the retained report'
+  fi
   printf '%s\n' 'scope=installation, startup and observed hosted device acceptance checks; see coverage entries' >> "$report"
 else
   printf '%s\n' 'scope=installation and startup only' >> "$report"

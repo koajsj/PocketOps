@@ -72,8 +72,8 @@ if not notices.strip():
 
 reviewed = component_index(bom)
 actual = component_index(final_bom)
-if set(reviewed) != set(actual):
-    raise SystemExit("Reviewed component scope differs from the final APK inventory")
+if set(reviewed) != set(actual) or bom["dependencies"] != final_bom["dependencies"]:
+    raise SystemExit("Reviewed components or dependency edges differ from the final APK inventory")
 for ref, item in actual.items():
     for key in ("purl", "type", "name", "group", "version", "scope", "licenses"):
         if reviewed[ref].get(key) != item.get(key):
@@ -85,7 +85,7 @@ sources = review["sources"]
 indexed = {item["id"]: item for item in sources}
 pub_sources = locked_pub_sources(audit / "pubspec.lock")
 expected = set(closure["components"]) | set(pub_sources) | {
-    DARTSSH_REF, "flutter-engine", "material-icons", "android-build-toolchain", "dart-sdk", "skia",
+    DARTSSH_REF, "flutter-engine", "material-icons", "android-build-toolchain", "dart-sdk", "skia", "icu", "boringssl",
 }
 if len(indexed) != len(sources) or not expected <= indexed.keys():
     raise SystemExit("Reviewed source references do not cover the inventory and toolchain")
@@ -113,7 +113,7 @@ for asset in (Path("packages/dartssh2/LICENSE"), Path("pocketops/assets/legal/da
     if asset.read_text(encoding="utf-8").strip() not in notices:
         raise SystemExit(f"Reviewed notices omit original attribution: {asset}")
 
-required_sources = engine_refs | {"dart-sdk", "skia"} | (framework_refs - {"pkg:pub/flutter_test@0.0.0"}) | {
+required_sources = engine_refs | {"dart-sdk", "skia", "icu", "boringssl"} | (framework_refs - {"pkg:pub/flutter_test@0.0.0"}) | {
     component["purl"] for component in observed["components"]
     if component["purl"] in pub_sources and component.get("scope") == "required"
 }
@@ -144,10 +144,13 @@ for item in sorted(sources, key=lambda entry: entry["id"]):
     if ref in required_sources and delivery != "archive":
         raise SystemExit(f"Required source must ship inside the archive: {ref}")
     paths = item.get("sourcePaths")
-    if paths is not None and (delivery != "archive" or ref in pub_sources
-                              or not isinstance(paths, list) or not paths
+    if paths is not None and (delivery != "archive" or not isinstance(paths, list) or not paths
                               or any(not isinstance(path, str) for path in paths)):
         raise SystemExit(f"Invalid selected archive paths: {ref}")
+    if paths is not None and ref in pub_sources:
+        expected_paths = {"lib", "pubspec.yaml", *observed_sources[ref]["noticeSha256"]}
+        if not expected_paths <= set(paths):
+            raise SystemExit(f"Selected Pub source must retain its library, manifest and root notices: {ref}")
     archives.setdefault(item["source"], []).append(item)
 
 included = Path("upstream-sources")

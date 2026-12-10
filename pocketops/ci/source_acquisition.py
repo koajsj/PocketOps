@@ -1,5 +1,6 @@
 """Read published source archives as data and verify the exact bytes on hosted CI."""
 
+import ast
 import re
 import shutil
 import stat
@@ -51,6 +52,84 @@ def locked_pub_sources(path):
     return hosted
 
 
+ENGINE_DIR = "engine/src/flutter/third_party/"
+ENGINE_SOURCE_CHECKOUTS = {
+    "angle": ENGINE_DIR + "angle",
+    "boringssl": ENGINE_DIR + "boringssl/src",
+    "dart-sdk": ENGINE_DIR + "dart",
+    "freetype2": ENGINE_DIR + "freetype2",
+    "harfbuzz": ENGINE_DIR + "harfbuzz",
+    "icu": ENGINE_DIR + "icu",
+    "khronos-vulkan-validation-layers": ENGINE_DIR + "vulkan-deps/vulkan-validation-layers/src",
+    "libjpeg-turbo": ENGINE_DIR + "libjpeg-turbo/src",
+    "rapidjson": ENGINE_DIR + "rapidjson",
+    "skia": ENGINE_DIR + "skia",
+}
+# Confirmed mirrors permit a stable archive download by the identical Git pin.
+ENGINE_SOURCE_MIRRORS = {
+    "boringssl": "google/boringssl",
+    "dart-sdk": "dart-lang/sdk",
+    "khronos-vulkan-validation-layers": "KhronosGroup/Vulkan-ValidationLayers",
+    "skia": "google/skia",
+}
+
+
+def dictionary(node):
+    if not isinstance(node, ast.Dict):
+        return {}
+    return {key.value: value for key, value in zip(node.keys, node.values, strict=True)
+            if isinstance(key, ast.Constant) and isinstance(key.value, str)}
+
+
+def deps_git_checkouts(deps):
+    """Read literal DEPS URLs, string concatenation and Var() references as data."""
+    fields = {
+        target.id: entry.value for entry in ast.parse(deps).body if isinstance(entry, ast.Assign)
+        for target in entry.targets if isinstance(target, ast.Name)
+    }
+    variables = dictionary(fields.get("vars"))
+
+    def string(node):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            return node.value
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "Var":
+            if len(node.args) == 1 and not node.keywords and isinstance(node.args[0], ast.Constant):
+                value = variables.get(node.args[0].value)
+                if isinstance(value, ast.Constant) and isinstance(value.value, str):
+                    return value.value
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+            left, right = string(node.left), string(node.right)
+            if left is not None and right is not None:
+                return left + right
+        return None
+
+    entries = []
+    for checkout, expression in sorted(dictionary(fields.get("deps")).items()):
+        attrs = dictionary(expression)
+        value = string(attrs.get("url", expression)) or ""
+        repository, _, revision = value.rpartition("@")
+        if not re.fullmatch(r"[0-9a-f]{40}", revision):
+            continue
+        url = urlsplit(repository)
+        if url.scheme != "https" or not url.hostname or url.username or url.password or url.query or url.fragment:
+            continue
+        entry = {"checkout": checkout, "repository": repository, "revision": revision}
+        condition = string(attrs.get("condition"))
+        if condition:
+            entry["condition"] = condition
+        entries.append(entry)
+    return entries
+
+
+def engine_archive_urls(source_id, entry):
+    revision = entry["revision"]
+    repository = entry["repository"]
+    if source_id in ENGINE_SOURCE_MIRRORS:
+        yield f"https://codeload.github.com/{ENGINE_SOURCE_MIRRORS[source_id]}/tar.gz/{revision}"
+    if urlsplit(repository).hostname.endswith(".googlesource.com"):
+        yield f"{repository.removesuffix('.git')}/+archive/{revision}.tar.gz"
+
+
 def file_checksums(android_root):
     return {
         name: digest(android_root / name)
@@ -60,7 +139,7 @@ def file_checksums(android_root):
 
 def verify_observed_source(ref, item, observed):
     # A reviewed Git source tree can supply a Maven release whose repository lacks a source jar.
-    strict = (ref.startswith("pkg:pub/") and ref != DARTSSH_REF) or ref in {"dart-sdk", "skia"}
+    strict = (ref.startswith("pkg:pub/") and ref != DARTSSH_REF) or ref in {"dart-sdk", "skia", "icu", "boringssl"}
     materialized = observed and "sha256" in observed
     if strict and (not materialized or observed["status"] not in {
             "SOURCE_AND_NOTICES_VERIFIED", "INPUT_OBSERVED_PENDING_REVIEW"}):

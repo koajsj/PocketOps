@@ -10,8 +10,8 @@ import zipfile
 from pathlib import Path, PurePosixPath
 
 from source_acquisition import (
-    DARTSSH_MANIFEST, DARTSSH_REF, DARTSSH_REVISION, digest, download, file_checksums, inspect_archive,
-    locked_pub_sources,
+    DARTSSH_MANIFEST, DARTSSH_REF, DARTSSH_REVISION, ENGINE_SOURCE_CHECKOUTS, deps_git_checkouts,
+    digest, download, engine_archive_urls, file_checksums, inspect_archive, locked_pub_sources,
 )
 
 audit = Path(sys.argv[1])
@@ -117,26 +117,21 @@ if not font_revision or any(not re.fullmatch(r"[0-9a-f]{40}", ref) for ref in (e
     raise SystemExit("Expected pinned Flutter engine and Material font input coordinates")
 base = "https://raw.githubusercontent.com/flutter/flutter"
 engine_deps = observe_input("flutter-engine-DEPS", engine, f"{base}/{engine}/DEPS")
-pinned_git_sources = [
-    ("flutter-framework", "flutter/flutter", framework),
-    ("flutter-engine", "flutter/flutter", engine),
-]
-if engine_deps[1]:
-    deps = engine_deps[1]["flutter-engine-DEPS"].decode("utf-8")
-    for label, repo, pattern in (
-        ("dart-sdk", "dart-lang/sdk", r"'dart_revision': '([0-9a-f]{40})'"),
-        ("skia", "google/skia", r"'skia_revision': '([0-9a-f]{40})'"),
-        ("khronos-vulkan-validation-layers", "KhronosGroup/Vulkan-ValidationLayers",
-         r"/KhronosGroup/Vulkan-ValidationLayers' \+ '@' \+ '([0-9a-f]{40})'"),
-    ):
-        pin = re.search(pattern, deps)
-        if pin:
-            pinned_git_sources.append((label, repo, pin[1]))
+engine_checkouts = (deps_git_checkouts(engine_deps[1]["flutter-engine-DEPS"].decode("utf-8"))
+                    if engine_deps[1] else [])
+checkout_index = {item["checkout"]: item for item in engine_checkouts}
 
 
-def observe_git_source(item):
-    label, repo, pin = item
-    return observe_input(label, pin, f"https://codeload.github.com/{repo}/tar.gz/{pin}", source_archive=True)
+def observe_engine_component(source_id, checkout):
+    entry = checkout_index.get(checkout)
+    if entry is None:
+        return {"id": source_id, "checkout": checkout, "status": "NEEDS_ENGINE_DEPS_PIN"}, {}
+    urls = list(engine_archive_urls(source_id, entry))
+    for url in urls:
+        record, notices = observe_input(source_id, entry["revision"], url, source_archive=True)
+        if "sha256" in record:
+            return {**entry, **record}, notices
+    return {"id": source_id, **entry, "sourcesAttempted": urls, "status": "NEEDS_UPSTREAM_EVIDENCE"}, {}
 
 
 with concurrent.futures.ThreadPoolExecutor(max_workers=12) as pool:
@@ -146,7 +141,12 @@ with concurrent.futures.ThreadPoolExecutor(max_workers=12) as pool:
         pool.submit(observe_input, "flutter-framework-LICENSE", framework, f"{base}/{framework}/LICENSE"),
         pool.submit(observe_input, "flutter-engine-LICENSE", engine, f"{base}/{engine}/engine/src/flutter/LICENSE"),
         pool.submit(observe_input, "material-icons-sdk-archive", font_revision[1], font_url, font_asset=True),
-        *(pool.submit(observe_git_source, item) for item in pinned_git_sources),
+        pool.submit(observe_input, "flutter-framework", framework,
+                    f"https://codeload.github.com/flutter/flutter/tar.gz/{framework}", source_archive=True),
+        pool.submit(observe_input, "flutter-engine", engine,
+                    f"https://codeload.github.com/flutter/flutter/tar.gz/{engine}", source_archive=True),
+        *(pool.submit(observe_engine_component, source_id, checkout)
+          for source_id, checkout in sorted(ENGINE_SOURCE_CHECKOUTS.items())),
     ]
     records = [engine_deps, *(task.result() for task in [*pub_tasks, *maven_tasks, *flutter_tasks])]
 (docs := destination.parent / "source-license-evidence").mkdir()
@@ -162,6 +162,7 @@ source_receipt = {
     "mavenLockSha256": digest(audit / "gradle.lockfile"),
     "resolvedInventorySha256": digest(audit / "sbom.cdx.json"),
     "gradleWrapper": file_checksums(Path("pocketops/android")),
+    "engineDepsGitCheckouts": engine_checkouts,
     "sources": [
         {"id": DARTSSH_REF, "source": DARTSSH_MANIFEST, "revision": DARTSSH_REVISION,
          "sha256": digest(Path(DARTSSH_MANIFEST)), "status": "EMBEDDED"},

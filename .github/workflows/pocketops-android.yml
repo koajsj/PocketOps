@@ -12,6 +12,7 @@ on:
       - 'THIRD-PARTY-NOTICES.txt'
       - 'pocketops/**'
       - 'packages/**'
+      - '!pocketops/**/README.md'
       - 'docs/pocketops/dartssh2-source.sha256'
       - 'docs/pocketops/release/**'
       - 'docs/pocketops/pub-license-evidence.json'
@@ -31,7 +32,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: pocketops-android-${{ github.ref }}-${{ github.sha }}-${{ github.event_name }}
+  group: pocketops-android-${{ github.ref }}-${{ inputs.device_preview && 'preview' || inputs.beta_rehearsal && 'rehearsal' || 'validation' }}
   cancel-in-progress: ${{ github.ref_type == 'branch' }}
 
 env:
@@ -100,6 +101,7 @@ jobs:
       actions: read
 
   dart:
+    if: github.event_name != 'workflow_dispatch' || !inputs.beta_rehearsal
     needs: source
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -133,7 +135,7 @@ jobs:
           set -euo pipefail
           dart analyze --fatal-infos lib
       - name: Verify production SSH, command approval and channel teardown
-        if: ${{ !cancelled() && steps.pub.outcome == 'success' && !inputs.beta_rehearsal }}
+        if: ${{ !cancelled() && steps.pub.outcome == 'success' }}
         working-directory: pocketops
         run: |
           set -euo pipefail

@@ -1,6 +1,6 @@
 # Flutter Android 候选实施状态
 
-此处记录批准候选源码在独立发布线保留的实现。远端 CI、APK、Android 设备和合成 SSH/SFTP 均为 **NOT_RUN**。
+此处记录 `main` 发布源码的实现。GitHub Actions [运行 48499305017](https://github.com/koajsj/PocketOps/actions/runs/48499305017) 在提交 `9e2c1bf18229a64674c3b046624435565c46a6d9` 通过 Dart 分析、格式检查、隔离 SSH 场景、Debug APK 检查及 16 KiB 模拟器安装和冷启动。后续提交的证据按实际运行记录，真机、公开 Beta 发行及最终许可闭包仍未验证。
 
 | 工作项 | 状态 | 可审查证据与剩余工作 |
 |---|---|---|
@@ -15,7 +15,7 @@
 | 配置合并、导出与诊断 | PARTIAL | [配置验证](../../pocketops/lib/profiles/profile_store.dart)、[Android SAF](../../pocketops/android/app/src/main/kotlin/dev/pocketops/candidate/LocalProfiles.kt)和[脱敏预览](../../pocketops/lib/ui/candidate_home.dart)。v1 UTF-8、256 KiB/200 条，重复或超限整批拒绝。合并清除导入端点旧 pin。导出可预览，仅含标签、分组、端点、账号、认证方式。整库替换、路由与设置保存还未接。 |
 | Linux、Docker / Podman | PARTIAL | [管理查询](../../pocketops/lib/ssh/management_probe.dart)与[管理页](../../pocketops/lib/management/management_page.dart)提供系统、进程、systemd、网络、包清单、引擎及容器资源的手动快照。Docker 用宿主 Unix socket，Podman 用本地模式。含按 CPU、内存或 PID 排序的进程查询、最近系统日志与 Docker/Podman 引擎信息。单个资源详情、变更动作及权限差异验证待后续。 |
 | 按需监测 | PARTIAL | [样本解析](../../pocketops/lib/management/system_sample.dart)与[图表](../../pocketops/lib/management/management_page.dart)展示本连接最多 24 个 CPU、内存、根盘样本，附网络平均速率、当前连接可调的根盘阈值、快照时间和过期状态。样本只在当前内存。持久阈值、长时间历史和后台监控未启用。 |
-| Port Forward、Mosh、Restic、Rust/FRB | DEFERRED | 候选闭包未接入这些组件，发布树排除上游源。Flutter + Rust 发布要求尚未满足。 |
+| Port Forward、Mosh、Restic、Rust/FRB | DEFERRED | 候选运行链未接入这些组件，发布树排除相应上游源。当前 Android 应用使用 Flutter/Dart 和 Android 原生 Kotlin，未发现生产 Rust/FRB 调用链。 |
 | AI/MCP、远端 Agent、自动重连/执行、云同步 | DEFERRED | 候选清单没有上游代理、模型、同步及监控依赖和入口。 |
 | 构建、设备与分发 | PARTIAL / BLOCKED | [远端流水线](SOURCE_BUNDLE.md)已准备。实际运行证据与完整依赖许可列在[发布状态](PUBLICATION_STATUS.md)。发布须通过真实 APK、签名、ABI、SBOM、对应源码及隔离 SSH 验证。 |
 
@@ -42,4 +42,4 @@ Android 通过系统创建文档选择器导出配置，限本机 ExternalStorag
 
 - 原 Kotlin 仓与既有保护快照的 SHA-256 对账一致。32 个已跟踪修改和 14 个未跟踪文件逐一核对字节与模式。分支、HEAD、暂存区、远端和两个完整差异摘要一致。
 - 候选保留全部 11 个递归 gitlinks，其中 10 个已初始化。GitHub workflow YAML、固定 Action SHA、脚本语法、Python AST、Android XML、相对导入及文档链接均经源码核对。离线目录的 38 个模板 ID 与原生白名单一致。
-- 真正的 CI、依赖锁、证书、APK、Release、SBOM、模拟器、两跳 SSH 协议和 Android Keystore 没有运行结果。公开源码阻塞及逐项复核见[远端流程](SOURCE_BUNDLE.md)、[许可状态](LICENSE_COMPLIANCE.md)和[验收矩阵](acceptance-matrix.md)。
+- 该历史审核时 CI、依赖锁、证书、APK、Release、SBOM、模拟器、两跳 SSH 协议和 Android Keystore 尚无运行结果。后续运行证据见本文开头。公开源码阻塞及逐项复核见[远端流程](SOURCE_BUNDLE.md)、[许可状态](LICENSE_COMPLIANCE.md)和[验收矩阵](acceptance-matrix.md)。

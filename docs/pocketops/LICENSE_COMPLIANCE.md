@@ -21,6 +21,8 @@ PocketOps 的组合应用采用 GNU AGPL-3.0。[原文](../../LICENSE)、[上游
 
 [解析工件](https://github.com/koajsj/PocketOps/actions/runs/48480524318)显示 34 个主依赖可达包，加 6 个仅开发包。后者是 flutter_test、fake_async、leak_tracker、leak_tracker_flutter_testing、leak_tracker_testing 和 vm_service。quiver 经 matcher 引入的包须以实际依赖图与 APK 核对。组件名称或锁中的 transitive 标记不能推断 APK 纳入。
 
+[前端改动后的分支 CI](https://github.com/koajsj/PocketOps/actions/runs/48499305017) 留存的 Maven 报告在两个变体均记录了 48 个解析组件和 46 个二进制制品。联合图含 51 个组件，其中 3 个 Flutter 工件按变体替换。旧提取范围内两个变体均未采到内嵌通知，结论保留为缺证。新的采集范围深入 AAR 中的 `classes.jar` 与附带 JAR，并保留源 JAR 和 POM 的证据与待核对项。
+
 Hosted 依赖的版本和归档 SHA-256 来自锁文件。提交的候选清单结合远端 LICENSE/NOTICE 与 Pub 图复核。quiver 3.2.2 的独立 NOTICE 要保留，dartssh2 的 MIT 与内嵌 bcrypt 的 BSD / ISC 声明分别保留，sky_engine 的多许可证聚合要对照实际 Flutter 引擎来源和 APK 通知。clock 1.1.3 的 Apache-2.0 正文不能证明组件版权持有人。
 
 ## 发布所需证据

@@ -23,6 +23,7 @@ case "$1" in
     download https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_3.50.1-stable.tar.xz \
       "$flutter_hash" "$archive"
     tar -xJf "$archive" -C "$RUNNER_TEMP"
+    rm -- "$archive"
     sdk="$RUNNER_TEMP/flutter"
     test "$(git -C "$sdk" rev-parse HEAD)" = ae9b586f34a8443573f82ef57c3bf914a908cbf7
     "$sdk/bin/flutter" --version --machine | jq -e '
@@ -38,6 +39,7 @@ case "$1" in
     download https://services.gradle.org/distributions/gradle-9.8.0-all.zip "$gradle_hash" "$archive"
     test "$(sed -n 's/^distributionSha256Sum=//p' pocketops/android/gradle/wrapper/gradle-wrapper.properties)" = "$gradle_hash"
     unzip -q "$archive" -d "$RUNNER_TEMP"
+    rm -- "$archive"
     mkdir -p "$RUNNER_TEMP/pocketops-wrapper"
     printf "rootProject.name = 'pocketops-wrapper'\n" > "$RUNNER_TEMP/pocketops-wrapper/settings.gradle"
     "$gradle" --no-daemon -p "$RUNNER_TEMP/pocketops-wrapper" wrapper --gradle-version 9.8.0 \

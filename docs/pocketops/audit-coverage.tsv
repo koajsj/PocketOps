@@ -28,6 +28,7 @@ docs/pocketops/migration-decisions.md	文档	用法、架构、验收或发布�
 docs/pocketops/notices/crypto-3.0.8.BSD-3-Clause.txt	许可和归属	项目或第三方许可原文与通知	MECHANICALLY_CHECKED	—	无	归属记录、文件清单及固定文本比对
 docs/pocketops/notices/flutter-3.50.1.BSD-3-Clause.txt	许可和归属	项目或第三方许可原文与通知	MECHANICALLY_CHECKED	—	无	归属记录、文件清单及固定文本比对
 docs/pocketops/notices/xterm_plus-4.1.0.MIT.txt	许可和归属	项目或第三方许可原文与通知	MECHANICALLY_CHECKED	—	无	归属记录、文件清单及固定文本比对
+docs/pocketops/pub-license-evidence.json	清单或锁	Pub 包根许可摘要与人工结论	MECHANICALLY_CHECKED	历史提交的来源证据，最终 APK 闭包待复核	未宣称完整	结构、提交标识及源文件对应关系
 docs/pocketops/security-model.md	文档	用法、架构、验收或发布约定 security-model.md	FULLY_REVIEWED	—	无	目录、链接及与实现的对应关系
 docs/pocketops/sftp.md	文档	用法、架构、验收或发布约定 sftp.md	FULLY_REVIEWED	—	无	目录、链接及与实现的对应关系
 docs/pocketops/ssh-trust.md	文档	用法、架构、验收或发布约定 ssh-trust.md	FULLY_REVIEWED	—	更新	目录、链接及与实现的对应关系
@@ -142,18 +143,26 @@ pocketops/android/gradle/wrapper/gradle-wrapper.properties	构建或平台配置
 pocketops/android/settings.gradle	构建或平台配置	Gradle 插件及依赖仓库	FULLY_REVIEWED	—	无	源码及调用链或配置交叉复核
 pocketops/assets/legal/AGPL-3.0.txt	许可和归属	项目或第三方许可原文与通知	MECHANICALLY_CHECKED	—	无	归属记录、文件清单及固定文本比对
 pocketops/assets/legal/dartssh2-bcrypt-NOTICES.txt	许可和归属	项目或第三方许可原文与通知	MECHANICALLY_CHECKED	—	无	归属记录、文件清单及固定文本比对
+pocketops/ci/apk_evidence.py	CI 脚本及夹具	APK 条目、Pub 锁和许可字节摘要	PARTIALLY_REVIEWED	归档路径与重复条目检查	运行待 CI	静态核对输入边界与调用点
 pocketops/ci/archive-source.py	CI 脚本及夹具	确定性源码归档和清单	FULLY_REVIEWED	—	无	源码及调用链或配置交叉复核
 pocketops/ci/build-android.sh	CI 脚本及夹具	托管 Android 构建入口	FULLY_REVIEWED	REL-01 构建与证据入口重复	源码已修，运行随 CI / 设备证据	源码及调用链或配置交叉复核
+pocketops/ci/collect-source-evidence.py	CI 脚本及夹具	收集锁定 Pub、Maven 和 Flutter 上游源码与许可证据	PARTIALLY_REVIEWED	来源与通知待最终闭包核验	运行待 CI	静态核对归档、版本和摘要收集路径
+pocketops/ci/emulator-acceptance.py	CI 脚本及夹具	托管模拟器 UI、Keystore 与隔离 SSH 验收	PARTIALLY_REVIEWED	未知主机、取消、锁屏变更、凭据和终端场景	运行待 CI；硬件与中文输入待真机	静态核对验收控制流和覆盖标记
 pocketops/ci/emulator-smoke.sh	CI 脚本及夹具	16 KiB 安装、启动和退出证据	FULLY_REVIEWED	CI-01 启动阶段系统 LOW_MEMORY	源码已修，运行随 CI / 设备证据	源码及调用链或配置交叉复核
 pocketops/ci/fetch-publication-history.sh	CI 脚本及夹具	固定来源历史读取	FULLY_REVIEWED	—	无	源码及调用链或配置交叉复核
 pocketops/ci/gradle-runtime-evidence.gradle	CI 脚本及夹具	Maven 实际解析证据	FULLY_REVIEWED	—	无	源码及调用链或配置交叉复核
 pocketops/ci/inventory.py	CI 脚本及夹具	实际 Pub/Maven 观测清单	FULLY_REVIEWED	—	无	源码及调用链或配置交叉复核
+pocketops/ci/legacy-exclusions.py	CI 脚本及夹具	对照 APK、源码快照和清单核对 48 条历史排除记录	PARTIALLY_REVIEWED	外部源材料与原生来源须另审	运行待 CI	静态核对三种输入及作用范围
+pocketops/ci/prepare-sshd.sh	CI 脚本及夹具	托管 runner 准备隔离回环 SSH 服务	PARTIALLY_REVIEWED	环境与系统服务边界	运行待 CI	静态核对 runner 条件和服务处理
+pocketops/ci/publish-beta.py	CI 脚本及夹具	按提交、标签和摘要核验 Beta 发行资产	PARTIALLY_REVIEWED	远端发布与资产摘要尚待实际运行核实	运行待 CI	静态核对标签、清单和发行调用
+pocketops/ci/record-apk-inputs.py	CI 脚本及夹具	记录 APK 构建变体、字体、原生库和资产输入	PARTIALLY_REVIEWED	生成内容须与实际发行 APK 对照	运行待 CI	静态核对构建输入记录与变体路径
 pocketops/ci/review-apk-closure.py	CI 脚本及夹具	APK 真实文件闭包	FULLY_REVIEWED	—	无	源码及调用链或配置交叉复核
 pocketops/ci/review-release.py	CI 脚本及夹具	对应源码、许可和实际构建输入门槛	FULLY_REVIEWED	REL-01 审核未绑定实际组件摘要	源码已修，运行随 CI / 设备证据	源码及调用链或配置交叉复核
 pocketops/ci/security-fixture.sh	CI 脚本及夹具	托管回环 OpenSSH 夹具	FULLY_REVIEWED	—	无	源码及调用链或配置交叉复核
 pocketops/ci/sign-android.sh	CI 脚本及夹具	预览与正式签名边界	FULLY_REVIEWED	—	无	源码及调用链或配置交叉复核
 pocketops/ci/source-bundle.sh	CI 脚本及夹具	快照与对应源码组装	FULLY_REVIEWED	—	无	源码及调用链或配置交叉复核
 pocketops/ci/source-check.py	CI 脚本及夹具	独立 Git、敏感信息和嵌入源码政策	FULLY_REVIEWED	—	无	源码及调用链或配置交叉复核
+pocketops/ci/source_acquisition.py	CI 脚本及夹具	源码下载、锁定校验和归档成员检查	PARTIALLY_REVIEWED	对应源码和许可闭包仍需实际材料证明	运行待 CI	静态核对下载和归档校验边界
 pocketops/ci/ssh_security_test.dart	CI 脚本及夹具	既有两跳信任、审批和通道验证	FULLY_REVIEWED	—	无	源码及调用链或配置交叉复核
 pocketops/ci/toolchain.sh	CI 脚本及夹具	固定 SDK、Gradle 和 runner	FULLY_REVIEWED	—	无	源码及调用链或配置交叉复核
 pocketops/ci/verify-apk.py	CI 脚本及夹具	APK 签名、权限、ABI 和对齐	FULLY_REVIEWED	—	无	源码及调用链或配置交叉复核
@@ -175,5 +184,7 @@ pocketops/lib/ssh/workspace.dart	应用源码	逐跳鉴权、连接代际、通�
 pocketops/lib/terminal/terminal_page.dart	应用源码	PTY、焦点、输入和渲染	FULLY_REVIEWED	APP-03 非选中 PTY 的输入与迟到粘贴	源码已修，运行随 CI / 设备证据	源码及调用链或配置交叉复核
 pocketops/lib/ui/candidate_home.dart	应用源码	连接、导航、诊断和本地操作入口	FULLY_REVIEWED	DATA-01、DATA-02、APP-03 配置、凭据清理及焦点	源码已修，运行随 CI / 设备证据	源码及调用链或配置交叉复核
 pocketops/lib/ui/profile_dialogs.dart	应用源码	编辑、导入导出和主机信任界面	FULLY_REVIEWED	—	无	源码及调用链或配置交叉复核
+pocketops/lib/ui/workspace_components.dart	应用源码	通用面板、提示和空状态组件	PARTIALLY_REVIEWED	布局、动态提示和语义标识	界面及辅助功能待设备验收	静态核对组件结构及使用入口
+pocketops/lib/ui/workspace_theme.dart	应用源码	明暗配色、导航和输入框主题	PARTIALLY_REVIEWED	字体放大和对比度待设备验证	界面待设备验收	静态核对主题和调用入口
 pocketops/pubspec.lock	清单或锁	固定 Pub 依赖	MECHANICALLY_CHECKED	—	无	路径、行数、版本、摘要或字段交叉复核
 pocketops/pubspec.yaml	构建或平台配置	依赖、版本和资产声明	FULLY_REVIEWED	—	无	源码及调用链或配置交叉复核
