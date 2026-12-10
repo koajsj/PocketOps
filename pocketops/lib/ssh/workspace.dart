@@ -195,6 +195,7 @@ class SshWorkspace extends ChangeNotifier {
     TrustChallenge? rejected;
     var authorized = false;
     var unlocking = false;
+    var passwordRequested = false;
     ConnectionError? credentialError;
 
     Future<Uint8List?> unlock() async {
@@ -259,6 +260,10 @@ class SshWorkspace extends ChangeNotifier {
         onPasswordRequest: publicKey != null
             ? null
             : () async {
+                // A rejected password must not trigger another device prompt
+                // or another submission of the same stored credential.
+                if (passwordRequested) return null;
+                passwordRequested = true;
                 final bytes = await unlock();
                 if (bytes == null) return null;
                 try {

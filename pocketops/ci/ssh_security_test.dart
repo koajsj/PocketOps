@@ -138,7 +138,8 @@ void main() {
         fixture.requests('target') - before[1],
       ];
       expect(observedReads, decryptions);
-      expect(observedAuth.map((count) => count > 0).toList(), serverAuth);
+      // OpenSSH logs the SSH "none" discovery request and one password request.
+      expect(observedAuth, serverAuth.map((attempted) => attempted ? 2 : 0).toList());
       expect(vault.generations, hasLength(decryptions.any((count) => count > 0) ? 1 : 0));
       print('$name: vault=$observedReads sshdUserauth=$observedAuth state=${workspace.state.name}');
     });
@@ -173,8 +174,10 @@ void main() {
     addTearDown(workspace.dispose);
     await workspace.connect(fixture.route);
     final old = workspace.connection!;
-    final run = old.createIntent('printf x >> replay-count', source: ssh.CommandSource.draft);
-    expect((await old.executeApproved(run, impactConfirmed: true)).outcome, ssh.CommandOutcome.succeeded);
+    final run = old.createIntent(r'printf x >> "$HOME/replay-count"', source: ssh.CommandSource.draft);
+    final writeResult = await old.executeApproved(run, impactConfirmed: true);
+    expect(writeResult.outcome, ssh.CommandOutcome.succeeded,
+      reason: 'Synthetic command exited with ${writeResult.exitCode}: ${writeResult.output}');
     expect((await old.executeApproved(run, impactConfirmed: true)).outcome, ssh.CommandOutcome.notSubmitted);
 
     final stale = old.createIntent('pwd', source: ssh.CommandSource.draft);
@@ -190,7 +193,7 @@ void main() {
     final current = workspace.connection!;
     expect((await current.executeApproved(stale, impactConfirmed: true)).outcome, ssh.CommandOutcome.notSubmitted);
     expect(vault.generations, hasLength(3));
-    final read = current.createIntent('wc -c < replay-count', source: ssh.CommandSource.draft);
+    final read = current.createIntent(r'wc -c < "$HOME/replay-count"', source: ssh.CommandSource.draft);
     final result = await current.executeApproved(read, impactConfirmed: true);
     expect(result.outcome, ssh.CommandOutcome.succeeded);
     expect(result.output.trim(), '1');

@@ -2,7 +2,8 @@
 set -euo pipefail
 : "${RUNNER_TEMP:?}"
 [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_OS:-}" == Linux ]]
-fixture=$(mktemp -d "$RUNNER_TEMP/pocketops-ssh.XXXXXXXX")
+# Synthetic SSH users must be able to traverse to their isolated homes.
+fixture=$(mktemp -d /tmp/pocketops-ssh.XXXXXXXX)
 namespace="pocketops-${GITHUB_RUN_ID:?}-${GITHUB_RUN_ATTEMPT:?}"
 jump="pocketjump$$"
 target="pockettarget$$"
