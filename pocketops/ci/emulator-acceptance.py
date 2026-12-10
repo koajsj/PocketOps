@@ -107,6 +107,12 @@ class Device:
         wait_for(lambda: marker in self.shell("dumpsys", "input_method"),
                  f"Android keyboard did not become {'visible' if visible else 'hidden'}", seconds=10)
 
+    def focused_window(self):
+        # API 36 reports mCurrentFocus in the display dump, outside the window list.
+        displays = self.shell("dumpsys", "window", "displays")
+        focus = re.search(r"(?m)^\s*mCurrentFocus=Window\{[^}\n]* u\d+ ([A-Za-z0-9._$/]+)\}", displays)
+        return focus[1] if focus else None
+
     def confirmation(self, phase, *, cancel=False):
         def visible():
             activity = self.shell("dumpsys", "activity", "activities")
@@ -114,8 +120,7 @@ class Device:
                 return "settings-credential"
             # The credential intent can use SystemUI's BiometricPrompt window
             # while Settings remains the resumed activity.
-            windows = self.shell("dumpsys", "window", "windows")
-            if re.search(r"mCurrentFocus=Window\{[^}]* BiometricPrompt\}", windows):
+            if self.focused_window() == "BiometricPrompt":
                 return "systemui-credential"
             return None
 
@@ -140,10 +145,9 @@ class Device:
         component = re.search(r"topResumedActivity=[^}]* (\S+/[A-Za-z0-9._$]+) t[0-9]+", activities)
         if component and re.fullmatch(r"[A-Za-z0-9._$]+/[A-Za-z0-9._$]+", component[1]):
             print(f"credentialTopActivity={component[1]}", file=self.report, flush=True)
-        windows = self.shell("dumpsys", "window", "windows", check=False)
-        focus = re.search(r"mCurrentFocus=Window\{[^}]* u\d+ ([A-Za-z0-9._$/]+)\}", windows)
+        focus = self.focused_window()
         if focus:
-            print(f"credentialWindow={focus[1]}", file=self.report, flush=True)
+            print(f"credentialWindow={focus}", file=self.report, flush=True)
         labels = {
             "请先设置安全的设备锁屏凭据。": "no-device-lock",
             "已取消设备授权。": "cancelled",
