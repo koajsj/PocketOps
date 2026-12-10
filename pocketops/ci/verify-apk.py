@@ -1,4 +1,5 @@
 """Record merged manifest, certificate and APK/ELF alignment evidence on CI."""
+import gzip
 import hashlib
 import json
 import os
@@ -76,6 +77,15 @@ def verify(apk, version, code, report_dir):
     libs = {}
     assets = {}
     with ZipFile(apk) as archive, tempfile.TemporaryDirectory() as temp:
+        names = archive.namelist()
+        checked(len(names) == len(set(names)), "Duplicate APK ZIP entry")
+        notice_path = "assets/flutter_assets/NOTICES.Z"
+        with archive.open(notice_path) as stored, gzip.GzipFile(fileobj=stored, mode="rb") as unpacked:
+            notice_limit = 32 * 1024 * 1024
+            bundled_notices = unpacked.read(notice_limit + 1)
+        checked(0 < len(bundled_notices) <= notice_limit, "Flutter notices missing or over the review limit")
+        bundled_notices.decode("utf-8")
+        assets[notice_path] = hashlib.sha256(archive.read(notice_path)).hexdigest()
         for name in ("AGPL-3.0.txt", "dartssh2-bcrypt-NOTICES.txt"):
             source = Path("pocketops/assets/legal") / name
             path = f"assets/flutter_assets/assets/legal/{name}"
@@ -119,12 +129,15 @@ def verify(apk, version, code, report_dir):
                 checked(f"lib/{abi}/libapp.so" in names, f"Missing AOT library for {abi}")
     report_dir.mkdir(parents=True, exist_ok=True)
     (report_dir / f"{apk.stem}.manifest.xml").write_text(raw_manifest)
+    (report_dir / f"{apk.stem}.signature.txt").write_text(signature)
+    (report_dir / f"{apk.stem}.flutter-notices.txt").write_bytes(bundled_notices)
     (report_dir / f"{apk.stem}.json").write_text(json.dumps({
         "package": pkg, "version": version, "versionCode": int(code),
         "minSdk": 28, "targetSdk": 36, "abis": sorted(expected),
         "signature": "DEBUG-SIGNED" if debug else "RELEASE-KEY-SIGNED",
         "certificateSha256": hashes[0].lower(), "libraries": libs,
         "legalAndFontAssets": assets,
+        "flutterNoticesSha256": hashlib.sha256(bundled_notices).hexdigest(),
         "apkSha256": hashlib.sha256(apk.read_bytes()).hexdigest(),
         "alignmentCheckBytes": 16384,
     }, indent=2) + "\n")

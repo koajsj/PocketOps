@@ -6,7 +6,7 @@
 
 1. 获准发布源码并关闭 [合规门槛](PUBLICATION_STATUS.md) 后，从审查过的独立分支启动 GitHub-hosted CI。现有默认分支上的 Kotlin 不进入 checkout 的全量历史获取。首次分支工作流依赖 push 事件，手动 `workflow_dispatch` 是否可用取决于默认分支是否含同一 workflow。 [GitHub Actions 工作流语法](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax)。
 2. 远端源门槛校验 Git、嵌入 dartssh2 的逐文件 SHA-256、Android 安全声明和静态敏感内容扫描。用固定发行摘要安装 Flutter/Gradle，标准接口生成 wrapper，首跑在 GitHub 托管 runner 解析 Pub 和 Gradle。审查真实的 `pocketops/pubspec.lock`、`pocketops/android/app/gradle.lockfile` 及组件来源后才能回填本分支。格式、Dart 分析、Gradle 配置和 APK 构建消费同一份解析锁。 [版本和 Android 工具链](toolchain.md)。
-3. 预期远端输出为 Debug APK、合并 Manifest、证书、两 ABI 和 16 KiB ELF/ZIP 报告、SHA-256、实际 Pub/Maven 图、候选 SBOM 与源码快照。候选 CycloneDX 标为 incomplete。缺少引擎、字体、动态/静态原生项和准确的 AAR 通知资料时，保持未完成。未引入真实 Rust 时，无 Cargo 元数据或 Rust 编译产物。 [Rust 接入前置条件](ANDROID_DEPENDENCY_CLOSURE.md)。
+3. 分支 CI 在 runner 内构建并核验 Debug APK，保留合并 Manifest、签名、两 ABI 和 16 KiB ELF/ZIP 报告、实际 Flutter 通知、SHA-256、Pub/Maven 图、候选 SBOM 与源码快照。分支检查工件不含 APK。候选 CycloneDX 标为 incomplete。缺少引擎、字体、动态/静态原生项和准确的 AAR 通知资料时，保持未完成。未引入真实 Rust 时，无 Cargo 元数据或 Rust 编译产物。 [Rust 接入前置条件](ANDROID_DEPENDENCY_CLOSURE.md)。
 4. 首签和分发要求已经通过上一步的精确提交、隔离验收、锁和人工审核的对应源码、SBOM、通知。标签构建复用相同锁，签名环境与发布环境分别批准 `POCKETOPS_BETA_REVIEWED_COMMIT`。四个 `ANDROID_KEY*` 齐备才签 Release。部分配置会失败，全无时仅产生明确标识的 DEBUG-SIGNED 工件。源码、构建、签名使用只读权限，唯一发布 job 拥有 `contents: write`，没有 PR 或 pull_request_target 入口。配置和密钥只在授权阶段设置。
 
 ## 两跳 SSH 验证

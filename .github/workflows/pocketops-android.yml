@@ -171,9 +171,19 @@ jobs:
             (cd pocketops/android && ./gradlew --no-daemon --console=plain \
               :app:dependencies --configuration "${mode}RuntimeClasspath") > "$POCKETOPS_OUTPUT/$mode-runtime-classpath.txt"
           done
+          (cd pocketops/android && ./gradlew --no-daemon --console=plain :app:buildEnvironment) \
+            > "$POCKETOPS_OUTPUT/gradle-build-environment.txt"
           python3 pocketops/ci/inventory.py "$POCKETOPS_OUTPUT"
           bash pocketops/ci/build-android.sh debug
           git diff --exit-code -- pocketops/pubspec.lock pocketops/android/app/gradle.lockfile
+      - name: Verify the branch APK while it is still on the runner
+        if: github.ref_type == 'branch'
+        run: |
+          set -euo pipefail
+          package_version=$(awk '/^version:/ {print $2}' pocketops/pubspec.yaml)
+          python3 pocketops/ci/verify-apk.py "$POCKETOPS_OUTPUT/pocketops-debug-signed.apk" \
+            "${package_version%+*}" "${package_version##*+}" "$POCKETOPS_OUTPUT"
+          rm -- "$POCKETOPS_OUTPUT/pocketops-debug-signed.apk"
       - name: Build uncredentialed APK for optional Release signing
         if: github.ref_type == 'tag'
         # A missing unsigned APK blocks signing if credentials are configured.
@@ -187,6 +197,16 @@ jobs:
         if: github.ref_type == 'tag'
         run: bash pocketops/ci/source-bundle.sh release "$POCKETOPS_OUTPUT" "$POCKETOPS_OUTPUT/pocketops-corresponding-source.tar.gz"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: ${{ !cancelled() && github.ref_type == 'branch' }}
+        with:
+          name: pocketops-android-audit
+          path: |
+            ${{ runner.temp }}/pocketops-android/
+            !${{ runner.temp }}/pocketops-android/*.apk
+          if-no-files-found: ignore
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: github.ref_type == 'tag'
         with:
           name: pocketops-android-inputs
           path: ${{ runner.temp }}/pocketops-android/
@@ -272,7 +292,7 @@ jobs:
       release: ${{ steps.signing.outputs.release }}
 
   verify:
-    if: '!cancelled() && needs.android.result == ''success'' && (needs.sign.result == ''skipped'' || needs.sign.result == ''success'')'
+    if: github.ref_type == 'tag'
     needs: [android, sign]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -290,7 +310,13 @@ jobs:
           name: pocketops-signed
           path: ${{ runner.temp }}/pocketops-android
       - run: bash pocketops/ci/toolchain.sh verify
-      - name: Verify signed APKs and freeze release assets
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: pocketops-ssh-verification
+          path: ${{ runner.temp }}/pocketops-ssh-verification
+      - name: Verify the distribution APK and freeze release assets
+        env:
+          RELEASE_SIGNED: ${{ needs.sign.outputs.release }}
         run: |
           set -euo pipefail
           input="$RUNNER_TEMP/pocketops-android"
@@ -300,26 +326,23 @@ jobs:
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+\+[1-9][0-9]*$ ]]
           code=${version##*+}
           version=${version%+*}
-          if [[ "$GITHUB_REF_TYPE" == tag ]]; then version=${GITHUB_REF_NAME#flutter-v}; fi
-          for apk in "$input/"*-signed.apk; do
-            python3 pocketops/ci/verify-apk.py "$apk" "$version" "$code" "$output"
-            cp "$apk" "$output/"
-          done
-          cp "$input"/{build-metadata.json,pubspec.lock,gradle.lockfile,pub-dependencies.json,third-party-pub-notices.txt,sbom.cdx.json,*-runtime-classpath.txt} "$output/"
-          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            cp "$input/pocketops-corresponding-source.tar.gz" "$output/"
-            cp docs/pocketops/release/THIRD-PARTY-NOTICES.txt docs/pocketops/release/source-inputs.json "$output/"
-            cp docs/pocketops/release/sbom.cdx.json "$output/sbom-reviewed.cdx.json"
-            jq -e '.bomFormat == "CycloneDX" and (.components | length > 0)
-              and any(.compositions[]; .aggregate == "complete")' "$output/sbom-reviewed.cdx.json" >/dev/null
-            cp docs/pocketops/beta-release-notes.md "$output/"
-            chmod u+w "$output/beta-release-notes.md"
-            for report in "$output"/pocketops-*-signed.json; do
-              jq -r '"- \(.signature) · 签名证书 SHA-256 \(.certificateSha256) · APK SHA-256 \(.apkSha256)"' "$report" >> "$output/beta-release-notes.md"
-            done
-          else
-            cp "$input/pocketops-source-snapshot.tar.gz" "$output/"
-          fi
+          version=${GITHUB_REF_NAME#flutter-v}
+          apk="$input/pocketops-debug-signed.apk"
+          if [[ "$RELEASE_SIGNED" == true ]]; then apk="$input/pocketops-release-signed.apk"; fi
+          python3 pocketops/ci/verify-apk.py "$apk" "$version" "$code" "$output"
+          cp "$apk" "$output/"
+          cp "$input"/{build-metadata.json,pubspec.lock,gradle.lockfile,pub-dependencies.json,*-runtime-classpath.txt,gradle-build-environment.txt} "$output/"
+          cp "$input/pocketops-corresponding-source.tar.gz" "$output/"
+          tar -xOf "$output/pocketops-corresponding-source.tar.gz" pocketops-corresponding-source/SOURCE_MANIFEST.sha256 > "$output/SOURCE_MANIFEST.sha256"
+          cp "$RUNNER_TEMP/pocketops-ssh-verification/pocketops-ssh-verification.txt" "$output/"
+          test -s "$output/pocketops-ssh-verification.txt"
+          cp docs/pocketops/release/THIRD-PARTY-NOTICES.txt docs/pocketops/release/source-inputs.json "$output/"
+          cp docs/pocketops/release/sbom.cdx.json "$output/sbom-reviewed.cdx.json"
+          jq -e '.bomFormat == "CycloneDX" and (.components | length > 0)
+            and any(.compositions[]; .aggregate == "complete")' "$output/sbom-reviewed.cdx.json" >/dev/null
+          cp docs/pocketops/beta-release-notes.md "$output/"
+          jq -r '"- \(.signature) · 签名证书 SHA-256 \(.certificateSha256) · APK SHA-256 \(.apkSha256)"' \
+            "$output/$(basename "${apk%.apk}").json" >> "$output/beta-release-notes.md"
           (cd "$output" && sha256sum -- * > SHA256SUMS)
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
