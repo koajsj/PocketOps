@@ -89,6 +89,8 @@ class SSHChannelController {
   /// true if we have sent an close message to the remote side.
   var _hasSentClose = false;
 
+  var _hasReceivedClose = false;
+
   final _done = Completer<void>();
 
   final _flushBarriers = <Completer<void>>{};
@@ -248,12 +250,8 @@ class SSHChannelController {
     _failFlushBarriers(StateError('Channel closed before flush completed'));
     _localStreamConsumer.cancel();
     _sendEOFIfNeeded();
-
-    if (_remoteStream.isClosed) {
-      _sendCloseIfNeeded();
-      _done.complete();
-      return;
-    }
+    _sendCloseIfNeeded();
+    if (_hasReceivedClose) _done.complete();
 
     return _done.future;
   }
@@ -289,7 +287,7 @@ class SSHChannelController {
   void _handleDataMessage(Uint8List data, {int? type}) {
     printDebug?.call('SSHChannel._handleDataMessage: len=${data.length}');
 
-    if (_remoteStream.isClosed) {
+    if (_hasSentClose || _remoteStream.isClosed) {
       printDebug?.call('SSHChannel._handleDataMessage: remote already closed');
       return;
     }
@@ -334,7 +332,8 @@ class SSHChannelController {
   }
 
   void _handleCloseMessage() {
-    printDebug?.call('SSHChannel._handleCLoseMessage');
+    printDebug?.call('SSHChannel._handleCloseMessage');
+    _hasReceivedClose = true;
     _remoteStream.close();
     close();
   }

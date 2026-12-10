@@ -22,6 +22,11 @@ for lock, key in (("pubspec.lock", "pubLockSha256"), ("gradle.lockfile", "mavenL
     digest = hashlib.sha256((audit / lock).read_bytes()).hexdigest()
     if digest != review[key] or digest != revision[key]:
         raise SystemExit(f"Unreviewed dependency lock: {lock}")
+manifest = Path("docs/pocketops/dartssh2-source.sha256")
+if hashlib.sha256(manifest.read_bytes()).hexdigest() != review["dartssh2SourceManifestSha256"]:
+    raise SystemExit("Embedded SSH source manifest was not reviewed")
+if hashlib.sha256((audit / "sbom.cdx.json").read_bytes()).hexdigest() != review["resolvedInventorySha256"]:
+    raise SystemExit("Resolved runtime graph or artifact checksums differ from the reviewed inputs")
 if review["flutterEngineRevision"] != revision["flutterEngineRevision"]:
     raise SystemExit("Unreviewed Flutter engine revision")
 if bom["bomFormat"] != "CycloneDX" or not any(

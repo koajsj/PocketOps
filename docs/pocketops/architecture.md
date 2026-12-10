@@ -3,7 +3,7 @@
 | 层 | 候选职责 |
 |---|---|
 | 组合和导航 | [main.dart](../../pocketops/lib/main.dart) 启动中文 Material 应用。[CandidateHome](../../pocketops/lib/ui/candidate_home.dart) 为每个应用实例持有唯一的连接工作区、配置和路由快照。只有用户打开终端或文件页时才建立相应通道。 |
-| 本地配置 | [ProfileStore](../../pocketops/lib/profiles/profile_store.dart) 管理最多 200 条档案与逐端点信任。Android `AtomicFile` 在 `noBackupFilesDir` 保存同一份 v1 状态。配置合并时一并撤销导入端点的旧信任。SAF 导出用便携 v1 允许字段。路由选择只在当前会话。 |
+| 本地配置 | [ProfileStore](../../pocketops/lib/profiles/profile_store.dart) 管理最多 200 条档案与逐端点信任。Android `AtomicFile` 在 `noBackupFilesDir` 保存 v1 状态和待清理的已移除档案 ID。提交无法确认时须重读。配置合并时一并撤销导入端点的旧信任。SAF 导出用便携 v1 允许字段。路由选择只在当前会话。 |
 | SSH | [SshWorkspace](../../pocketops/lib/ssh/workspace.dart) 管理每跳确切端点、鉴权及连接代际。PTY、SFTP 和结构化 exec 使用独立有界租约。子通道关闭超时，或 OPEN/通道请求失败后库未提供可确认回收的句柄时，使整条连接失效。通道 OPEN 明确被拒且未创建通道时保留其他通道。断链沿路由逆序回收。 |
 | 终端 | [TerminalPage](../../pocketops/lib/terminal/terminal_page.dart) 使用 ServerBox 同一版 xterm_plus，以及固定 dartssh2 的远端 PTY API。三个标签各有 emulator、PTY、输入队列、焦点、滚动和中文草稿。 |
 | 文件 | [SFTP 能力](../../pocketops/lib/ssh/read_only_sftp.dart) 只暴露目录与读取。应用服务做文件身份复核、限额及取消，Android 负责选择文档树、私有暂存和本地回读。 |

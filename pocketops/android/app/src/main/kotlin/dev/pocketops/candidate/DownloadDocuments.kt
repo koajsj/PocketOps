@@ -39,6 +39,7 @@ internal class DownloadDocuments(private val activity: MainActivity) {
     private var output: FileOutputStream? = null
     private var expected = 0L
     private var written = 0L
+    private var appending = false
     private var publishing = false
 
     init {
@@ -94,28 +95,55 @@ internal class DownloadDocuments(private val activity: MainActivity) {
                 "append" -> {
                     val bytes = call.argument<ByteArray>("bytes")
                     if (bytes == null || bytes.isEmpty() || bytes.size > CHUNK_SIZE ||
-                        stage == null || publishing || cancelled.get() || written + bytes.size > expected
+                        stage == null || appending || publishing || cancelled.get() || written + bytes.size > expected
                     ) throw IllegalStateException("invalid chunk")
-                    output!!.write(bytes)
-                    written += bytes.size
-                    result.success(null)
+                    val stream = checkNotNull(output)
+                    appending = true
+                    executor.execute {
+                        val saved = try {
+                            checkCancelled()
+                            stream.write(bytes)
+                            true
+                        } catch (_: IOException) {
+                            false
+                        }
+                        main.post {
+                            appending = false
+                            when {
+                                cancelled.get() -> fail(result, "cancelled", "下载已取消")
+                                !saved -> fail(result, "failed", "无法写入下载暂存文件")
+                                else -> {
+                                    written += bytes.size
+                                    result.success(null)
+                                }
+                            }
+                        }
+                    }
                 }
                 "publish" -> {
                     val name = call.argument<String>("name")
                     if (!activity.isResumedForLocalOperations ||
-                        stage == null || tree == null || publishing || name == null || written != expected) {
+                        stage == null || tree == null || appending || publishing || name == null || written != expected) {
                         throw IllegalStateException("invalid publication state")
                     }
-                    output!!.fd.sync()
-                    output!!.close()
+                    val stream = checkNotNull(output)
                     output = null
                     publishing = true
                     val selectedTree = tree!!
                     val staged = stage!!
                     val total = expected
                     executor.execute {
-                        val status = publish(selectedTree, staged, safeName(name), total)
-                        staged.delete()
+                        val status = try {
+                            stream.use {
+                                checkCancelled()
+                                it.fd.sync()
+                            }
+                            publish(selectedTree, staged, safeName(name), total)
+                        } catch (_: IOException) {
+                            if (cancelled.get()) "cancelled" else "failed"
+                        } finally {
+                            staged.delete()
+                        }
                         main.post {
                             stage = null
                             tree = null
@@ -184,7 +212,7 @@ internal class DownloadDocuments(private val activity: MainActivity) {
         main.removeCallbacks(pickerTimeout)
         picker?.success(false)
         picker = null
-        if (!publishing) {
+        if (!appending && !publishing) {
             try {
                 clearStage()
             } catch (_: IOException) {

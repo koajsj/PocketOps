@@ -1440,7 +1440,7 @@ class SSHTransport {
   }
 
   bool _verifyHostkey({
-    required SSHHostkeyType? type,
+    required SSHHostkeyType type,
     required Uint8List keyBytes,
     required Uint8List signatureBytes,
     required Uint8List exchangeHash,
@@ -1459,15 +1459,18 @@ class SSHTransport {
       case SSHHostkeyType.rsaSha512:
         final publicKey = SSHRsaPublicKey.decode(keyBytes);
         final signature = SSHRsaSignature.decode(signatureBytes);
-        return publicKey.verify(exchangeHash, signature);
+        return signature.type == type.name &&
+            publicKey.n.bitLength >= 2048 &&
+            publicKey.verify(exchangeHash, signature);
       case SSHHostkeyType.ecdsa256:
       case SSHHostkeyType.ecdsa384:
       case SSHHostkeyType.ecdsa521:
         final publicKey = SSHEcdsaPublicKey.decode(keyBytes);
         final signature = SSHEcdsaSignature.decode(signatureBytes);
-        return publicKey.verify(exchangeHash, signature);
-      case null:
-        throw StateError('No hostkey type negotiated');
+        return signature.type == type.name &&
+            publicKey.type == type.name &&
+            publicKey.type == 'ecdsa-sha2-${publicKey.curveId}' &&
+            publicKey.verify(exchangeHash, signature);
       default:
         throw UnimplementedError('Unsupported hostkey type: $type');
     }

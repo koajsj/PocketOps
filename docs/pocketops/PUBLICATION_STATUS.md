@@ -27,6 +27,7 @@
 - 这些运行的凭据统计来自生产 Dart 注入边界及真实 OpenSSH 服务端计数。Android 原生 Keystore、模拟器与物理设备须报告其各自的执行证据。
 - `dd2b3b4` 的仓库维护者草稿包含临时签名的 Release APK。该 APK 通过合并 Manifest、签名、`arm64-v8a` / `x86_64` 和 16 KiB 对齐检查，并在 16 KiB x86_64 模拟器完成安装和启动。公开分发仍受上述合规门槛约束。 [托管构建与验收](https://github.com/koajsj/PocketOps/actions/runs/48484984045)
 - 同一源码的另一轮 Debug 运行在安装和 Activity 启动之后失败。旧报告未记录进程查询状态或退出原因。冒烟脚本现在分别保留进程查询结果、崩溃缓冲以及进程缺失时的系统退出历史。 [原失败日志](https://github.com/koajsj/PocketOps/actions/runs/48484965196)
+- `384c10f` 的 Debug 运行验证了 APK 并成功安装。系统退出历史记录了 `LOW_MEMORY`，PocketOps 被 Android 低内存终止器结束，记录的 RSS 为 403 MB。本地修订将模拟器 RAM 固定为 4096 MB，并在启动前停止构建用 Gradle daemon。新报告保留启动前后的可用内存与系统事件，低内存退出继续判失败。修订后的托管运行尚未执行。 [含退出历史的 CI 运行](https://github.com/koajsj/PocketOps/actions/runs/48486434231)
 
 ## 发布门槛
 

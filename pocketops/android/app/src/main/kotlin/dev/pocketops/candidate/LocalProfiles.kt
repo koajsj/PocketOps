@@ -42,8 +42,15 @@ internal class LocalProfiles(private val activity: MainActivity) {
                         file.failWrite(stream)
                         throw error
                     }
-                    if (!file.readFully().contentEquals(value)) throw IOException()
-                    result.success(null)
+                    val verified = try {
+                        file.readFully().contentEquals(value)
+                    } catch (_: IOException) {
+                        false
+                    } catch (_: SecurityException) {
+                        false
+                    }
+                    if (verified) result.success(null)
+                    else result.error("storage_unconfirmed", null, null)
                 }
                 "androidApi" -> result.success(android.os.Build.VERSION.SDK_INT)
                 "secureScreenLock" -> result.success(activity.getSystemService(KeyguardManager::class.java)?.isDeviceSecure)

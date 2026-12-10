@@ -29,6 +29,7 @@ class _TerminalPageState extends State<TerminalPage> {
   final List<_TerminalTab> _tabs = [];
   int _selected = 0;
   int _serial = 0;
+  int _inputEpoch = 0;
   bool _opening = false;
   String? _message;
 
@@ -52,7 +53,9 @@ class _TerminalPageState extends State<TerminalPage> {
   @override
   void didUpdateWidget(covariant TerminalPage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.visible != widget.visible) _inputEpoch++;
     if (oldWidget.connection != widget.connection) {
+      _inputEpoch++;
       final oldTabs = List<_TerminalTab>.of(_tabs);
       for (final tab in oldTabs) {
         tab.stop('连接已更换', notify: false);
@@ -86,13 +89,15 @@ class _TerminalPageState extends State<TerminalPage> {
         lease.close();
         return;
       }
-      final tab = _TerminalTab(++_serial, lease, () {
+      late final _TerminalTab tab;
+      tab = _TerminalTab(++_serial, lease, () => _isSelected(tab), () {
         if (mounted) setState(() {});
       });
       setState(() {
         if (_tabs.isNotEmpty) _tabs[_selected].focus.unfocus();
         _tabs.add(tab);
         _selected = _tabs.length - 1;
+        _inputEpoch++;
       });
     } catch (_) {
       if (mounted && widget.connection == connection) {
@@ -106,7 +111,10 @@ class _TerminalPageState extends State<TerminalPage> {
   void _select(int index) {
     if (_selected == index) return;
     _tabs[_selected].focus.unfocus();
-    setState(() => _selected = index);
+    setState(() {
+      _selected = index;
+      _inputEpoch++;
+    });
   }
 
   void _close(int index) {
@@ -115,6 +123,7 @@ class _TerminalPageState extends State<TerminalPage> {
     tab.stop('终端已关闭', notify: false);
     setState(() {
       _tabs.removeAt(index);
+      _inputEpoch++;
       if (_tabs.isEmpty) {
         _selected = 0;
       } else if (index < _selected) {
@@ -136,9 +145,15 @@ class _TerminalPageState extends State<TerminalPage> {
   Future<void> _paste(_TerminalTab tab) async {
     if (!_isSelected(tab) || tab.isClosed) return;
     final value = tab.draft.value;
+    final epoch = _inputEpoch;
     final data = await Clipboard.getData(Clipboard.kTextPlain);
     final text = data?.text;
-    if (!_isSelected(tab) || tab.draft.value != value || text == null) return;
+    if (epoch != _inputEpoch ||
+        !_isSelected(tab) ||
+        tab.draft.value != value ||
+        text == null) {
+      return;
+    }
     _stagePaste(tab, text);
   }
 
@@ -248,19 +263,22 @@ class _TerminalPageState extends State<TerminalPage> {
                   Semantics(
                     key: ValueKey(tab.number),
                     label: '终端 ${tab.number}',
-                    child: TerminalView(
-                      tab.terminal,
-                      key: ValueKey(tab.number),
-                      controller: tab.controller,
-                      scrollController: tab.scroll,
-                      focusNode: tab.focus,
-                      keyboardType: TextInputType.text,
-                      deleteDetection: true,
-                      enableSuggestions: true,
-                      showToolbar: false,
-                      onPaste: () => unawaited(_paste(tab)),
-                      onPasteText: (text) => _stagePaste(tab, text),
-                      readOnly: tab.isClosed,
+                    child: ExcludeFocus(
+                      excluding: !_isSelected(tab),
+                      child: TerminalView(
+                        tab.terminal,
+                        key: ValueKey(tab.number),
+                        controller: tab.controller,
+                        scrollController: tab.scroll,
+                        focusNode: tab.focus,
+                        keyboardType: TextInputType.text,
+                        deleteDetection: true,
+                        enableSuggestions: true,
+                        showToolbar: false,
+                        onPaste: () => unawaited(_paste(tab)),
+                        onPasteText: (text) => _stagePaste(tab, text),
+                        readOnly: tab.isClosed || !_isSelected(tab),
+                      ),
                     ),
                   ),
               ],
@@ -384,7 +402,7 @@ bool _draftSendable(TextEditingValue value) =>
 
 /// Owns the emulator, PTY lease, input queue and composition widget state.
 class _TerminalTab {
-  _TerminalTab(this.number, this.lease, this.changed) {
+  _TerminalTab(this.number, this.lease, this.acceptsInput, this.changed) {
     terminal.addInputListener(_noteUserInput);
     terminal.onOutput = _send;
     terminal.onResize = (columns, rows, pixelWidth, pixelHeight) {
@@ -406,6 +424,7 @@ class _TerminalTab {
   static const _maxPendingBytes = 64 * 1024;
   final int number;
   final ChannelLease<SSHSession> lease;
+  final bool Function() acceptsInput;
   final VoidCallback changed;
   final terminal = Terminal(
     maxLines: 2000,
@@ -443,7 +462,7 @@ class _TerminalTab {
   }
 
   void sendDraft() {
-    if (isClosed || !_draftSendable(draft.value)) return;
+    if (isClosed || !acceptsInput() || !_draftSendable(draft.value)) return;
     terminal.textInput(draft.text);
     draft.clear();
     focus.requestFocus();
@@ -479,7 +498,7 @@ class _TerminalTab {
   }
 
   void key(TerminalKey key) {
-    if (isClosed) return;
+    if (isClosed || !acceptsInput()) return;
     final useCtrl = ctrl;
     final useAlt = alt;
     ctrl = false;
@@ -492,7 +511,7 @@ class _TerminalTab {
   void _send(String data) {
     final userInput = _nextOutputIsUserInput;
     _nextOutputIsUserInput = false;
-    if (isClosed || _disposed) return;
+    if (isClosed || _disposed || (userInput && !acceptsInput())) return;
     if (userInput && (ctrl || alt)) {
       if (data.runes.length == 1) {
         final code = data.runes.single;
@@ -524,6 +543,7 @@ class _TerminalTab {
         // Include the current packet in the limit until it has flushed.
         lease.value.write(bytes);
         await lease.value.flush().timeout(const Duration(seconds: 10));
+        if (isClosed) break;
         _pendingBytes -= bytes.length;
       }
     } catch (_) {

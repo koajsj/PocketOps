@@ -66,7 +66,9 @@ awk 'NR == 1 {print "UPTIME", $1}' /proc/uptime || exit
 awk 'NR == 1 {print "LOAD", $1, $2, $3}' /proc/loadavg || exit
 awk 'NR == 1 && $1 == "cpu" {print "CPU", $2, $3, $4, $5, $6, $7, $8, $9}' /proc/stat || exit
 awk '/^(MemTotal|MemAvailable|SwapTotal|SwapFree):/ {gsub(/:/,"",$1); print $1, $2}' /proc/meminfo || exit
-df -Pk / | awk 'NR == 2 {gsub(/%/,"",$5); print "ROOT", $5}'
+if root_df=$(df -Pk /); then
+  printf '%s\n' "$root_df" | awk 'NR == 2 {gsub(/%/,"",$5); print "ROOT", $5}'
+fi
 if [ -r /proc/net/dev ]; then
   awk 'NR > 2 {sub(/.*:/, ""); rx+=$1; tx+=$9} END {printf "NET %.0f %.0f\n", rx, tx}' /proc/net/dev
 fi

@@ -42,6 +42,10 @@ class CommandIntent {
   final String approvalId;
   final Stopwatch _age;
 
+  bool get _isFresh =>
+      _age.elapsedMilliseconds < 30000 &&
+      DateTime.now().toUtc().isBefore(expiresAt);
+
   String get targetLabel => '$username@${endpointLabel(endpoint)}';
   int get remainingSeconds =>
       (30999 - _age.elapsedMilliseconds).clamp(0, 30999) ~/ 1000;
@@ -127,9 +131,9 @@ Future<CommandResult> _executeCommand(
   final profile = attempt.route.last;
   if (!identical(connection._pending, intent)) return notSubmitted;
   connection.revokeApproval();
+  final approvalRevision = connection._approvalRevision;
   if (!connection.isActive ||
-      intent._age.elapsedMilliseconds >= 30000 ||
-      !DateTime.now().toUtc().isBefore(intent.expiresAt) ||
+      !intent._isFresh ||
       (intent.highRisk && !impactConfirmed) ||
       profile.id != intent.profileId ||
       profile.id != intent.serverId ||
@@ -147,13 +151,20 @@ Future<CommandResult> _executeCommand(
       (connection._channels[_ChannelKind.command] ?? 0) != 0)
     return notSubmitted;
 
-  return (await _captureExec(connection, intent.command)).result;
+  final capture = await _captureExec(
+    connection,
+    intent.command,
+    approvedForDispatch: () =>
+        intent._isFresh && connection._approvalRevision == approvalRevision,
+  );
+  return capture.result;
 }
 
 Future<({CommandResult result, _CaptureStop stop, String stderr})> _captureExec(
   VerifiedConnection connection,
   String command, {
   Future<void>? cancel,
+  bool Function()? approvedForDispatch,
   bool separateStderr = false,
 }) async {
   const notSubmitted = CommandResult(CommandOutcome.notSubmitted);
@@ -170,12 +181,18 @@ Future<({CommandResult result, _CaptureStop stop, String stderr})> _captureExec(
     lease = await connection._open(
       _ChannelKind.command,
       1,
-      () {
-        // Before execute() returns, OPEN and exec are a single opaque operation.
-        // An interruption from here is conservatively unknown.
-        submissionStarted = true;
-        return connection._client.execute(command);
-      },
+      () => connection._client.execute(
+        command,
+        canSendExec: () {
+          if (cancelled ||
+              !connection.isActive ||
+              !(approvedForDispatch?.call() ?? true)) {
+            return false;
+          }
+          submissionStarted = true;
+          return true;
+        },
+      ),
       (session) {
         session.close();
         return session.done;
@@ -184,7 +201,11 @@ Future<({CommandResult result, _CaptureStop stop, String stderr})> _captureExec(
   } on SSHChannelOpenError {
     return (result: notSubmitted, stop: _CaptureStop.none, stderr: '');
   } on SSHChannelRequestError {
-    return (result: notSubmitted, stop: _CaptureStop.none, stderr: '');
+    return (
+      result: notSubmitted,
+      stop: cancelled ? _CaptureStop.cancelled : _CaptureStop.none,
+      stderr: '',
+    );
   } on Exception {
     return (
       result: submissionStarted ? unknown : notSubmitted,

@@ -6,12 +6,14 @@ apk=$1
 report=$2
 package=dev.pocketops.candidate
 system_image='system-images;android-36;google_apis_ps16k;x86_64'
+emulator_ram_mb=4096
 sdk_tools="$ANDROID_HOME/cmdline-tools/latest/bin"
 adb="$ANDROID_HOME/platform-tools/adb"
 emulator="$ANDROID_HOME/emulator/emulator"
 {
   printf 'apkSha256=%s\n' "$(sha256sum "$apk" | cut -d ' ' -f 1)"
   printf 'systemImage=%s\n' "$system_image"
+  printf 'emulatorRamMb=%s\n' "$emulator_ram_mb"
 } > "$report"
 
 fail_smoke() {
@@ -31,13 +33,16 @@ if ! timeout 300 "$sdk_tools/sdkmanager" emulator platform-tools "$system_image"
   printf '%s\n' 'status=NOT_RUN' 'reason=emulator or system image unavailable' >> "$report"
   exit 0
 fi
+if ! (cd pocketops/android && timeout 30 ./gradlew --stop --console=plain); then
+  fail_smoke 'could not stop the Gradle daemon before emulator startup'
+fi
 
 export ANDROID_AVD_HOME="$RUNNER_TEMP/pocketops-avd"
 export ANDROID_SERIAL=emulator-5554
 mkdir -p "$ANDROID_AVD_HOME"
 printf 'no\n' | "$sdk_tools/avdmanager" create avd --name pocketops-ci --package "$system_image"
 "$emulator" -avd pocketops-ci -port 5554 -accel on -no-window -no-audio -no-snapshot \
-  -gpu swiftshader > "$RUNNER_TEMP/pocketops-emulator.log" 2>&1 &
+  -memory "$emulator_ram_mb" -gpu swiftshader > "$RUNNER_TEMP/pocketops-emulator.log" 2>&1 &
 emulator_pid=$!
 cleanup() {
   timeout 8 "$adb" emu kill >/dev/null 2>&1 || kill "$emulator_pid" 2>/dev/null || true
@@ -59,9 +64,17 @@ done
 page_size=$(timeout 10 "$adb" shell getconf PAGE_SIZE) || fail_smoke 'could not read emulator page size'
 printf 'pageSize=%s\n' "$page_size" >> "$report"
 [[ "$page_size" == 16384 ]] || fail_smoke 'expected a 16 KiB emulator page size'
+
+record_guest_memory() {
+  printf '%s\n' "$1" >> "$report"
+  timeout 10 "$adb" shell cat /proc/meminfo 2>&1 \
+    | sed -n '/^MemTotal:/p; /^MemAvailable:/p' >> "$report" || true
+}
+
 if ! timeout 90 "$adb" install "$apk" 2>&1 | tee -a "$report"; then
   fail_smoke 'APK installation failed'
 fi
+record_guest_memory 'Guest memory before launch:'
 launch_log="$RUNNER_TEMP/pocketops-emulator-launch.txt"
 launch_exit=0
 timeout 30 "$adb" shell am start -W -n "$package/.MainActivity" > "$launch_log" 2>&1 || launch_exit=$?
@@ -84,9 +97,23 @@ if grep -F -m 3 -B 2 -A 20 "$package" "$crash_log" | tee -a "$report"; then
   fail_smoke 'app crash recorded'
 fi
 if (( pid_exit != 0 )) || [[ -z "$app_pids" ]]; then
+  record_guest_memory 'Guest memory after process check:'
+  exit_log="$RUNNER_TEMP/pocketops-emulator-exit-info.txt"
   printf '%s\n' 'App exit history:' >> "$report"
   timeout 10 "$adb" shell dumpsys activity exit-info "$package" 2>&1 \
-    | sed -n '1,65p' >> "$report" || true
-  fail_smoke 'app process was absent or could not be queried after launch'
+    | sed -n '1,65p' > "$exit_log" || true
+  cat "$exit_log" >> "$report"
+  printf '%s\n' 'Recent activity and low-memory messages:' >> "$report"
+  timeout 10 "$adb" logcat -b main -b system -b events -d -t 300 -v brief \
+    -s ActivityManager:I ActivityTaskManager:I lmkd:I lowmemorykiller:I \
+    am_proc_start:I am_proc_died:I am_kill:I 2>&1 \
+    | tail -n 65 >> "$report" || true
+  if grep -Fq "process=$package reason=3 (LOW_MEMORY)" "$exit_log"; then
+    fail_smoke 'Android low-memory killer stopped the app after launch'
+  fi
+  if (( pid_exit == 1 )) && [[ -z "$app_pids" ]]; then
+    fail_smoke 'app process was absent after launch'
+  fi
+  fail_smoke 'adb could not query the app process after launch'
 fi
 printf '%s\n' 'status=EMULATOR_VERIFIED' 'scope=installation and startup only' >> "$report"

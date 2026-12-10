@@ -17,6 +17,7 @@
 - [Android 依赖闭包](ANDROID_DEPENDENCY_CLOSURE.md)
 - [Android 工具链与后续验证](toolchain.md)
 - [中文手工验收矩阵](acceptance-matrix.md)
+- [本地静态审查与修复记录](local-static-audit.md)
 - [迁移决策](migration-decisions.md)
 
 添加服务器或预览合并 v1 配置后，单独录入各跳凭据，选择目标和跳板顺序，带外核对每个待核对公钥，再显式重拨。连接成功后可以打开终端、只读文件、命令助手和手动管理查询。配置可按预览导出到本机文档。首次连接步骤见 [项目 README](../../README.md)，托管构建记录与制品分发门槛见 [发布状态](PUBLICATION_STATUS.md)。

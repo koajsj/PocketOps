@@ -19,6 +19,6 @@
 
 ## Gitlink 迁移
 
-候选的全部 11 个固定引用和去向见 [子模块清单](submodule-manifest.tsv)。唯一导入的是 [dartssh2 固定提交](https://github.com/LollipopKit/dartssh2/tree/57603cc503dcaf28b9bcf9b1dd8ea8c4803b400d) 的 `lib/`、`pubspec.yaml`、`LICENSE`，按原文件内容导出为 91 个普通源文件。该提交没有递归 Gitlink。 [逐文件 SHA-256](dartssh2-source.sha256) 和 [第三方通知](../../THIRD-PARTY-NOTICES.txt) 随项目交付。排除其媒体、RFC、测试夹具、示例、开发与 CI 配置。发布树无 Git 子模块初始化步骤。
+候选的全部 11 个固定引用和去向见 [子模块清单](submodule-manifest.tsv)。唯一导入的是 [dartssh2 固定提交](https://github.com/LollipopKit/dartssh2/tree/57603cc503dcaf28b9bcf9b1dd8ea8c4803b400d) 的 `lib/`、`pubspec.yaml`、`LICENSE`，导出为 91 个普通源文件。该提交没有递归 Gitlink。PocketOps 于 2026-12-10 对其中四个文件应用本地 MIT 许可修改，严格绑定 RSA/ECDSA 协商验签、在发送 exec 前复核审批、接收早到退出状态并等待通道关闭确认。其余 87 个文件维持上游字节。 [逐文件 SHA-256](dartssh2-source.sha256) 和 [第三方通知](../../THIRD-PARTY-NOTICES.txt) 随项目交付。排除其媒体、RFC、测试夹具、示例、开发与 CI 配置。发布树无 Git 子模块初始化步骤。
 
 未初始化的 `fl_build`、其余 9 个 Gitlink 对应源、两枚 [PRoot ELF](BINARY_PROVENANCE.md) 和历史 Git 对象均排除。依赖来源与声明见 [Android 闭包](ANDROID_DEPENDENCY_CLOSURE.md)，固定工具链与验证状态见 [源归档](SOURCE_BUNDLE.md)。

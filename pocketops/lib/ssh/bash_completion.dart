@@ -85,7 +85,10 @@ Future<BashCompletion> _completeBash(
     lease = await connection._open(
       _ChannelKind.completion,
       1,
-      () => connection._client.execute(_completionCommand),
+      () => connection._client.execute(
+        _completionCommand,
+        canSendExec: () => !cancelled && connection.isActive,
+      ),
       (session) {
         session.close();
         return session.done;
@@ -169,7 +172,7 @@ Future<BashCompletion> _completeBash(
         ? const BashCompletion(CompletionStatus.failed)
         : expired;
   } on SSHError {
-    return connection.isActive
+    return !cancelled && connection.isActive
         ? const BashCompletion(CompletionStatus.failed)
         : expired;
   } finally {

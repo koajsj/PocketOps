@@ -131,7 +131,10 @@ class SSHChannelRequestError with SSHMessageError implements SSHError {
   @override
   final String message;
 
-  SSHChannelRequestError(this.message);
+  /// Whether the peer has already acknowledged closure of the channel.
+  final bool channelClosed;
+
+  SSHChannelRequestError(this.message, {this.channelClosed = false});
 }
 
 /// Errors that happen when the library fails to verify the host key.

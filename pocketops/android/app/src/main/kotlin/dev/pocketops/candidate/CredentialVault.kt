@@ -57,6 +57,8 @@ internal class CredentialVault(private val activity: MainActivity) {
         val result: MethodChannel.Result,
     )
 
+    private class WriteUnconfirmed : IOException()
+
     fun handle(call: MethodCall, result: MethodChannel.Result) {
         val supplied = if (call.method == "save") call.argument<ByteArray>("secret") else null
         try {
@@ -97,10 +99,11 @@ internal class CredentialVault(private val activity: MainActivity) {
                         result.error("busy", null, null)
                         return
                     }
-                    val target = identity(call)
-                    file(target).delete()
-                    if (file(target).baseFile.exists()) throw IOException()
-                    removeRetiredAliases(keyStore(), target, null)
+                    val id = credentialId(call)
+                    val stored = file(id)
+                    stored.delete()
+                    if (stored.baseFile.exists()) throw IOException()
+                    removeRetiredAliases(keyStore(), id, null)
                     result.success(null)
                 }
                 else -> result.notImplemented()
@@ -171,8 +174,8 @@ internal class CredentialVault(private val activity: MainActivity) {
                 return
             }
             if (request.plaintext != null) {
-                rotate(request.identity, request.plaintext, request.publicKey)
-                request.result.success(null)
+                val cleanupComplete = rotate(request.identity, request.plaintext, request.publicKey)
+                request.result.success(cleanupComplete)
             } else {
                 val plaintext = decrypt(request.identity)
                 try {
@@ -187,6 +190,8 @@ internal class CredentialVault(private val activity: MainActivity) {
             request.result.error("credential_unavailable", null, null)
         } catch (_: GeneralSecurityException) {
             request.result.error("credential_unavailable", null, null)
+        } catch (_: WriteUnconfirmed) {
+            request.result.error("credential_unconfirmed", null, null)
         } catch (_: IOException) {
             request.result.error("credential_unavailable", null, null)
         } catch (_: JSONException) {
@@ -209,18 +214,24 @@ internal class CredentialVault(private val activity: MainActivity) {
     }
 
     private fun identity(call: MethodCall): Identity {
-        val id = call.argument<String>("id") ?: throw IOException()
+        val id = credentialId(call)
         val binding = call.argument<String>("binding") ?: throw IOException()
-        if (!idPattern.matches(id) || binding.length !in 1..1024) throw IOException()
+        if (binding.length !in 1..1024) throw IOException()
         return Identity(id, binding)
     }
 
+    private fun credentialId(call: MethodCall): String {
+        val id = call.argument<String>("id") ?: throw IOException()
+        if (!idPattern.matches(id)) throw IOException()
+        return id
+    }
+
     private fun keyStore() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-    private fun file(identity: Identity) = AtomicFile(File(directory, identity.id + ".json"))
+    private fun file(id: String) = AtomicFile(File(directory, "$id.json"))
 
     private fun row(identity: Identity): Row? {
         val raw = try {
-            file(identity).readFully()
+            file(identity.id).readFully()
         } catch (_: FileNotFoundException) {
             return null
         }
@@ -249,7 +260,7 @@ internal class CredentialVault(private val activity: MainActivity) {
         return cipher.doFinal(stored.ciphertext)
     }
 
-    private fun rotate(identity: Identity, plaintext: ByteArray, publicKey: String?) {
+    private fun rotate(identity: Identity, plaintext: ByteArray, publicKey: String?): Boolean {
         val alias = "$ALIAS_PREFIX${identity.id}.${UUID.randomUUID()}"
         val ks = keyStore()
         var committed = false
@@ -264,10 +275,11 @@ internal class CredentialVault(private val activity: MainActivity) {
                 .put("ciphertext", Base64.encodeToString(ciphertext, Base64.NO_WRAP))
                 .put("publicKey", publicKey ?: "")
             if ((!directory.isDirectory && !directory.mkdirs())) throw IOException()
-            val file = file(identity)
+            val file = file(identity.id)
+            val encoded = newRow.toString().toByteArray(Charsets.UTF_8)
             val stream = file.startWrite()
             try {
-                stream.write(newRow.toString().toByteArray(Charsets.UTF_8))
+                stream.write(encoded)
                 stream.fd.sync()
                 file.finishWrite(stream)
                 // The atomic switch has happened. Keep the new key even if
@@ -277,15 +289,29 @@ internal class CredentialVault(private val activity: MainActivity) {
                 file.failWrite(stream)
                 throw error
             }
-            if (row(identity)?.alias != alias) throw IOException()
+            val verified = try {
+                file.readFully().contentEquals(encoded)
+            } catch (_: IOException) {
+                false
+            } catch (_: SecurityException) {
+                false
+            }
+            if (!verified) throw WriteUnconfirmed()
         } finally {
             if (!committed) ks.deleteEntry(alias)
         }
-        removeRetiredAliases(ks, identity, alias)
+        return try {
+            removeRetiredAliases(ks, identity.id, alias)
+            true
+        } catch (_: GeneralSecurityException) {
+            false
+        } catch (_: ProviderException) {
+            false
+        }
     }
 
-    private fun removeRetiredAliases(ks: KeyStore, identity: Identity, keep: String?) {
-        val prefix = "$ALIAS_PREFIX${identity.id}."
+    private fun removeRetiredAliases(ks: KeyStore, id: String, keep: String?) {
+        val prefix = "$ALIAS_PREFIX$id."
         val retired = ks.aliases().toList().filter { it.startsWith(prefix) && it != keep }
         for (alias in retired) ks.deleteEntry(alias)
     }

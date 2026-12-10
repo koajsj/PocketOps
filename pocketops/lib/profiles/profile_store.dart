@@ -233,42 +233,79 @@ class ProfileStore {
   static const _channel = MethodChannel('dev.pocketops.candidate/local');
   List<Profile> _profiles = const [];
   Map<Endpoint, HostTrust> _trust = const {};
+  Set<String> _pendingCredentialDeletes = const {};
   bool _saving = false;
+  bool _requiresReload = false;
+  bool get requiresReload => _requiresReload;
   List<Profile> get profiles => _profiles;
+  Set<String> get pendingCredentialDeletes => _pendingCredentialDeletes;
   HostTrust? trustFor(Endpoint endpoint) => _trust[endpoint];
-  bool contains(Profile profile) => _profiles.contains(profile);
+  bool contains(Profile profile) =>
+      !_requiresReload && _profiles.contains(profile);
 
   Future<void> load() async {
+    if (_saving) throw StateError('Local update in progress');
     final input = await _channel.invokeMethod<String>('load');
-    if (input == null) return;
+    if (input == null) {
+      _profiles = const [];
+      _trust = const {};
+      _pendingCredentialDeletes = const {};
+      _requiresReload = false;
+      return;
+    }
     final object = jsonDecode(input) as Map<String, dynamic>;
     if (object['version'] != 1) throw const FormatException();
     final profiles = (object['profiles'] as List)
         .cast<Map<String, dynamic>>()
         .map(Profile.fromJson)
         .toList();
-    final pins = (object['trust'] as List).cast<Map<String, dynamic>>().map(
-      HostTrust.fromJson,
-    );
+    final pins = (object['trust'] as List)
+        .cast<Map<String, dynamic>>()
+        .map(HostTrust.fromJson)
+        .toList();
+    final pending = (object['pendingCredentialDeletes'] as List? ?? const [])
+        .cast<String>()
+        .toSet();
+    final ids = profiles.map((profile) => profile.id).toSet();
+    if (profiles.length > 200 ||
+        ids.length != profiles.length ||
+        profiles.map((profile) => profile.targetLabel).toSet().length !=
+            profiles.length ||
+        pins.length > 200 ||
+        pins.map((pin) => pin.endpoint).toSet().length != pins.length ||
+        pending.length > 200 ||
+        pending.any((id) => !_idPattern.hasMatch(id) || ids.contains(id))) {
+      throw const FormatException();
+    }
     _profiles = List.unmodifiable(profiles);
     _trust = Map.unmodifiable({for (final pin in pins) pin.endpoint: pin});
+    _pendingCredentialDeletes = Set.unmodifiable(pending);
+    _requiresReload = false;
   }
 
   Future<void> _save(
     List<Profile> profiles,
-    Map<Endpoint, HostTrust> trust,
-  ) async {
+    Map<Endpoint, HostTrust> trust, {
+    Set<String>? pendingCredentialDeletes,
+  }) async {
+    if (_requiresReload) throw PlatformException(code: 'storage_unconfirmed');
     if (_saving) throw StateError('Local update in progress');
+    final pending = pendingCredentialDeletes ?? _pendingCredentialDeletes;
     _saving = true;
     try {
       final input = jsonEncode({
         'version': 1,
         'profiles': profiles,
         'trust': trust.values.toList(),
+        if (pending.isNotEmpty) 'pendingCredentialDeletes': pending.toList(),
       });
       await _channel.invokeMethod<void>('save', input);
       _profiles = List.unmodifiable(profiles);
       _trust = Map.unmodifiable(trust);
+      _pendingCredentialDeletes = Set.unmodifiable(pending);
+    } on PlatformException catch (failure) {
+      if (failure.code == 'storage_unconfirmed') _requiresReload = true;
+      rethrow;
     } finally {
       _saving = false;
     }
@@ -308,8 +345,23 @@ class ProfileStore {
     );
   }
 
-  Future<void> deleteProfile(Profile profile) =>
-      _save(_profiles.where((row) => row.id != profile.id).toList(), _trust);
+  Future<void> deleteProfile(Profile profile) {
+    if (!contains(profile)) throw const FormatException();
+    if (_pendingCredentialDeletes.length >= 200) {
+      throw PlatformException(code: 'credential_cleanup_pending');
+    }
+    return _save(
+      _profiles.where((row) => row.id != profile.id).toList(),
+      _trust,
+      pendingCredentialDeletes: {..._pendingCredentialDeletes, profile.id},
+    );
+  }
+
+  Future<void> confirmCredentialDeletes(Set<String> removed) => _save(
+    _profiles,
+    _trust,
+    pendingCredentialDeletes: _pendingCredentialDeletes.difference(removed),
+  );
 
   Future<void> confirmTrust({
     required Endpoint endpoint,

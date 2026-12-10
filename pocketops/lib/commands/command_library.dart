@@ -13,6 +13,9 @@ class CommandHistoryEntry {
 
 /// Persists only built-in template IDs and timestamps through the Android store.
 class CommandLibrary {
+  CommandLibrary({required this.onSaveFailure});
+
+  final void Function() onSaveFailure;
   static const _channel = MethodChannel(
     'dev.pocketops.candidate/command_library',
   );
@@ -75,10 +78,12 @@ class CommandLibrary {
         'favorites': favorites.toList(),
         'history': history.map((item) => item.toMap()).toList(),
       });
+      return;
     } on MissingPluginException {
       persistent = false;
     } on PlatformException {
       persistent = false;
     }
+    onSaveFailure();
   }
 }

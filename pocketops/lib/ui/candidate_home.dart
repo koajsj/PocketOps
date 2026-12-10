@@ -49,18 +49,32 @@ class _CandidateHomeState extends State<CandidateHome> {
   }
 
   Future<void> _load() async {
+    if (!_loading) setState(() => _loading = true);
     try {
       await _store.load();
+      final cleaned = await _clearRemovedCredentials();
       if (mounted)
         setState(() {
+          final current = {
+            for (final profile in _store.profiles) profile.id: profile,
+          };
+          final jumps = _jumpHosts
+              .map((profile) => current[profile.id])
+              .nonNulls
+              .toList();
+          _target = current[_target?.id];
+          _jumpHosts
+            ..clear()
+            ..addAll(jumps);
           _loading = false;
           _storageReady = true;
-          _message = null;
+          _message = cleaned ? null : '部分已移除服务器的凭据仍待清理，可以重试。';
         });
     } on Exception {
       if (mounted)
         setState(() {
           _loading = false;
+          _storageReady = false;
           _message = '服务器配置读取失败。原数据已保留。';
         });
     } on Error catch (failure) {
@@ -68,6 +82,7 @@ class _CandidateHomeState extends State<CandidateHome> {
       if (mounted)
         setState(() {
           _loading = false;
+          _storageReady = false;
           _message = '服务器配置结构无效。原数据已保留。';
         });
     }
@@ -77,6 +92,10 @@ class _CandidateHomeState extends State<CandidateHome> {
     final updated = _workspace.connection;
     if (!mounted) return;
     setState(() {
+      if (_store.requiresReload) {
+        _storageReady = false;
+        _message = '本地保存结果未能确认。请重新读取配置后核对。';
+      }
       if (_connection != updated) {
         _connection = updated;
         _directory = FileViewState.idle;
@@ -126,10 +145,14 @@ class _CandidateHomeState extends State<CandidateHome> {
     } on ImportRowError catch (failure) {
       _message = '第 ${failure.row} 条配置无效。请修正后重新导入。';
     } on PlatformException catch (failure) {
+      if (_store.requiresReload) _storageReady = false;
       _message = switch (failure.code) {
         'device_lock' => '请先设置安全的设备锁屏凭据。',
         'cancelled' => '已取消设备授权。',
         'credential_unavailable' || 'device_locked' => '设备凭据不可用，请重新授权或录入。',
+        'credential_unconfirmed' => '凭据保存结果未知。请重新授权保存后再连接。',
+        'credential_cleanup_pending' => '待清理的凭据过多。请先重试清理。',
+        'storage_unconfirmed' => '本地保存结果未能确认。请重新读取配置后核对。',
         'invalid_import' => '无法读取 UTF-8 配置文件，文件上限为 256 KiB。',
         'export_provider' => '请选择设备本地存储。请检查选择器是否留下空文档。',
         'export_unknown' => '导出结果未能校验。请检查所选位置的新文档。',
@@ -165,8 +188,14 @@ class _CandidateHomeState extends State<CandidateHome> {
     if (value == null) return;
     try {
       _workspace.dismissChallenge();
-      await _vault.save(profile, value.bytes, publicKey: value.publicKey);
-      _message = '凭据已加密保存。';
+      final cleanupComplete = await _vault.save(
+        profile,
+        value.bytes,
+        publicKey: value.publicKey,
+      );
+      _message = cleanupComplete
+          ? '凭据已加密保存。'
+          : '新凭据已加密保存。旧密钥会在下次更换或移除时重试清理。';
     } finally {
       value.bytes.fillRange(0, value.bytes.length, 0);
     }
@@ -192,11 +221,33 @@ class _CandidateHomeState extends State<CandidateHome> {
     );
     if (choice != true) return;
     _workspace.dismissChallenge();
-    await _vault.delete(profile);
     await _store.deleteProfile(profile);
     _jumpHosts.remove(profile);
     if (_target == profile) _target = null;
-    _message = '已移除本地连接配置。';
+    final cleaned = await _clearRemovedCredentials();
+    _message = cleaned
+        ? '已移除本地连接配置及凭据。'
+        : '已移除本地连接配置，部分凭据仍待清理。';
+  });
+
+  Future<bool> _clearRemovedCredentials() async {
+    final removed = <String>{};
+    for (final id in _store.pendingCredentialDeletes) {
+      try {
+        await _vault.delete(id);
+        removed.add(id);
+      } on PlatformException {
+        // Keep the ID persisted for the next cleanup attempt.
+      }
+    }
+    if (removed.isNotEmpty) await _store.confirmCredentialDeletes(removed);
+    return _store.pendingCredentialDeletes.isEmpty;
+  }
+
+  Future<void> _retryCredentialCleanup() => _localChange(() async {
+    _message = await _clearRemovedCredentials()
+        ? '已清理移除服务器留下的凭据。'
+        : '仍有凭据待清理。请检查设备存储后重试。';
   });
 
   Future<void> _import() => _localChange(() async {
@@ -462,7 +513,7 @@ class _CandidateHomeState extends State<CandidateHome> {
         child: IndexedStack(
           index: _selected,
           children: [
-            _servers(context),
+            ExcludeFocus(excluding: _selected != 0, child: _servers(context)),
             if (connection != null && _visited.contains(1))
               ExcludeFocus(
                 excluding: _selected != 1,
@@ -475,20 +526,26 @@ class _CandidateHomeState extends State<CandidateHome> {
             else
               const SizedBox.shrink(),
             if (connection != null && _visited.contains(2))
-              FileBrowserPage(
-                key: ObjectKey(connection),
-                connection: connection,
-                onDirectoryState: (state) {
-                  if (identical(_connection, connection)) _directory = state;
-                },
-                onDownloadState: (state) {
-                  if (identical(_connection, connection)) _download = state;
-                },
+              ExcludeFocus(
+                excluding: _selected != 2,
+                child: FileBrowserPage(
+                  key: ObjectKey(connection),
+                  connection: connection,
+                  onDirectoryState: (state) {
+                    if (identical(_connection, connection)) _directory = state;
+                  },
+                  onDownloadState: (state) {
+                    if (identical(_connection, connection)) _download = state;
+                  },
+                ),
               )
             else
               const SizedBox.shrink(),
             if (_visited.contains(3))
-              CommandAssistantPage(connection: connection)
+              ExcludeFocus(
+                excluding: _selected != 3,
+                child: CommandAssistantPage(connection: connection),
+              )
             else
               const SizedBox.shrink(),
             if (connection != null && _visited.contains(4))
@@ -553,8 +610,16 @@ class _CandidateHomeState extends State<CandidateHome> {
             child: LinearProgressIndicator(),
           ),
         if (!_storageReady)
-          TextButton(onPressed: _load, child: const Text('重新读取')),
+          TextButton(
+            onPressed: _busy || _dialing ? null : _load,
+            child: const Text('重新读取'),
+          ),
         if (_storageReady) ...[
+          if (_store.pendingCredentialDeletes.isNotEmpty)
+            TextButton(
+              onPressed: _locked ? null : _retryCredentialCleanup,
+              child: const Text('重试清理已移除服务器的凭据'),
+            ),
           if (challenge != null)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),

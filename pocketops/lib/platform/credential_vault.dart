@@ -10,16 +10,17 @@ class CredentialVault {
     'binding': profile.binding,
   };
 
-  Future<void> save(
+  Future<bool> save(
     Profile profile,
     Uint8List secret, {
     String? publicKey,
   }) async {
-    await _channel.invokeMethod<void>('save', {
+    final cleanupComplete = await _channel.invokeMethod<bool>('save', {
       ..._identity(profile),
       'secret': secret,
       'publicKey': publicKey,
     });
+    return cleanupComplete!;
   }
 
   Future<bool> hasCredential(Profile profile) async =>
@@ -45,6 +46,6 @@ class CredentialVault {
   Future<void> cancel(String attempt) =>
       _channel.invokeMethod<void>('cancel', attempt);
 
-  Future<void> delete(Profile profile) =>
-      _channel.invokeMethod<void>('delete', _identity(profile));
+  Future<void> delete(String profileId) =>
+      _channel.invokeMethod<void>('delete', {'id': profileId});
 }

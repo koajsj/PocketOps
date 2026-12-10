@@ -156,7 +156,17 @@ class SshWorkspace extends ChangeNotifier {
         throw const _ConnectFailure(ConnectionError.localStorage);
       }
       attempt.ensureActive();
-      connection = VerifiedConnection._(attempt, _store, _failTransport);
+      if (!attempt.trustCurrent(_store)) {
+        throw const _ConnectFailure(ConnectionError.localStorage);
+      }
+      if (!attempt.transportsOpen) {
+        throw const _ConnectFailure(ConnectionError.network);
+      }
+      connection = VerifiedConnection._(
+        attempt,
+        _store,
+        () => _fail(attempt, ConnectionError.channelCleanup),
+      );
       _state(ConnectionState.connected);
     } on _Cancelled {
       return;
@@ -374,11 +384,6 @@ class SshWorkspace extends ChangeNotifier {
     _state(ConnectionState.idle);
   }
 
-  void _failTransport() {
-    final attempt = _attempt;
-    if (attempt != null) _fail(attempt, ConnectionError.channelCleanup);
-  }
-
   void _fail(_Attempt attempt, ConnectionError failure) {
     if (_attempt != attempt) return;
     _end(attempt);
@@ -436,6 +441,7 @@ class _Attempt {
   final _closed = Completer<void>();
   final _waiting = <VoidCallback>{};
   bool get isActive => !_closed.isCompleted;
+  bool get transportsOpen => clients.every((client) => !client.isClosed);
 
   void ensureActive() {
     if (!isActive) throw const _Cancelled();
@@ -580,9 +586,12 @@ class VerifiedConnection {
   final _channels = <_ChannelKind, int>{};
   final _leases = <VoidCallback>{};
   CommandIntent? _pending;
+  int _approvalRevision = 0;
 
   bool get isActive =>
-      _attempt.isActive && !_client.isClosed && _attempt.trustCurrent(_store);
+      _attempt.isActive &&
+      _attempt.transportsOpen &&
+      _attempt.trustCurrent(_store);
   Future<void> get closed => _attempt._closed.future;
   String get targetLabel => _attempt.route.last.targetLabel;
   int get terminalCount => _channels[_ChannelKind.shell] ?? 0;
@@ -643,10 +652,9 @@ class VerifiedConnection {
       if (isActive) _transportUnsafe();
       _release(kind);
       rethrow;
-    } on SSHChannelRequestError {
-      // The pinned library initiates close on refusal but does not expose
-      // that partially opened handle for a bounded close acknowledgement.
-      if (isActive) _transportUnsafe();
+    } on SSHChannelRequestError catch (failure) {
+      // Other request paths may initiate close without awaiting the peer.
+      if (!failure.channelClosed && isActive) _transportUnsafe();
       _release(kind);
       rethrow;
     } catch (_) {
@@ -680,7 +688,7 @@ class VerifiedConnection {
   }
 
   void _invalidate() {
-    _pending = null;
+    revokeApproval();
     for (final close in _leases.toList()) {
       close();
     }
@@ -695,7 +703,10 @@ class VerifiedConnection {
     required Future<void> cancel,
   }) => _completeBash(this, prefix, path, cancel);
 
-  void revokeApproval() => _pending = null;
+  void revokeApproval() {
+    _pending = null;
+    _approvalRevision++;
+  }
 
   Future<CommandResult> executeApproved(
     CommandIntent intent, {

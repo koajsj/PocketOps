@@ -33,11 +33,16 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
   ];
   final _draft = TextEditingController();
   final _search = TextEditingController();
-  final _library = CommandLibrary();
+  late final _library = CommandLibrary(
+    onSaveFailure: () {
+      if (mounted) setState(() {});
+    },
+  );
   bool _loading = true;
   bool _running = false;
   bool _favoritesOnly = false;
   String? _result;
+  static const _interruptedResult = '连接已失效。若命令已经提交，请在服务器核对结果。';
   int _version = 0;
   CommandIntent? _approved;
   bool _impactConfirmed = false;
@@ -93,7 +98,7 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
         _candidates = const [];
         _completionDraft = null;
         _completionStatus = '补全请求已过期。';
-        _result = '连接已失效。若命令已经提交，请在服务器核对结果。';
+        _result = _interruptedResult;
       });
     });
   }
@@ -109,7 +114,7 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
       _candidates = const [];
       _completionDraft = null;
       _completionStatus = null;
-      _result = null;
+      _result = _running ? _interruptedResult : null;
       _watchConnection(widget.connection);
     }
   }
@@ -316,7 +321,8 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
   Future<void> _review() async {
     final connection = widget.connection;
     final text = _draft.text;
-    if (connection == null ||
+    if (_loading ||
+        connection == null ||
         !connection.isActive ||
         _running ||
         text.trim().isEmpty ||
@@ -441,7 +447,6 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
     final connection = widget.connection;
     final intent = _approved;
     final impactConfirmed = _impactConfirmed;
-    final version = _version;
     if (connection == null || intent == null || _running) return;
     if (!connection.isActive ||
         intent.remainingSeconds <= 0 ||
@@ -465,7 +470,7 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
         intent,
         impactConfirmed: impactConfirmed,
       );
-      if (!mounted || widget.connection != connection || _version != version)
+      if (!mounted || widget.connection != connection || !connection.isActive)
         return;
       if (result.outcome == CommandOutcome.succeeded ||
           result.outcome == CommandOutcome.failed) {
@@ -482,13 +487,16 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
         CommandOutcome.succeeded => '执行成功（退出码 ${result.exitCode}）。',
         CommandOutcome.failed => '执行失败（退出码 ${result.exitCode ?? '未知'}）。',
       };
+      final resultLabel = _draft.text == intent.command
+          ? status
+          : '上次提交：$status';
       setState(
         () => _result = result.output.isEmpty
-            ? status
-            : '$status\n${_visibleOutput(result.output)}',
+            ? resultLabel
+            : '$resultLabel\n${_visibleOutput(result.output)}',
       );
     } catch (_) {
-      if (mounted && widget.connection == connection && _version == version) {
+      if (mounted && widget.connection == connection) {
         setState(() => _result = '结果未知，远端命令可能仍在执行，请在服务器核对。');
       }
     } finally {
@@ -562,6 +570,7 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
             FilledButton.icon(
               onPressed:
                   connected &&
+                      !_loading &&
                       !_running &&
                       _approved == null &&
                       _draft.text.trim().isNotEmpty &&

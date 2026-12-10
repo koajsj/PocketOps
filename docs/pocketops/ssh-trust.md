@@ -1,6 +1,6 @@
 # SSH 主机公钥与逐跳鉴权
 
-端点以规范化 DNS 名或 IP 与 TCP 端口索引，DNS 别名分别核对。每次拨号均校验当前实际端点的原公钥算法与 SHA-256，账号绑定在各自凭据与审批。允许 Ed25519、ECDSA P-256/384/521、RSA SHA-2 主机签名。RSA SHA-2 协商名映射到 `ssh-rsa` 公钥类型。主机证书、旧 SHA-1、代理、SSH Agent 转发和自动备用路由关闭。
+端点以规范化 DNS 名或 IP 与 TCP 端口索引，DNS 别名分别核对。每次拨号均校验当前实际端点的原公钥算法与 SHA-256，账号绑定在各自凭据与审批。允许 Ed25519、ECDSA P-256/384/521、RSA SHA-2 主机签名。RSA SHA-2 协商名映射到 `ssh-rsa` 公钥类型，要求实际签名算法与协商项相同，RSA 模数至少 2048 位。ECDSA 公钥类型、曲线和签名算法必须一致。主机证书、旧 SHA-1、代理、SSH Agent 转发和自动备用路由关闭。
 
 1. 读取配置和独立的账号凭据元数据，构建只含公钥的惰性 signer。首跳 TCP 连接，后续跳通过上一已认证跳的 `forwardLocal` 打开下一跳的 `direct-tcpip`。
 2. 固定 [dartssh2](../../packages/dartssh2/lib/src/ssh_client.dart) 的 `onCheckHostKey` 回调提供算法与 OpenSSH SHA-256，库在比较前核验密钥交换签名。原始远端公钥 blob 未经该公开回调提供，候选从带外渠道取得的 `.pub` 单行计算摘要，与握手摘要和算法核对，全量保存带外公钥。

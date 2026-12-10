@@ -1,0 +1,28 @@
+# PocketOps 全项目静态审查
+
+基线为 `main` 的 `8b95bb13ce64cca061201ab2369744ddfa2910c7`。文件级责任、状态和证据见 [覆盖矩阵](audit-coverage.tsv)。基线清单为 176 个受 Git 跟踪的文件，其中 91 个为固定的 dartssh2 文件。第一方审查覆盖 18 个应用 Dart 文件、5 个 Android Kotlin 文件、15 个 CI 文件及 Android 工作流，并核对依赖锁、平台声明、许可及架构文档。第三方部分核对固定文件摘要和应用实际调用的 SSH、会话与 SFTP 边界。
+
+| 优先级 | 缺陷及修复 | 源码证据 |
+| --- | --- | --- |
+| P1 | 配置提交后回读失败时标为结果未知，冻结依赖旧内存的写入和连接。重新读取成功后按档案 ID 恢复有效的路线选择。 | [Android 原子配置](../../pocketops/android/app/src/main/kotlin/dev/pocketops/candidate/LocalProfiles.kt) · [ProfileStore](../../pocketops/lib/profiles/profile_store.dart) · [主页](../../pocketops/lib/ui/candidate_home.dart) |
+| P1 | 移除服务器先登记待清理 ID，再删除密文与 Keystore 条目。中断后使用原 ID 幂等重试。凭据旋转换用完整密文回读，分别显示提交未知及旧密钥清理未完成。 | [ProfileStore](../../pocketops/lib/profiles/profile_store.dart) · [CredentialVault](../../pocketops/android/app/src/main/kotlin/dev/pocketops/candidate/CredentialVault.kt) |
+| P1 | 已提交命令的结果与实际审批绑定。后续草稿编辑、光标变化不会丢弃结果。助手等历史加载完成后才开放审阅。连接失效时清除其输出并提示核对。 | [命令助手](../../pocketops/lib/commands/command_assistant_page.dart) |
+| P1 | 已验证连接发布前复核每跳传输与当前信任。子通道的整链失效回调绑定原连接代际。 | [SSH 工作区](../../pocketops/lib/ssh/workspace.dart) |
+| P2 | 非当前终端标签无法取得输入焦点或提交用户输入。剪贴板读取期间切换页面或标签会作废回包，原会话保留自己的缓冲和尺寸。 | [终端](../../pocketops/lib/terminal/terminal_page.dart) · [主页导航](../../pocketops/lib/ui/candidate_home.dart) |
+| P2 | 下载拒绝重复操作，清理消息失败时保留已经判定的下载结果。 | [只读文件服务](../../pocketops/lib/files/read_only_files.dart) |
+| P2 | 真机体验包任务失败时保留 Manifest、冒烟报告与模拟器日志，便于追查安装或启动后的故障。 | [Android 工作流](../../.github/workflows/pocketops-android.yml) |
+
+| P1 | SSH KEX 的 RSA 签名类型曾由报文单独决定，未约束主机 RSA 长度。现在校验签名与协商一致、RSA 至少 2048 位，并绑定 ECDSA 曲线、类型和签名。 | [传输验签](../../packages/dartssh2/lib/src/ssh_transport.dart) |
+| P1 | exec 等待通道建立期间审批可能过期、撤销。现于实际发送前复核；退出信号处理器提前安装，避免丢失快速返回的退出状态。 | [审批网关](../../pocketops/lib/ssh/command_approval.dart) · [SSH client](../../packages/dartssh2/lib/src/ssh_client.dart) |
+| P1 | 关闭通道曾只发 EOF，子通道请求拒绝也可能导致整条连接失效。现发送 CLOSE 并等待对端确认；已确认关闭的拒绝保留其它通道，回收超时仍触发整链失效。 | [SSH channel](../../packages/dartssh2/lib/src/ssh_channel.dart) · [工作区](../../pocketops/lib/ssh/workspace.dart) |
+| P1 | 既有冒烟曾记录 Android LOW_MEMORY；模拟器固定为 4096 MB，启动前停止 Gradle daemon。未执行冒烟无法通过分支或公开制品验收。 | [runner 冒烟](../../pocketops/ci/emulator-smoke.sh) · [工作流](../../.github/workflows/pocketops-android.yml) |
+| P1 | 未签 APK 及未验收的签名 APK 曾可进入中间 Actions 工件。标签运行在同一只读 job 完成所有制品核验，再向发布 job 交付已核验工件。 | [工作流](../../.github/workflows/pocketops-android.yml) · [对应源码门槛](../../pocketops/ci/review-release.py) |
+| P2 | 下载分块写入和发布前同步曾阻塞 Android 主线程。现经同一个 I/O worker 串行处理，取消后的回包仍绑定该暂存操作。 | [下载桥](../../pocketops/android/app/src/main/kotlin/dev/pocketops/candidate/DownloadDocuments.kt) |
+| P2 | 收藏或历史保存失败后页面可能继续显示持久化状态。现立即更新失败提示，写入仍只包含内置 ID 和时间。 | [命令库](../../pocketops/lib/commands/command_library.dart) |
+| P2 | `df` 失败曾被管道和后续命令掩盖。根目录占用只从成功查询解析，缺失时指标显示不可用。 | [固定查询](../../pocketops/lib/ssh/management_probe.dart) · [管理页](../../pocketops/lib/management/management_page.dart) |
+
+## 验证及发行限制
+
+本地以 Git、源代码、解析和依赖边界检查为准。GitHub Actions 的 Dart 分析、格式、隔离 OpenSSH、APK 实物和 16 KiB 模拟器结果，按实际提交在 [发布状态](PUBLICATION_STATUS.md) 记录。历史体验包属于旧提交。
+
+Dart 的合成凭据读取计数可验证生产工作区鉴权边界。原生 Keystore、真机中文 IME、完整 UI 验收、服务器侧 SFTP 并发变化和各发行版兼容性需要单独的运行证据。公开制品还缺最终 APK 的逐组件许可、完整 SBOM、可核对的对应源码以及发行环境批准。 [手工验收](acceptance-matrix.md) · [发布流程](SOURCE_BUNDLE.md)

@@ -197,6 +197,9 @@ class ReadOnlyFiles {
     void Function() beforePublish,
   ) async {
     if (!entry.canRead(maxDownloadBytes)) throw FileSourceChanged();
+    if (_running || _downloadToken != null) {
+      throw StateError('文件操作正在进行');
+    }
     final size = entry.size!;
     final target = join(directory, entry.name);
     final pickerGeneration = ++_generation;
@@ -253,7 +256,9 @@ class ReadOnlyFiles {
       rethrow;
     } finally {
       if (_downloadToken == token) _downloadToken = null;
-      await _channel.invokeMethod<void>('abort', {'token': token});
+      // Native publication, if started, reports its own outcome. Cleanup must
+      // preserve that outcome even if the activity has already been destroyed.
+      _channel.invokeMethod<void>('abort', {'token': token}).ignore();
     }
   }
 

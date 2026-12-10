@@ -636,18 +636,29 @@ class SSHClient {
     channel.sendAgentForwardingRequest();
   }
 
-  /// Execute [command] on the remote side. Returns a [SSHChannel] that can be
-  /// used to read and write to the remote side.
+  Future<Never> _rejectChannelRequest(
+    SSHChannelController channel,
+    String reason,
+  ) async {
+    await channel.close();
+    throw SSHChannelRequestError(reason, channelClosed: true);
+  }
+
+  /// Execute [command] on the remote side and return its [SSHSession].
   ///
   /// [forwardAgent] gives the session [agentHandler]'s or [this.forwardAgent]'s
   /// agent: whoever runs as the user there can sign with it while it is open,
   /// so only a session that needs it should ask.
+  ///
+  /// [canSendExec] is checked synchronously immediately before the request.
+  /// Returning false closes the channel without submitting the command.
   Future<SSHSession> execute(
     String command, {
     SSHPtyConfig? pty,
     SSHX11Config? x11,
     Map<String, String>? environment,
     bool forwardAgent = false,
+    bool Function()? canSendExec,
   }) async {
     await _authenticated.future;
 
@@ -657,8 +668,8 @@ class SSHClient {
       for (var pair in environment.entries) {
         final envOk = await channelController.sendEnv(pair.key, pair.value);
         if (!envOk) {
-          channelController.close();
-          throw SSHChannelRequestError(
+          await _rejectChannelRequest(
+            channelController,
             'Failed to set environment variable: ${pair.key}',
           );
         }
@@ -676,8 +687,7 @@ class SSHClient {
         terminalPixelHeight: pty.pixelHeight,
       );
       if (!ptyOk) {
-        channelController.close();
-        throw SSHChannelRequestError('Failed to start pty');
+        await _rejectChannelRequest(channelController, 'Failed to start pty');
       }
     }
 
@@ -689,18 +699,25 @@ class SSHClient {
         screenNumber: x11.screenNumber,
       );
       if (!x11Ok) {
-        channelController.close();
-        throw SSHChannelRequestError('Failed to request x11 forwarding');
+        await _rejectChannelRequest(
+          channelController,
+          'Failed to request x11 forwarding',
+        );
       }
     }
 
-    final success = await channelController.sendExec(command);
-    if (!success) {
-      channelController.close();
-      throw SSHChannelRequestError('Failed to execute');
+    if (canSendExec != null && !canSendExec()) {
+      await _rejectChannelRequest(channelController, 'Execution cancelled');
     }
 
-    return SSHSession(channelController.channel);
+    // A fast command can report its exit in the same read as the exec reply.
+    final session = SSHSession(channelController.channel);
+    final success = await channelController.sendExec(command);
+    if (!success) {
+      await _rejectChannelRequest(channelController, 'Failed to execute');
+    }
+
+    return session;
   }
 
   /// Start a shell on the remote side. Returns a [SSHSession] that can be
@@ -721,8 +738,8 @@ class SSHClient {
       for (var pair in environment.entries) {
         final envOk = await channelController.sendEnv(pair.key, pair.value);
         if (!envOk) {
-          channelController.close();
-          throw SSHChannelRequestError(
+          await _rejectChannelRequest(
+            channelController,
             'Failed to set environment variable: ${pair.key}',
           );
         }
@@ -740,8 +757,7 @@ class SSHClient {
         terminalPixelHeight: pty.pixelHeight,
       );
       if (!ok) {
-        channelController.close();
-        throw SSHChannelRequestError('Failed to start pty');
+        await _rejectChannelRequest(channelController, 'Failed to start pty');
       }
     }
 
@@ -753,17 +769,19 @@ class SSHClient {
         screenNumber: x11.screenNumber,
       );
       if (!x11Ok) {
-        channelController.close();
-        throw SSHChannelRequestError('Failed to request x11 forwarding');
+        await _rejectChannelRequest(
+          channelController,
+          'Failed to request x11 forwarding',
+        );
       }
     }
 
+    final session = SSHSession(channelController.channel);
     if (!await channelController.sendShell()) {
-      channelController.close();
-      throw SSHChannelRequestError('Failed to start shell');
+      await _rejectChannelRequest(channelController, 'Failed to start shell');
     }
 
-    return SSHSession(channelController.channel);
+    return session;
   }
 
   Future<void> subsystem(String subsystem) async {
@@ -781,10 +799,7 @@ class SSHClient {
     final channelController = await _openSessionChannel();
     final success = await channelController.sendSubsystem('sftp');
     if (!success) {
-      channelController.close();
-      _channels.remove(channelController.localId);
-      _channelIdAllocator.release(channelController.localId);
-      throw SSHChannelRequestError('sftp subsystem request failed');
+      await _rejectChannelRequest(channelController, 'sftp subsystem request failed');
     }
 
     return SftpClient(
@@ -1588,6 +1603,9 @@ class SSHClient {
     printTrace?.call('<- $socket: $message');
     final channel = _channels[message.recipientChannel];
     if (channel != null) {
+      channel.failPendingRequestReplies(
+        SSHStateError('Channel closed before its request reply'),
+      );
       channel.handleMessage(message);
       _channels.remove(message.recipientChannel);
       _channelIdAllocator.release(message.recipientChannel);
