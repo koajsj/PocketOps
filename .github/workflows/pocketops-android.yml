@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: pocketops-android-${{ github.ref }}
+  group: pocketops-android-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: ${{ github.ref_type == 'branch' }}
 
 env:
