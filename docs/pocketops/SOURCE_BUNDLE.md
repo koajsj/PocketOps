@@ -9,6 +9,10 @@
 3. 预期远端输出为 Debug APK、合并 Manifest、证书、两 ABI 和 16 KiB ELF/ZIP 报告、SHA-256、实际 Pub/Maven 图、候选 SBOM 与源码快照。候选 CycloneDX 标为 incomplete。缺少引擎、字体、动态/静态原生项和准确的 AAR 通知资料时，保持未完成。未引入真实 Rust 时，无 Cargo 元数据或 Rust 编译产物。 [Rust 接入前置条件](ANDROID_DEPENDENCY_CLOSURE.md)。
 4. 首签和分发要求已经通过上一步的精确提交、隔离验收、锁和人工审核的对应源码、SBOM、通知。标签构建复用相同锁，签名环境与发布环境分别批准 `POCKETOPS_BETA_REVIEWED_COMMIT`。四个 `ANDROID_KEY*` 齐备才签 Release。部分配置会失败，全无时仅产生明确标识的 DEBUG-SIGNED 工件。源码、构建、签名使用只读权限，唯一发布 job 拥有 `contents: write`，没有 PR 或 pull_request_target 入口。配置和密钥只在授权阶段设置。
 
+## 两跳 SSH 验证
+
+[安全 job](../../.github/workflows/pocketops-android.yml)在 GitHub 托管 Linux runner 创建仅启用回环网卡的网络命名空间，启动两个临时 OpenSSH。测试通过生产 `SshWorkspace` 与 `ProfileStore`，凭据提供和存储平台边界注入合成数据。四种未知或变更指纹场景分别对比凭据解锁请求数和各 hop 服务端接收的 userauth 包数，已信任和错误密码场景提供正对照。结果仅保留计数和状态。Android Keystore 的实际解密、设备锁与硬件支持需另行验收。签名和预发行 job 都依赖安全 job 通过。
+
 ## 两种归档输出
 
 [归档脚本](../../pocketops/ci/source-bundle.sh) 从精确 `HEAD` 的 Git archive 取源码，排除未跟踪产物和本地状态。规整 tar 排序、时间戳、归属及 gzip 表头，并生成 `SOURCE_REVISION`、`SOURCE_MANIFEST.sha256`。原生 Kotlin、Gradle 配置、嵌入的 dartssh2、项目许可和上游归属随归档提供，不依赖 GitHub 自动补取子模块。没有 Cargo 文件是由于当前批准候选闭包没有 Rust。

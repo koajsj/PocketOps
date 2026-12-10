@@ -14,6 +14,9 @@ dependencies:
   dartssh2:
     path: ../packages/dartssh2
   xterm_plus: 4.1.0
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
 flutter:
   uses-material-design: true
   assets:
