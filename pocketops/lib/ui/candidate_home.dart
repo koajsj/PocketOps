@@ -1,0 +1,488 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../commands/command_assistant_page.dart';
+import '../files/file_browser_page.dart';
+import '../management/management_page.dart';
+import '../platform/credential_vault.dart';
+import '../profiles/profile_store.dart';
+import '../ssh/workspace.dart' as ssh;
+import '../terminal/terminal_page.dart';
+import 'profile_dialogs.dart';
+
+const _local = MethodChannel('dev.pocketops.candidate/local');
+const _lifecycle = MethodChannel('dev.pocketops.candidate/lifecycle');
+
+class CandidateHome extends StatefulWidget {
+  const CandidateHome({super.key});
+
+  @override
+  State<CandidateHome> createState() => _CandidateHomeState();
+}
+
+class _CandidateHomeState extends State<CandidateHome> {
+  final _store = ProfileStore();
+  final _vault = CredentialVault();
+  late final _workspace = ssh.SshWorkspace(_store, _vault);
+  final _jumpHosts = <Profile>[];
+  final _visited = <int>{0};
+  Profile? _target;
+  ssh.VerifiedConnection? _connection;
+  bool _loading = true;
+  bool _storageReady = false;
+  bool _busy = false;
+  String? _message;
+  int _selected = 0;
+  FileViewState _directory = FileViewState.idle;
+  FileViewState _download = FileViewState.idle;
+
+  @override
+  void initState() {
+    super.initState();
+    _workspace.addListener(_changedConnection);
+    _lifecycle.setMethodCallHandler((call) async {
+      if (call.method == 'background') _workspace.disconnect();
+    });
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    try {
+      await _store.load();
+      if (mounted) setState(() { _loading = false; _storageReady = true; _message = null; });
+    } on Exception {
+      if (mounted) setState(() {
+        _loading = false;
+        _message = '服务器配置读取失败。原数据已保留。';
+      });
+    } on Error catch (failure) {
+      if (failure is! TypeError && failure is! ArgumentError) rethrow;
+      if (mounted) setState(() {
+        _loading = false;
+        _message = '服务器配置结构无效。原数据已保留。';
+      });
+    }
+  }
+
+  void _changedConnection() {
+    final updated = _workspace.connection;
+    if (!mounted) return;
+    setState(() {
+      if (_connection != updated) {
+        _connection = updated;
+        _directory = FileViewState.idle;
+        if (updated == null && _download == FileViewState.publishing) {
+          _download = FileViewState.unknown;
+          _message = '文件发布结果未知。请检查所选目录是否有未完成的新文件。';
+        } else if (updated == null &&
+            (_download == FileViewState.choosing || _download == FileViewState.transferring)) {
+          _download = FileViewState.cancelled;
+          _message = '连接已断开，下载已取消。';
+        } else {
+          _download = FileViewState.idle;
+        }
+        _visited.removeAll({1, 2, 4});
+        if (updated == null && _selected != 0 && _selected != 3) _selected = 0;
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.setMethodCallHandler(null);
+    _workspace.removeListener(_changedConnection);
+    _workspace.dispose();
+    super.dispose();
+  }
+
+  bool get _dialing => {
+    ssh.ConnectionState.dialing, ssh.ConnectionState.checking, ssh.ConnectionState.authenticating,
+  }.contains(_workspace.state);
+
+  bool get _locked => _busy || _dialing || _connection != null;
+
+  Future<void> _localChange(Future<void> Function() action) async {
+    if (_busy) return;
+    setState(() { _busy = true; _message = null; });
+    try {
+      await action();
+    } on FormatException {
+      _message = '输入无效、存在相同的端点及账号，或超过 200 项上限。';
+    } on ImportRowError catch (failure) {
+      _message = '第 ${failure.row} 条配置无效。请修正后重新导入。';
+    } on PlatformException catch (failure) {
+      _message = switch (failure.code) {
+        'device_lock' => '请先设置安全的设备锁屏凭据。',
+        'cancelled' => '已取消设备授权。',
+        'credential_unavailable' || 'device_locked' => '设备凭据不可用，请重新授权或录入。',
+        'invalid_import' => '无法读取 UTF-8 配置文件，文件上限为 256 KiB。',
+        'export_provider' => '请选择设备本地存储。请检查选择器是否留下空文档。',
+        'export_unknown' => '导出结果未能校验。请检查所选位置的新文档。',
+        _ => '本地存储操作失败，请重试。',
+      };
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _add() => _localChange(() async {
+    final profile = await editProfile(context);
+    if (profile == null || !mounted) return;
+    await _store.addProfiles([profile]);
+    _target ??= profile;
+    _message = '已添加服务器。请录入凭据后连接。';
+  });
+
+  Future<void> _rename(Profile profile) => _localChange(() async {
+    final labels = await renameProfile(context, profile);
+    if (labels == null) return;
+    _workspace.dismissChallenge();
+    await _store.renameProfile(profile, labels.name, labels.group);
+    final updated = _store.profiles.firstWhere((row) => row.id == profile.id);
+    if (_target == profile) _target = updated;
+    final position = _jumpHosts.indexOf(profile);
+    if (position >= 0) _jumpHosts[position] = updated;
+    _message = '已更新服务器名称和分组。';
+  });
+
+  Future<void> _saveCredential(Profile profile) => _localChange(() async {
+    final value = await editCredential(context, profile);
+    if (value == null) return;
+    try {
+      _workspace.dismissChallenge();
+      await _vault.save(profile, value.bytes, publicKey: value.publicKey);
+      _message = '凭据已加密保存。';
+    } finally {
+      value.bytes.fillRange(0, value.bytes.length, 0);
+    }
+  });
+
+  Future<void> _remove(Profile profile) => _localChange(() async {
+    final choice = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
+      title: const Text('移除服务器和凭据'),
+      content: Text('从候选应用移除 ${profile.name} 的连接配置与凭据。该端点已核对的主机公钥会保留。'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('取消')),
+        FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('移除')),
+      ],
+    ));
+    if (choice != true) return;
+    _workspace.dismissChallenge();
+    await _vault.delete(profile);
+    await _store.deleteProfile(profile);
+    _jumpHosts.remove(profile);
+    if (_target == profile) _target = null;
+    _message = '已移除本地连接配置。';
+  });
+
+  Future<void> _import() => _localChange(() async {
+    final pending = await _store.chooseImport();
+    if (!mounted || pending == null) return;
+    final unique = {for (final profile in _store.profiles) profile.targetLabel};
+    final conflicts = pending.where((profile) => !unique.add(profile.targetLabel)).toSet();
+    final tooMany = pending.length + _store.profiles.length > 200;
+    final clearsTrust = pending.map((profile) => profile.endpoint).toSet().where((endpoint) =>
+      _store.trustFor(endpoint) != null).length;
+    final confirm = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
+      title: Text('合并预览 · ${pending.length} 条'),
+      content: SizedBox(width: 440, height: 280, child: ListView(children: [
+        if (tooMany) const Text('合并后会超过 200 条配置上限。'),
+        if (conflicts.isNotEmpty) Text('检测到 ${conflicts.length} 条重复端点和账号。请修正文件。'),
+        if (conflicts.isEmpty && !tooMany) Text(clearsTrust == 0
+          ? '导入后请逐台录入凭据并核对主机公钥。'
+          : '导入将取消 $clearsTrust 个端点共用的信任。现有账号与导入账号均需重新核对相应主机。'),
+        const SizedBox(height: 8),
+        for (final profile in pending)
+          ListTile(title: Text(profile.name), subtitle: Text(profile.targetLabel),
+            trailing: conflicts.contains(profile) ? const Text('重复') : null),
+      ])),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('取消')),
+        FilledButton(onPressed: conflicts.isNotEmpty || tooMany ? null : () => Navigator.pop(context, true),
+          child: const Text('合并配置')),
+      ],
+    ));
+    if (confirm != true) return;
+    _workspace.dismissChallenge();
+    await _store.addProfiles(pending, requireNewTrust: true);
+    _target ??= pending.first;
+    _message = '导入完成。';
+  });
+
+  Future<void> _export() => _localChange(() async {
+    final confirm = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
+      title: const Text('导出连接配置'),
+      content: SizedBox(width: 440, height: 250, child: ListView(children: [
+        const Text('JSON 包含地址、账号、名称、分组与认证方式。请保存到可信的本机位置。'),
+        const SizedBox(height: 8),
+        for (final profile in _store.profiles)
+          ListTile(title: Text(profile.name), subtitle: Text(profile.targetLabel)),
+      ])),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('取消')),
+        FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('选择位置')),
+      ],
+    ));
+    if (confirm == true && await _store.exportProfiles()) _message = '已导出并校验配置文件。';
+  });
+
+  Future<void> _checkTrust(ssh.TrustChallenge challenge) => _localChange(() async {
+    final publicKey = await reviewHostKey(context, challenge);
+    if (publicKey == null) return;
+    try {
+      await _workspace.confirmTrust(challenge, publicKey);
+      _message = '主机公钥已保存，请重新连接。';
+    } on FormatException {
+      _message = '带外公钥与本次握手信息不匹配，或核对请求已过期。';
+    }
+  });
+
+  Future<void> _addJump() => _localChange(() async {
+    if (_jumpHosts.length >= 4) return;
+    final allowed = _store.profiles.where((p) => p.endpoint != _target?.endpoint &&
+      !_jumpHosts.any((hop) => hop.endpoint == p.endpoint)).toList();
+    final choice = await showDialog<Profile>(context: context, builder: (context) => SimpleDialog(
+      title: const Text('追加跳板'),
+      children: [
+        if (allowed.isEmpty) const Padding(padding: EdgeInsets.all(24), child: Text('请先添加其他服务器。')),
+        for (final hop in allowed) SimpleDialogOption(onPressed: () => Navigator.pop(context, hop),
+          child: ListTile(contentPadding: EdgeInsets.zero, title: Text(hop.name), subtitle: Text(hop.targetLabel))),
+      ],
+    ));
+    if (choice != null) {
+      _workspace.dismissChallenge();
+      _jumpHosts.add(choice);
+    }
+  });
+
+  Future<void> _connect() async {
+    final target = _target;
+    if (target == null || _locked) return;
+    setState(() => _message = null);
+    try {
+      await _workspace.connect([..._jumpHosts, target]);
+    } on FormatException {
+      if (mounted) setState(() => _message = '每一跳必须使用不同的端点。');
+    }
+  }
+
+  void _switch(int index) {
+    if (index != 0 && index != 3 && _connection == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('请先连接并完成主机核对。')));
+      return;
+    }
+    if (_selected != index) FocusManager.instance.primaryFocus?.unfocus();
+    setState(() { _selected = index; _visited.add(index); });
+  }
+
+  Future<void> _diagnose() async {
+    final api = await _local.invokeMethod<int>('androidApi');
+    final secureLock = await _local.invokeMethod<bool>('secureScreenLock');
+    if (!mounted) return;
+    final connection = _connection;
+    final data = [
+      'PocketOps Flutter · Android Beta 候选',
+      'Android API ${api ?? "未知"}',
+      '安全锁屏：${secureLock == null ? "未知" : secureLock ? "已设置" : "未设置"}',
+      '连接：${_stateLabel(_workspace.state)}',
+      if (_workspace.activeHopNumber case final hop?) '当前跳数：$hop',
+      '当前服务器及配置：${connection == null ? "未连接" : "已选择（详情见服务器页面）"}',
+      'PTY：${connection?.terminalCount ?? 0}/3',
+      '文件通道：${connection?.fileChannelInUse == true ? "活动" : "空闲"}',
+      '目录：${_directory.label}',
+      '下载：${_download.label}',
+      '能力：SSH 逐跳校验 / PTY / SFTP 只读 / Bash 补全 / 本地模板 / Linux、Docker、Podman 手动只读查询',
+      if (_workspace.error case final error?) '本地状态：${_errorLabel(error)}',
+    ].join('\n');
+    final copy = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
+      title: const Text('脱敏诊断预览'),
+      content: SingleChildScrollView(child: SelectableText(data)),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('关闭')),
+        FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('复制这份诊断')),
+      ],
+    ));
+    if (copy == true) await Clipboard.setData(ClipboardData(text: data));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final connection = _connection;
+    return Scaffold(
+      appBar: AppBar(title: Text(switch (_selected) {
+        1 => '远程终端', 2 => '只读文件', 3 => '命令助手', 4 => '系统与容器', _ => 'PocketOps',
+      }), actions: [
+        if (_selected == 0)
+          IconButton(
+            onPressed: () => showAboutDialog(
+              context: context,
+              applicationName: 'PocketOps',
+              applicationLegalese:
+                  'PocketOps 依据 GNU AGPL-3.0 发布，不提供担保。'
+                  '基于 ServerBox 的迁移评估，保留 lollipopkit 及贡献者归属。',
+              children: const [
+                Text('项目与对应源码'),
+                SelectableText('https://github.com/koajsj/PocketOps'),
+              ],
+            ),
+            tooltip: '关于与许可证',
+            icon: const Icon(Icons.description_outlined),
+          ),
+        IconButton(onPressed: _diagnose, tooltip: '脱敏诊断', icon: const Icon(Icons.info_outline)),
+        if (connection != null || _dialing)
+          IconButton(onPressed: _workspace.disconnect, tooltip: connection == null ? '取消连接' : '断开连接',
+            icon: const Icon(Icons.link_off)),
+      ]),
+      body: SafeArea(top: false, child: IndexedStack(index: _selected, children: [
+        _servers(context),
+        if (connection != null && _visited.contains(1)) ExcludeFocus(
+          excluding: _selected != 1,
+          child: TerminalPage(key: ObjectKey(connection), connection: connection, visible: _selected == 1),
+        )
+        else const SizedBox.shrink(),
+        if (connection != null && _visited.contains(2)) FileBrowserPage(
+          key: ObjectKey(connection), connection: connection,
+          onDirectoryState: (state) { if (identical(_connection, connection)) _directory = state; },
+          onDownloadState: (state) { if (identical(_connection, connection)) _download = state; },
+        )
+        else const SizedBox.shrink(),
+        if (_visited.contains(3)) CommandAssistantPage(connection: connection) else const SizedBox.shrink(),
+        if (connection != null && _visited.contains(4)) ExcludeFocus(
+          excluding: _selected != 4,
+          child: ManagementPage(key: ObjectKey(connection), connection: connection),
+        ) else const SizedBox.shrink(),
+      ])),
+      bottomNavigationBar: NavigationBar(selectedIndex: _selected, onDestinationSelected: _switch,
+        destinations: const [
+          NavigationDestination(icon: Icon(Icons.dns_outlined), label: '服务器'),
+          NavigationDestination(icon: Icon(Icons.terminal), label: '终端'),
+          NavigationDestination(icon: Icon(Icons.folder_outlined), label: '文件'),
+          NavigationDestination(icon: Icon(Icons.code), label: '助手'),
+          NavigationDestination(icon: Icon(Icons.monitor_heart_outlined), label: '管理'),
+        ]),
+    );
+  }
+
+  Widget _servers(BuildContext context) {
+    if (_loading) return const Center(child: CircularProgressIndicator(semanticsLabel: '正在读取服务器配置'));
+    final status = _stateLabel(_workspace.state);
+    final challenge = _workspace.challenge;
+    final error = _workspace.error;
+    final target = _target;
+    final hopCount = _jumpHosts.length + 1;
+    final activeHop = _dialing ? _workspace.activeHopNumber : null;
+    final color = Theme.of(context).colorScheme;
+    return ListView(padding: const EdgeInsets.all(16), children: [
+      Semantics(liveRegion: true, child: Text(_message ?? (error == null
+        ? activeHop == null ? status : '$status · 第 $activeHop / $hopCount 跳'
+        : _errorLabel(error)))),
+      if (_busy || _dialing) const Padding(padding: EdgeInsets.only(top: 8), child: LinearProgressIndicator()),
+      if (!_storageReady)
+        TextButton(onPressed: _load, child: const Text('重新读取')),
+      if (_storageReady) ...[
+        if (challenge != null) Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Card(
+          color: color.errorContainer,
+          child: ListTile(
+            title: Text(challenge.previous == null ? '等待主机公钥核对' : '主机公钥变更，连接已阻止'),
+            subtitle: Text(endpointLabel(challenge.endpoint)),
+            trailing: TextButton(onPressed: _busy ? null : () => _checkTrust(challenge), child: const Text('核对')),
+          ),
+        )),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          FilledButton.tonalIcon(onPressed: _locked ? null : _add,
+            icon: const Icon(Icons.add), label: const Text('添加服务器')),
+          OutlinedButton.icon(onPressed: _locked ? null : _import,
+            icon: const Icon(Icons.file_open_outlined), label: const Text('导入配置')),
+          OutlinedButton.icon(onPressed: _locked || _store.profiles.isEmpty ? null : _export,
+            icon: const Icon(Icons.save_alt), label: const Text('导出配置')),
+        ]),
+        const SizedBox(height: 16),
+        if (_store.profiles.isEmpty)
+          const Text('添加服务器并录入凭据，然后核对主机公钥。'),
+        for (final profile in _store.profiles) ListTile(
+          title: Text(profile.name),
+          subtitle: Text([if (profile.group.isNotEmpty) profile.group, profile.targetLabel].join(' · ')),
+          selected: target == profile,
+          leading: Icon(target == profile ? Icons.radio_button_checked : Icons.radio_button_off),
+          onTap: _locked ? null : () => setState(() {
+            if (_target?.endpoint != profile.endpoint) _workspace.disconnect();
+            _target = profile;
+            _jumpHosts.removeWhere((hop) => hop.endpoint == profile.endpoint);
+            _message = null;
+          }),
+          trailing: PopupMenuButton<String>(
+            enabled: !_locked,
+            tooltip: '${profile.name} 的本地配置操作',
+            onSelected: (action) => switch (action) {
+              'credential' => _saveCredential(profile),
+              'rename' => _rename(profile),
+              _ => _remove(profile),
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'rename', child: Text('编辑名称与分组')),
+              PopupMenuItem(value: 'credential', child: Text('录入或更换凭据')),
+              PopupMenuItem(value: 'remove', child: Text('移除服务器和凭据')),
+            ],
+          ),
+        ),
+        if (target != null) ...[
+          const SizedBox(height: 16),
+          Text('连接路径', style: Theme.of(context).textTheme.titleMedium),
+          for (final (index, hop) in _jumpHosts.indexed)
+            ListTile(title: Text(hop.name), subtitle: Text(hop.targetLabel),
+              leading: const Icon(Icons.alt_route), trailing: PopupMenuButton<String>(
+                enabled: !_locked,
+                tooltip: '调整第 ${index + 1} 跳',
+                onSelected: (action) {
+                  _workspace.dismissChallenge();
+                  setState(() {
+                    final moved = _jumpHosts.removeAt(index);
+                    if (action == 'up') _jumpHosts.insert(index - 1, moved);
+                    if (action == 'down') _jumpHosts.insert(index + 1, moved);
+                  });
+                },
+                itemBuilder: (_) => [
+                  if (index > 0)
+                    const PopupMenuItem(value: 'up', child: Text('移到上一跳')),
+                  if (index + 1 < _jumpHosts.length)
+                    const PopupMenuItem(value: 'down', child: Text('移到下一跳')),
+                  const PopupMenuItem(value: 'remove', child: Text('移除跳板')),
+                ],
+              )),
+          ListTile(leading: const Icon(Icons.flag_outlined), title: Text(target.name), subtitle: Text(target.targetLabel)),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            OutlinedButton(onPressed: _locked || _jumpHosts.length >= 4 ? null : _addJump, child: const Text('追加跳板')),
+            FilledButton.icon(onPressed: _locked ? null : _connect, icon: const Icon(Icons.link),
+              label: Text(_connection == null ? '连接' : '已连接')),
+          ]),
+        ],
+      ],
+    ]);
+  }
+}
+
+String _stateLabel(ssh.ConnectionState state) => switch (state) {
+  ssh.ConnectionState.idle => '未连接',
+  ssh.ConnectionState.dialing => '正在拨号',
+  ssh.ConnectionState.checking => '正在校验主机公钥',
+  ssh.ConnectionState.authenticating => '正在授权并认证当前一跳',
+  ssh.ConnectionState.connected => '已连接',
+  ssh.ConnectionState.trustRequired => '主机身份待核对',
+  ssh.ConnectionState.failed => '连接失败',
+};
+
+String _errorLabel(ssh.ConnectionError error) => switch (error) {
+  ssh.ConnectionError.timeout => '连接超时，请检查网络后手动重试。',
+  ssh.ConnectionError.network => '传输已断开，活动通道已失效。',
+  ssh.ConnectionError.protocol => 'SSH 握手或协议失败，请核对服务器设置。',
+  ssh.ConnectionError.authentication => '服务器拒绝或未完成认证，请核对账号和凭据。',
+  ssh.ConnectionError.missingCredential => '路径上有服务器尚未录入凭据。',
+  ssh.ConnectionError.unlockCancelled => '已取消设备授权。',
+  ssh.ConnectionError.deviceLock => '请设置安全的设备锁屏凭据。',
+  ssh.ConnectionError.credentialUnavailable => '凭据无法读取或私钥格式不受支持，请重新录入。',
+  ssh.ConnectionError.channelCleanup => '通道无法安全回收，整条连接已失效。',
+  ssh.ConnectionError.localStorage => '本地数据无法保存或读取。',
+};

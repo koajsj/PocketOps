@@ -1,0 +1,6 @@
+.DS_Store
+.env
+*.apk
+*.aab
+*.keystore
+*.jks

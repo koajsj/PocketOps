@@ -1,0 +1,108 @@
+"""Collect resolved Pub and Android runtime inputs without copying cache paths."""
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+from urllib.parse import unquote, urlparse
+
+
+def package_root(config, uri):
+    parts = urlparse(uri)
+    if parts.scheme == "file":
+        return Path(unquote(parts.path)).resolve()
+    if not parts.scheme:
+        return (config.parent / unquote(uri)).resolve()
+    raise SystemExit(f"Unexpected package root protocol: {parts.scheme}")
+
+
+out = Path(sys.argv[1]).resolve()
+out.mkdir(parents=True, exist_ok=True)
+flutter = Path(os.environ["POCKETOPS_FLUTTER"]).resolve()
+config = Path("pocketops/.dart_tool/package_config.json")
+pub = json.loads((out / "pub-dependencies.json").read_text())
+packages = {
+    item["name"]: item for item in pub["packages"]
+    if item["kind"] != "root"
+}
+components = []
+notices = []
+for package in json.loads(config.read_text())["packages"]:
+    name = package["name"]
+    if name not in packages:
+        continue
+    root = package_root(config, package["rootUri"])
+    locked = packages[name]
+    version = locked["version"]
+    if locked["source"] == "sdk" and not root.is_relative_to(flutter):
+        raise SystemExit(f"Unapproved SDK source for {name}")
+    if locked["source"] == "hosted" and not root.is_relative_to(Path(os.environ["PUB_CACHE"]).resolve()):
+        raise SystemExit(f"Unapproved hosted source for {name}")
+    if locked["source"] == "path" and root != Path("packages/dartssh2").resolve():
+        raise SystemExit(f"Unapproved path source for {name}")
+    if locked["source"] not in ("sdk", "path", "hosted"):
+        raise SystemExit(f"Unapproved dependency source for {name}")
+    license_files = sorted(path for path in root.iterdir()
+                           if path.is_file() and re.fullmatch(
+                               r"(?:LICEN[CS]E|COPYING|NOTICE)(?:[._-].+)?", path.name, re.I))
+    if not license_files and locked["source"] == "sdk":
+        license_files = [flutter / "LICENSE"]
+    if not license_files:
+        raise SystemExit(f"Missing candidate license text for {name}")
+    for path in license_files:
+        notices.append(f"--- {name} {version} / {path.name} ---\n{path.read_text(errors='replace')}")
+    components.append({
+        "type": "library", "name": name, "version": version,
+        "purl": f"pkg:pub/{name}@{version}",
+    })
+
+(out / "third-party-pub-notices.txt").write_text("\n\n".join(notices) + "\n")
+(out / "pubspec.lock").write_bytes(Path("pocketops/pubspec.lock").read_bytes())
+ref = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+build_info = json.loads(subprocess.check_output(
+    ["flutter", "--version", "--machine"], text=True
+))
+(out / "build-metadata.json").write_text(json.dumps({
+    "commit": ref,
+    "upstream": "2aa0fbf04f4aba90172ab2a0d1dc5b24854f1e15",
+    "dartssh2": "57603cc503dcaf28b9bcf9b1dd8ea8c4803b400d",
+    "flutter": build_info["frameworkVersion"],
+    "flutterEngineRevision": build_info["engineRevision"],
+    "dart": build_info["dartSdkVersion"],
+    "gradle": "9.8.0", "agp": "9.4.1", "kotlin": "2.3.21",
+    "androidCompileSdk": "37.0", "androidBuildTools": "36.1.0",
+    "androidNdk": "28.2.13676358",
+    "pubLockSha256": hashlib.sha256((out / "pubspec.lock").read_bytes()).hexdigest(),
+    "rustOrFfi": "not in the candidate closure",
+}, indent=2) + "\n")
+
+maven_lock = out / "gradle.lockfile"
+if maven_lock.is_file():
+    metadata = out / "build-metadata.json"
+    build = json.loads(metadata.read_text())
+    build["mavenLockSha256"] = hashlib.sha256(maven_lock.read_bytes()).hexdigest()
+    metadata.write_text(json.dumps(build, indent=2) + "\n")
+maven = set()
+for graph in out.glob("*-runtime-classpath.txt"):
+    for line in graph.read_text().splitlines():
+        if " FAILED" in line:
+            raise SystemExit(f"Gradle did not resolve the full graph: {graph.name}")
+        node = re.search(r"(?:\+---|\\---) (\S+):(\S+):([^()\s]+)(?: -> ([^()\s]+))?", line)
+        if node:
+            group, name, requested, resolved = node.groups()
+            if resolved and ":" in resolved:
+                group, name, resolved = resolved.split(":", 2)
+            maven.add((group, name, resolved or requested))
+for group, name, version in sorted(maven):
+    components.append({
+        "type": "library", "group": group, "name": name, "version": version,
+        "purl": f"pkg:maven/{group}/{name}@{version}",
+    })
+(out / "sbom.cdx.json").write_text(json.dumps({
+    "bomFormat": "CycloneDX", "specVersion": "1.5", "version": 1,
+    "metadata": {"component": {"name": "PocketOps Android", "type": "application"}},
+    "components": sorted(components, key=lambda item: item["purl"]),
+    "compositions": [{"aggregate": "incomplete"}],
+}, indent=2) + "\n")

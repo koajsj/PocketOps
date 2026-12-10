@@ -1,0 +1,106 @@
+package dev.pocketops.candidate
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.Bundle
+import android.view.WindowManager
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+
+class MainActivity : FlutterActivity() {
+    private lateinit var vault: CredentialVault
+    private lateinit var local: LocalProfiles
+    private lateinit var documents: DownloadDocuments
+    private lateinit var lifecycle: MethodChannel
+    private var afterResume: (() -> Unit)? = null
+
+    internal var isResumedForLocalOperations = false
+        private set
+
+    private val screenLock = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == Intent.ACTION_SCREEN_OFF) closeWorkspace()
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        super.onCreate(savedInstanceState)
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(screenLock, IntentFilter(Intent.ACTION_SCREEN_OFF), Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(screenLock, IntentFilter(Intent.ACTION_SCREEN_OFF))
+        }
+    }
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        val messenger = flutterEngine.dartExecutor.binaryMessenger
+        lifecycle = MethodChannel(messenger, "dev.pocketops.candidate/lifecycle")
+        local = LocalProfiles(this)
+        vault = CredentialVault(this)
+        documents = DownloadDocuments(this)
+        val library = CommandLibraryStore(this)
+        MethodChannel(messenger, "dev.pocketops.candidate/local").setMethodCallHandler(local::handle)
+        MethodChannel(messenger, "dev.pocketops.candidate/vault").setMethodCallHandler(vault::handle)
+        MethodChannel(messenger, "dev.pocketops.candidate/download").setMethodCallHandler(documents::handle)
+        MethodChannel(messenger, "dev.pocketops.candidate/command_library").setMethodCallHandler(library::handle)
+    }
+
+    override fun onPostResume() {
+        super.onPostResume()
+        isResumedForLocalOperations = true
+        if (::vault.isInitialized) vault.onResumed()
+        val action = afterResume
+        afterResume = null
+        action?.invoke()
+    }
+
+    override fun onPause() {
+        isResumedForLocalOperations = false
+        super.onPause()
+    }
+
+    override fun onStop() {
+        if (!(::vault.isInitialized && vault.showingPrompt) &&
+            !(::documents.isInitialized && documents.showingPicker)
+        ) closeWorkspace()
+        super.onStop()
+    }
+
+    internal fun whenResumed(action: () -> Unit) {
+        if (isResumedForLocalOperations) action() else afterResume = action
+    }
+
+    internal fun endSystemDialogGrace() {
+        if (!isResumedForLocalOperations) closeWorkspace()
+    }
+
+    private fun closeWorkspace() {
+        if (::vault.isInitialized) vault.cancelPending()
+        if (::documents.isInitialized) documents.suspendOperation()
+        if (::lifecycle.isInitialized) lifecycle.invokeMethod("background", null)
+    }
+
+    @Deprecated("Uses Android system UI for device authorization and scoped documents.")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if ((::vault.isInitialized && vault.onActivityResult(requestCode, resultCode)) ||
+            (::documents.isInitialized && documents.onActivityResult(requestCode, resultCode, data)) ||
+            (::local.isInitialized && local.onActivityResult(requestCode, resultCode, data))
+        ) return
+        super.onActivityResult(requestCode, resultCode, data)
+    }
+
+    override fun onDestroy() {
+        unregisterReceiver(screenLock)
+        closeWorkspace()
+        if (::local.isInitialized) local.close()
+        if (::documents.isInitialized) documents.close()
+        afterResume = null
+        super.onDestroy()
+    }
+}

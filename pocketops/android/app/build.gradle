@@ -1,0 +1,40 @@
+plugins {
+    id 'com.android.application'
+    id 'dev.flutter.flutter-gradle-plugin'
+}
+// Capture and enforce the two runtime graphs on the hosted runner.
+dependencyLocking {
+    lockMode = LockMode.STRICT
+}
+configurations.configureEach {
+    if (name in ['debugRuntimeClasspath', 'releaseRuntimeClasspath']) {
+        resolutionStrategy.activateDependencyLocking()
+    }
+}
+android {
+    namespace 'dev.pocketops.candidate'
+    compileSdk 37
+    compileSdkMinor 0
+    buildToolsVersion '36.1.0'
+    ndkVersion '28.2.13676358'
+
+    defaultConfig {
+        applicationId 'dev.pocketops.candidate'
+        minSdk 28
+        targetSdk 36
+        versionCode flutter.versionCode
+        versionName flutter.versionName
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+    }
+}
+flutter {
+    source '../..'
+}

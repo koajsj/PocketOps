@@ -1,0 +1,2 @@
+# Preserve the bytes from the pinned dartssh2 Git objects.
+packages/dartssh2/** -text whitespace=cr-at-eol

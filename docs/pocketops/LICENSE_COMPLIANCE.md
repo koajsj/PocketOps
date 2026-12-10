@@ -1,0 +1,22 @@
+# 许可、版权和对应源码
+
+## 本地源码快照
+
+PocketOps 的组合应用采用 GNU AGPL-3.0。[原文](../../LICENSE)、[上游归属与修改日期](UPSTREAM_PROVENANCE.md)、[第三方通知](../../THIRD-PARTY-NOTICES.txt)随独立源码一并保存。Android 的“关于与许可证”提供版权与无担保声明、项目源码入口、AGPL 和协议库中 bcrypt 的额外声明。Flutter 收集的其他组件许可与该入口在实际 APK 中的可读性待核对。
+
+[许可清单](dependency-license-inventory.tsv)涵盖直接生产声明、已发现的传递边、工具链、字体、原生和被排除项。**CLEARED** 仅表示对应范围内的文本和来源已经对上；**NEEDS_EVIDENCE** 表示精确版本、字节、版权所有者或适用范围待核对。编译器、SDK 或构建脚本必要性不能作为其工件已进入 APK 的证据。所有 APK 纳入判断均为 **NOT_VERIFIED**。
+
+- **AGPL-3.0** 覆盖组合应用及其修改。准备逐版本对应源码与构建安装材料，保留版权、许可、日期和修改通知。发布页将安装包与同提交对应源码并列提供，按分发渠道复核安装信息和许可证条款，保留适用的交互式法律声明。涉及远程网络交互时，按第 13 节核对适用范围。 [GNU AGPL v3](https://www.gnu.org/licenses/agpl-3.0.html)。
+- **MIT / BSD / ISC** 已核对 dartssh2 根 MIT、xterm_plus MIT、crypto 与 Flutter 框架 BSD-3-Clause，以及 dartssh2 加密 OpenSSH 密钥调用到的 Blowfish/BSD-3-Clause 和 bcrypt/ISC 权利声明。原样保留 xuty、Dart、Flutter、Niels Provos、Ted Unangst、Joyent 和移植人员声明。外部依赖版本仍以真实锁和归档文本为准。
+- **Apache-2.0** 核对 Material Icons 原项目许可和 Android 构建依赖候选。最终须锁定实际字体字节来源和每个 Maven 制品的原始 LICENSE、NOTICE 及修改声明。原 ServerBox Monitor 的 Apache NOTICE 对应已排除的 SDK，不代替实际 APK 通知。 [Material Icons](https://github.com/google/material-design-icons)。
+- **GPL-2.0 / GPL-3.0 / LGPL / MPL-2.0 / 其他** PRoot 源文件有 GPL-2.0-or-later 证据，talloc 源码有 LGPL 证据，原 ELF 来源仍未闭合并已排除。独立 Android 源码未纳入另一个已确认的 GPL-3.0 或 MPL-2.0 组件。实际 SDK/engine/原生传递图未解析，仍须逐项检查这些许可、文件级源码义务及兼容性。未知授权不进入可分发制品。
+
+## 历史 48 条记录
+
+[逐项处置矩阵](legacy-license-dispositions.csv)保留原 assessment 清单的顺序、固定版本或 commit、来源路径与重复条目。计数为 1 条 Gitlink、2 条 Dart path、18 条 Cargo manifest、19 条 Cargo path 与 8 条 npm，全部 **EXCLUDED**。逐项排除以独立根快照、实际依赖入口和构建声明为依据。这些组件原许可证或所有权仍保留 NEEDS_EVIDENCE。矩阵中的 EXCLUDED 表示未纳入当前源码和静态依赖声明；实际 APK 仍需复核。
+
+[二进制溯源](BINARY_PROVENANCE.md)的两枚 ELF 来自资产清单，独立于上述 48 条。除了排除 PRoot，还移除了与 Android 闭包无关的上游字体/图标/图片、平台二进制、网站、Agent、Monitor、桌面目录和对应脚本。当前应用图标为 [PocketOps 原创矢量资源](../../pocketops/android/app/src/main/res/drawable/ic_pocketops.xml)。
+
+## 发布所需证据
+
+将解析出的 Pub、Gradle、Flutter 引擎、Android 工具链及字体逐一对到固定源、许可证原文、版权和通知。区分 build-only 与实际 APK 组件，保留 AAR/Maven 和引擎原生库证明。比对实际 APK 的许可证包、资源路径、证书、ABI 和 SHA-256。经人工审查后才登记完整 SBOM、逐组件对应源码索引、适用通知与版本化来源，再按 [对应源码流程](SOURCE_BUNDLE.md)生成归档。当前完整依赖许可、SBOM、对应源码可取得性与运行时法律声明验收均为 **BLOCKED / NOT_VERIFIED**。

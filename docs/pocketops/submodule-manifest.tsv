@@ -1,0 +1,12 @@
+path	repository	commit	nested_of	disposition	source_in_publication
+packages/cmd_rules	https://github.com/LollipopKit/cmd_rules	cc79ef83d97bf50d46975e70b87993c53e726a19	-	EXCLUDED	-
+packages/dartssh2	https://github.com/LollipopKit/dartssh2	57603cc503dcaf28b9bcf9b1dd8ea8c4803b400d	-	ANDROID_RUNTIME_REQUIRED	lib/; pubspec.yaml; LICENSE
+packages/fl_build	https://github.com/LollipopKit/fl_build	94d69483c97089fed243e7b742614f32fc6b1b90	-	EXCLUDED (uninitialized)	-
+packages/fl_lib	https://github.com/LollipopKit/fl_lib	408c89ea16b8a651bbda89c62eaaaaf297a17d0d	-	EXCLUDED	-
+packages/fl_pi_llm	https://github.com/LollipopKit/fl_pi_llm	de9cd91e9526c1de917db5c67a7f266ce8c94a09	-	EXCLUDED	-
+packages/fl_tty	https://github.com/LollipopKit/fl_tty	3258e023d49cadcda116c7bf4fb6de7305524201	-	EXCLUDED	-
+packages/fl_tty/third_party/iul	https://github.com/LollipopKit/iul	efc1757a59b94b80085e7fb050822cb891b6439f	packages/fl_tty	EXCLUDED	-
+packages/mosh.rs	https://github.com/LollipopKit/mosh.rs	2e18477811d0cbcc7452ec30acbe596893242da8	-	EXCLUDED	-
+packages/plain_notification_token	https://github.com/LollipopKit/plain_notification_token	38b8bfedefe359f9457ccd5c7286088356c1bf49	-	EXCLUDED	-
+packages/watch_connectivity	https://github.com/LollipopKit/watch_connectivity	1cb0177cafb21b6ce842397ea02d1a8ca5c4c9da	-	EXCLUDED	-
+third_party/ironrdp	https://github.com/LollipopKit/IronRDP	ae976c0bbfba4e2a76edc18d5eeab3535400e1fb	-	EXCLUDED	-
