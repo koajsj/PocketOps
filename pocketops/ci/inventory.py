@@ -104,6 +104,8 @@ build_info = json.loads(subprocess.check_output(
     "dartssh2": "57603cc503dcaf28b9bcf9b1dd8ea8c4803b400d",
     "flutter": build_info["frameworkVersion"],
     "flutterEngineRevision": build_info["engineRevision"],
+    "flutterMaterialFontsArchive": "https://storage.googleapis.com/" +
+        (flutter / "bin/internal/material_fonts.version").read_text().strip(),
     "dart": build_info["dartSdkVersion"],
     "gradle": "9.8.0", "agp": "9.4.1", "kotlin": "2.3.21",
     "androidCompileSdk": "37.0", "androidBuildTools": "36.1.0",

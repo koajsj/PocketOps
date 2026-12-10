@@ -30,6 +30,8 @@ def verify(apk, version, code, report_dir):
     get = lambda element, field: element.get(android + field)
 
     raw_manifest = command(analyzer, "manifest", "print", apk)
+    report_dir.mkdir(parents=True, exist_ok=True)
+    (report_dir / f"{apk.stem}.manifest.xml").write_text(raw_manifest)
     manifest = ET.fromstring(raw_manifest)
     checked(manifest.get("package") == pkg, "Package ID mismatch")
     checked(get(manifest, "versionName") == version, "Version name mismatch")
@@ -47,10 +49,11 @@ def verify(apk, version, code, report_dir):
                             {"android.permission.INTERNET", private_permission}),
             "Unexpected manifest permissions")
     if private_permission in permissions:
-        checked(any(get(node, "name") == private_permission
-                    and get(node, "protectionLevel") in ("signature", "0x00000002")
-                    for node in manifest.findall("permission")),
-                "Package-private AndroidX receiver permission is not signature-scoped")
+        levels = [get(node, "protectionLevel") for node in manifest.findall("permission")
+                  if get(node, "name") == private_permission]
+        signature_level = re.compile(r"signature|(?:0x)?0*2", re.IGNORECASE)
+        checked(len(levels) == 1 and signature_level.fullmatch(levels[0] or ""),
+                f"AndroidX receiver permission must have exactly signature protection: {levels!r}")
     app = manifest.find("application")
     checked(app is not None, "Missing application")
     for field in ("allowBackup", "usesCleartextTraffic", "fullBackupContent"):
@@ -132,8 +135,6 @@ def verify(apk, version, code, report_dir):
             checked(f"lib/{abi}/libflutter.so" in names, f"Missing engine for {abi}")
             if not debug:
                 checked(f"lib/{abi}/libapp.so" in names, f"Missing AOT library for {abi}")
-    report_dir.mkdir(parents=True, exist_ok=True)
-    (report_dir / f"{apk.stem}.manifest.xml").write_text(raw_manifest)
     (report_dir / f"{apk.stem}.signature.txt").write_text(signature)
     (report_dir / f"{apk.stem}.flutter-notices.txt").write_bytes(bundled_notices)
     (report_dir / f"{apk.stem}.json").write_text(json.dumps({
