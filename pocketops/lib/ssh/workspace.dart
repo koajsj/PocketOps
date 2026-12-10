@@ -18,6 +18,16 @@ part 'management_probe.dart';
 const _dialTimeout = Duration(seconds: 12);
 const _channelTimeout = Duration(seconds: 12);
 const _hostAlgorithms = SSHAlgorithms(
+  // This transport does not negotiate strict KEX. Use AES-GCM or
+  // AES-CTR with the standard SHA-2 MACs.
+  cipher: [
+    SSHCipherType.aes256ctr,
+    SSHCipherType.aes192ctr,
+    SSHCipherType.aes128ctr,
+    SSHCipherType.aes256gcm,
+    SSHCipherType.aes128gcm,
+  ],
+  mac: [SSHMacType.hmacSha256, SSHMacType.hmacSha512],
   hostkey: [
     SSHHostkeyType.ed25519,
     SSHHostkeyType.ecdsa256,

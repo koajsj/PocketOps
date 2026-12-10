@@ -193,9 +193,7 @@ class _CandidateHomeState extends State<CandidateHome> {
         value.bytes,
         publicKey: value.publicKey,
       );
-      _message = cleanupComplete
-          ? '凭据已加密保存。'
-          : '新凭据已加密保存。旧密钥会在下次更换或移除时重试清理。';
+      _message = cleanupComplete ? '凭据已加密保存。' : '新凭据已加密保存。旧密钥会在下次更换或移除时重试清理。';
     } finally {
       value.bytes.fillRange(0, value.bytes.length, 0);
     }
@@ -225,9 +223,7 @@ class _CandidateHomeState extends State<CandidateHome> {
     _jumpHosts.remove(profile);
     if (_target == profile) _target = null;
     final cleaned = await _clearRemovedCredentials();
-    _message = cleaned
-        ? '已移除本地连接配置及凭据。'
-        : '已移除本地连接配置，部分凭据仍待清理。';
+    _message = cleaned ? '已移除本地连接配置及凭据。' : '已移除本地连接配置，部分凭据仍待清理。';
   });
 
   Future<bool> _clearRemovedCredentials() async {

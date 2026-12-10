@@ -706,7 +706,10 @@ class SSHClient {
       }
     }
 
-    if (canSendExec != null && !canSendExec()) {
+    // Avoid queuing an approved exec behind a rekey that may outlast its
+    // approval. The check and request run in one synchronous turn.
+    if (canSendExec != null &&
+        (_transport.isKeyExchangeInProgress || !canSendExec())) {
       await _rejectChannelRequest(channelController, 'Execution cancelled');
     }
 

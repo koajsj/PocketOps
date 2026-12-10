@@ -318,6 +318,8 @@ class SSHTransport {
   /// Whether a key exchange is currently in progress (initial or re-key).
   bool _kexInProgress = false;
 
+  bool get isKeyExchangeInProgress => _kexInProgress;
+
   /// Whether we have already sent our SSH_MSG_KEXINIT for the ongoing key
   /// exchange round. This is reset when the exchange finishes.
   bool _sentKexInit = false;
