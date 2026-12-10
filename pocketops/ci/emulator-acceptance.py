@@ -80,17 +80,20 @@ class Device:
                 if (area := re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds", ""))):
                     left, top, right, bottom = map(int, area.groups())
                     if left < right and top < bottom:
-                        return (left + right) // 2, (top + bottom) // 2
+                        return left, top, right, bottom
         return None
 
     def expect(self, label):
         return wait_for(lambda: self.node(label), f"visible control missing: {label}")
 
     def tap(self, label):
-        self.shell("input", "tap", *map(str, self.expect(label)))
+        left, top, right, bottom = self.expect(label)
+        self.shell("input", "tap", str((left + right) // 2), str((top + bottom) // 2))
 
-    def long_press(self, label):
-        x, y = map(str, self.expect(label))
+    def long_press_start_of_editor(self, label):
+        left, top, right, bottom = self.expect(label)
+        # Flutter collapses the selection when pressed past the last glyph.
+        x, y = str(left + (right - left) // 4), str((top + bottom) // 2)
         self.shell("input", "swipe", x, y, x, y, "650")
 
     def expect_draft(self, text, phase):
@@ -611,9 +614,11 @@ def terminal_acceptance(device, ssh, passed, report):
     device.keys("KEYCODE_DPAD_LEFT")
     device.text("d")
     device.expect_draft(marker, "cursor-edit")
-    device.long_press("terminal-draft")
+    device.long_press_start_of_editor("terminal-draft")
     device.tap("复制")
     print("terminalClipboard=copy-action-invoked", file=report, flush=True)
+    device.tap("terminal-draft")
+    device.ime(True)
     device.keys("KEYCODE_MOVE_END", *(["KEYCODE_DEL"] * len(marker)))
     device.keys("KEYCODE_BACK")
     device.ime(False)
