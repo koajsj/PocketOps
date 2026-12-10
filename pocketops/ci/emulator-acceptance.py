@@ -120,7 +120,11 @@ class Device:
             return None
 
         print(f"credentialPhase={phase}", file=self.report, flush=True)
-        surface = wait_for(visible, f"{phase}: system credential prompt did not appear", seconds=20)
+        try:
+            surface = wait_for(visible, f"{phase}: system credential prompt did not appear", seconds=20)
+        except AcceptanceError:
+            self.report_credential_failure()
+            raise
         print(f"credentialSurface={surface}", file=self.report, flush=True)
         if cancel:
             self.keys("KEYCODE_BACK")
@@ -130,6 +134,37 @@ class Device:
             wait_for(lambda: not visible(), f"{phase}: system prompt did not dismiss", seconds=8)
         else:
             self.keys(*(f"KEYCODE_{digit}" for digit in PIN), "KEYCODE_ENTER")
+
+    def report_credential_failure(self):
+        activities = self.shell("dumpsys", "activity", "activities", check=False)
+        component = re.search(r"topResumedActivity=[^}]* (\S+/[A-Za-z0-9._$]+) t[0-9]+", activities)
+        if component and re.fullmatch(r"[A-Za-z0-9._$]+/[A-Za-z0-9._$]+", component[1]):
+            print(f"credentialTopActivity={component[1]}", file=self.report, flush=True)
+        windows = self.shell("dumpsys", "window", "windows", check=False)
+        focus = re.search(r"mCurrentFocus=Window\{[^}]* u\d+ ([A-Za-z0-9._$/]+)\}", windows)
+        if focus:
+            print(f"credentialWindow={focus[1]}", file=self.report, flush=True)
+        labels = {
+            "请先设置安全的设备锁屏凭据。": "no-device-lock",
+            "已取消设备授权。": "cancelled",
+            "设备凭据不可用，请重新授权或录入。": "credential-unavailable",
+            "请检查凭据长度和格式。私钥需要 OpenSSH 格式及对应公钥。": "invalid-form",
+            "加密保存": "form-still-open",
+            "凭据已加密保存。": "unexpected-save",
+        }
+        for node in self.nodes():
+            for label in (node.get("text", "") + "\n" + node.get("content-desc", "")).splitlines():
+                if label in labels:
+                    print(f"credentialUiState={labels[label]}", file=self.report, flush=True)
+        pid = self.shell("pidof", PACKAGE, check=False)
+        if pid.isdigit():
+            markers = self.shell("logcat", "-d", "--pid", pid, "-v", "raw", "-s",
+                                 "PocketOpsVault:D", "*:S", check=False)
+            stages = ("no-secure-intent", "busy", "app-not-resumed", "launched", "activity-missing",
+                      "activity-denied", "approved", "cancelled")
+            for event in markers.splitlines()[-24:]:
+                if event.removeprefix("prompt-") in stages and event.startswith("prompt-"):
+                    print(f"credentialNativeEvent={event}", file=self.report, flush=True)
 
     def launch(self):
         self.shell("am", "start", "-n", f"{PACKAGE}/.MainActivity")
