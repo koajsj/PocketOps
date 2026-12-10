@@ -25,6 +25,8 @@
 - GitHub 第一次推送的工作流未创建 job。修复 GitHub Actions 上下文后，源码检查通过。首次完整运行取得 Pub 图，并发现 Dart 语法、终端 UTF-8 流类型和 Gradle 初始 ABI 锁不一致。[首轮远端日志](https://github.com/koajsj/PocketOps/actions/runs/48479304570)。
 - 后续运行采用 xterm 已使用的 Material UI 1.13.0，锁定版本和归档摘要同远端解析报告。Dart 分析通过，格式补丁从远端回填。Maven 解析和 ABI 锁已对齐，修复了 Kotlin 生命周期通道与 FlutterActivity 同名成员的编译冲突。两跳 SSH 四种拒绝场景已测得被阻断跳的凭据读取请求和服务端认证请求均为零。错误密码重复请求和回放检查失败已纳入下一次远端复核。[后续远端日志](https://github.com/koajsj/PocketOps/actions/runs/48480524318)。
 - 这些运行的凭据统计来自生产 Dart 注入边界及真实 OpenSSH 服务端计数。Android 原生 Keystore、模拟器与物理设备须报告其各自的执行证据。
+- `dd2b3b4` 的仓库维护者草稿包含临时签名的 Release APK。该 APK 通过合并 Manifest、签名、`arm64-v8a` / `x86_64` 和 16 KiB 对齐检查，并在 16 KiB x86_64 模拟器完成安装和启动。公开分发仍受上述合规门槛约束。 [托管构建与验收](https://github.com/koajsj/PocketOps/actions/runs/48484984045)
+- 同一源码的另一轮 Debug 运行在安装和 Activity 启动之后失败。旧报告未记录进程查询状态或退出原因。冒烟脚本现在分别保留进程查询结果、崩溃缓冲以及进程缺失时的系统退出历史。 [原失败日志](https://github.com/koajsj/PocketOps/actions/runs/48484965196)
 
 ## 发布门槛
 
