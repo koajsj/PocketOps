@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../ssh/workspace.dart';
+import '../ui/workspace_components.dart';
 import 'system_sample.dart';
 
 typedef _Reading = ({ProbeResult result, DateTime at, int ageStart});
@@ -118,49 +119,64 @@ class _ManagementPageState extends State<ManagementPage> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Text(
-          widget.connection.targetLabel,
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            Expanded(
-              child: DropdownButton<ManagementProbe>(
-                isExpanded: true,
-                value: _selected,
-                onChanged: _request != null
-                    ? null
-                    : (value) {
-                        if (value != null) _select(value);
-                      },
-                items: [
-                  for (final probe in ManagementProbe.values)
-                    DropdownMenuItem(
-                      value: probe,
-                      child: Text(probe.label, overflow: TextOverflow.ellipsis),
-                    ),
-                ],
-              ),
+        WorkspacePanel(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(
+                    widget.connection.targetLabel,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                DropdownButton<ManagementProbe>(
+                  isExpanded: true,
+                  value: _selected,
+                  onChanged: _request != null
+                      ? null
+                      : (value) {
+                          if (value != null) _select(value);
+                        },
+                  items: [
+                    for (final probe in ManagementProbe.values)
+                      DropdownMenuItem(
+                        value: probe,
+                        child: Text(probe.label, overflow: TextOverflow.ellipsis),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                if (_request == null)
+                  FilledButton.icon(
+                    onPressed: _refresh,
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('查询当前项目'),
+                  )
+                else
+                  OutlinedButton.icon(
+                    onPressed: _cancel,
+                    icon: const Icon(Icons.close),
+                    label: const Text('取消查询'),
+                  ),
+              ],
             ),
-            IconButton(
-              onPressed: _request == null ? _refresh : _cancel,
-              tooltip: _request == null ? '手动查询 ${_selected.label}' : '取消查询',
-              icon: Icon(_request == null ? Icons.refresh : Icons.close),
-            ),
-          ],
+          ),
         ),
-        if (_request != null)
+        const SizedBox(height: 12),
+        if (_request != null) ...[
           const LinearProgressIndicator(semanticsLabel: '正在查询'),
-        const SizedBox(height: 8),
-        Semantics(
-          liveRegion: true,
-          child: Text(
-            _request != null
+          const SizedBox(height: 8),
+        ],
+        WorkspaceNotice(
+          icon: stale ? Icons.history : Icons.info_outline,
+          message: _request != null
                 ? (reading == null ? '正在读取服务器数据。' : '正在读取服务器数据，以下为上次快照。')
                 : switch (status) {
-                    null when _request == null => '选择项目后，点刷新读取。',
-                    null => '正在读取服务器数据。',
+                    null => '选择项目后，点查询读取。',
                     ProbeStatus.ready => stale ? '已过期 · 以下为上次读取的数据。' : '当前快照',
                     ProbeStatus.empty =>
                       stale ? '已过期 · 上次查询没有条目。' : '查询成功，没有条目。',
@@ -176,12 +192,11 @@ class _ManagementPageState extends State<ManagementPage> {
                     ProbeStatus.expired => '连接已失效。',
                     ProbeStatus.failed => '查询失败，请检查服务器工具与系统版本。',
                   },
-          ),
+          description: reading == null
+              ? null
+              : '${stale ? '缓存时间' : '查询时间'} ${reading.at.toString().split('.').first}',
         ),
-        if (reading != null)
-          Text(
-            '${stale ? '缓存时间' : '查询时间'} ${reading.at.toString().split('.').first}',
-          ),
+        const SizedBox(height: 8),
         if (const {
           ManagementProbe.processes,
           ManagementProbe.processesByMemory,

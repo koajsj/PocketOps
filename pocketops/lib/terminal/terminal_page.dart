@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:xterm_plus/xterm_plus.dart';
 
 import '../ssh/workspace.dart';
+import '../ui/workspace_components.dart';
 
 /// A view of independent remote shells on one verified connection.
 class TerminalPage extends StatefulWidget {
@@ -190,65 +191,77 @@ class _TerminalPageState extends State<TerminalPage> {
     final active = _tabs.isEmpty ? null : _tabs[_selected];
     return Column(
       children: [
-        SizedBox(
-          height: 52,
-          child: Row(
-            children: [
-              Expanded(
-                child: ListView.builder(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: _tabs.length,
-                  itemBuilder: (context, index) {
-                    final tab = _tabs[index];
-                    return Row(
-                      mainAxisSize: MainAxisSize.min,
+        Material(
+          color: Theme.of(context).colorScheme.surfaceContainerLow,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
                       children: [
-                        TextButton(
-                          onPressed: () => _select(index),
-                          style: index == _selected
-                              ? TextButton.styleFrom(
-                                  backgroundColor: Theme.of(context)
-                                      .colorScheme
-                                      .secondaryContainer,
-                                )
-                              : null,
-                          child: Text(
-                            '终端 ${tab.number}${tab.isClosed ? ' · 已关闭' : ''}',
+                        for (final (index, tab) in _tabs.indexed) ...[
+                          ChoiceChip(
+                            label: Text(
+                              '终端 ${tab.number}${tab.isClosed ? ' · 已关闭' : ''}',
+                            ),
+                            showCheckmark: false,
+                            selected: index == _selected,
+                            onSelected: (_) => _select(index),
                           ),
-                        ),
-                        IconButton(
-                          tooltip: '关闭终端 ${tab.number}',
-                          onPressed: () => _close(index),
-                          icon: const Icon(Icons.close),
-                        ),
+                          IconButton(
+                            tooltip: '关闭终端 ${tab.number}',
+                            onPressed: () => _close(index),
+                            icon: const Icon(Icons.close),
+                          ),
+                        ],
                       ],
-                    );
-                  },
+                    ),
+                  ),
                 ),
-              ),
-              IconButton(
-                tooltip: '新建终端',
-                onPressed: _opening || !widget.connection.isActive
-                    ? null
-                    : _open,
-                icon: _opening
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.add),
-              ),
-            ],
+                IconButton(
+                  tooltip: _tabs.length >= _limit ? '最多同时打开三个终端' : '新建终端',
+                  onPressed: _opening || !widget.connection.isActive
+                      ? null
+                      : _open,
+                  icon: _opening
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            semanticsLabel: '正在打开终端',
+                          ),
+                        )
+                      : const Icon(Icons.add),
+                ),
+              ],
+            ),
           ),
         ),
-        if (_message != null)
+        if (_message case final message?)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-            child: Text(_message!, semanticsLabel: _message),
+            child: Semantics(liveRegion: true, child: Text(message)),
           ),
         if (active == null)
-          const Expanded(child: Center(child: Text('暂无终端')))
+          Expanded(
+            child: SingleChildScrollView(
+              child: WorkspaceEmptyState(
+                icon: Icons.terminal,
+                title: _opening ? '正在打开终端' : '没有打开的终端',
+                action: _opening || !widget.connection.isActive
+                    ? null
+                    : FilledButton.icon(
+                        onPressed: _open,
+                        icon: const Icon(Icons.add),
+                        label: const Text('新建终端'),
+                      ),
+              ),
+            ),
+          )
         else ...[
           if (active.status != null)
             Padding(
@@ -317,6 +330,7 @@ class _TerminalPageState extends State<TerminalPage> {
             ),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
             child: Row(
               children: [
                 TextButton(
@@ -355,17 +369,23 @@ class _TerminalPageState extends State<TerminalPage> {
                     ),
                   ],
                 ),
-                TextButton(
-                  onPressed: active.isClosed
-                      ? null
-                      : () => setState(() => active.ctrl = !active.ctrl),
-                  child: Text(active.ctrl ? 'Ctrl ✓' : 'Ctrl'),
+                Semantics(
+                  toggled: active.ctrl,
+                  child: TextButton(
+                    onPressed: active.isClosed
+                        ? null
+                        : () => setState(() => active.ctrl = !active.ctrl),
+                    child: Text(active.ctrl ? 'Ctrl ✓' : 'Ctrl'),
+                  ),
                 ),
-                TextButton(
-                  onPressed: active.isClosed
-                      ? null
-                      : () => setState(() => active.alt = !active.alt),
-                  child: Text(active.alt ? 'Alt ✓' : 'Alt'),
+                Semantics(
+                  toggled: active.alt,
+                  child: TextButton(
+                    onPressed: active.isClosed
+                        ? null
+                        : () => setState(() => active.alt = !active.alt),
+                    child: Text(active.alt ? 'Alt ✓' : 'Alt'),
+                  ),
                 ),
                 for (final key in const [
                   (label: 'Esc', key: TerminalKey.escape),

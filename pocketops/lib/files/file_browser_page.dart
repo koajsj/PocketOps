@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../ssh/workspace.dart';
+import '../ui/workspace_components.dart';
 import 'read_only_files.dart';
 
 enum FileViewState {
@@ -25,6 +26,18 @@ enum FileViewState {
 }
 
 enum FileSort { name, size, modified }
+
+enum _FileActivity {
+  listing('正在读取目录'),
+  previewing('正在读取预览'),
+  choosing('等待选择本机目录'),
+  transferring('正在传输'),
+  publishing('正在保存并回读校验'),
+  cancelling('正在取消');
+
+  const _FileActivity(this.label);
+  final String label;
+}
 
 class FileBrowserPage extends StatefulWidget {
   const FileBrowserPage({
@@ -47,7 +60,8 @@ class _FileBrowserPageState extends State<FileBrowserPage> {
   String? message;
   (FileEntry, String)? preview;
   String currentPath = '.';
-  bool busy = false;
+  _FileActivity? activity;
+  bool get busy => activity != null;
   bool showHidden = true;
   FileSort sort = FileSort.name;
   int operation = 0;
@@ -63,7 +77,7 @@ class _FileBrowserPageState extends State<FileBrowserPage> {
       files.cancel();
       setState(() {
         operation++;
-        busy = false;
+        activity = null;
         directory = null;
         preview = null;
         message = '连接已失效。若下载已开始发布，请检查目标目录是否有未完成的新文件。';
@@ -83,7 +97,7 @@ class _FileBrowserPageState extends State<FileBrowserPage> {
     final id = ++operation;
     widget.onDirectoryState(FileViewState.loading);
     setState(() {
-      busy = true;
+      activity = _FileActivity.listing;
       message = null;
       total = 0;
       currentPath = path;
@@ -111,7 +125,7 @@ class _FileBrowserPageState extends State<FileBrowserPage> {
         message = _error(error);
       });
     } finally {
-      if (mounted && id == operation) setState(() => busy = false);
+      if (mounted && id == operation) setState(() => activity = null);
     }
   }
 
@@ -120,7 +134,7 @@ class _FileBrowserPageState extends State<FileBrowserPage> {
     if (busy || result == null) return;
     final id = ++operation;
     setState(() {
-      busy = true;
+      activity = _FileActivity.previewing;
       message = null;
       total = 0;
     });
@@ -132,7 +146,7 @@ class _FileBrowserPageState extends State<FileBrowserPage> {
     } catch (error) {
       if (mounted && id == operation) setState(() => message = _error(error));
     } finally {
-      if (mounted && id == operation) setState(() => busy = false);
+      if (mounted && id == operation) setState(() => activity = null);
     }
   }
 
@@ -141,7 +155,7 @@ class _FileBrowserPageState extends State<FileBrowserPage> {
     final id = ++operation;
     widget.onDownloadState(FileViewState.choosing);
     setState(() {
-      busy = true;
+      activity = _FileActivity.choosing;
       message = null;
       copied = 0;
       total = entry.size ?? 0;
@@ -154,14 +168,20 @@ class _FileBrowserPageState extends State<FileBrowserPage> {
           if (mounted && id == operation) {
             widget.onDownloadState(FileViewState.transferring);
             setState(() {
+              if (activity != _FileActivity.cancelling) {
+                activity = _FileActivity.transferring;
+              }
               copied = count;
               total = size;
             });
           }
         },
         () {
-          if (mounted && id == operation)
-            widget.onDownloadState(FileViewState.publishing);
+          if (!mounted || id != operation) return;
+          widget.onDownloadState(FileViewState.publishing);
+          if (activity != _FileActivity.cancelling) {
+            setState(() => activity = _FileActivity.publishing);
+          }
         },
       );
       if (!mounted || id != operation) return;
@@ -191,7 +211,7 @@ class _FileBrowserPageState extends State<FileBrowserPage> {
         setState(() => message = _error(error));
       }
     } finally {
-      if (mounted && id == operation) setState(() => busy = false);
+      if (mounted && id == operation) setState(() => activity = null);
     }
   }
 
@@ -215,10 +235,8 @@ class _FileBrowserPageState extends State<FileBrowserPage> {
 
   void _cancel() {
     files.cancel();
-    setState(() {
-      // Keep the operation alive until native publication reports its outcome.
-      message = '正在取消。';
-    });
+    // Keep the operation alive until native publication reports its outcome.
+    setState(() => activity = _FileActivity.cancelling);
   }
 
   List<Widget> _breadcrumbs(String path) {
@@ -298,12 +316,20 @@ class _FileBrowserPageState extends State<FileBrowserPage> {
         Row(
           children: [
             Expanded(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: result == null
-                      ? const [Text('文件')]
-                      : _breadcrumbs(result.path),
+              child: Padding(
+                padding: const EdgeInsetsDirectional.only(start: 16),
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    result == null
+                        ? '远端目录'
+                        : result.path == '/'
+                        ? '根目录'
+                        : result.path.split('/').last,
+                    style: Theme.of(context).textTheme.titleMedium,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
               ),
             ),
@@ -334,51 +360,86 @@ class _FileBrowserPageState extends State<FileBrowserPage> {
             ),
           ],
         ),
-        if (busy)
-          Row(
-            children: [
-              const Padding(
-                padding: EdgeInsets.all(12),
-                child: SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-              ),
-              Expanded(
-                child: Text(total > 0 ? '下载中 $copied / $total 字节' : '正在处理'),
-              ),
-              TextButton(onPressed: _cancel, child: const Text('取消')),
-            ],
+        if (result != null)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              scrollDirection: Axis.horizontal,
+              child: Row(children: _breadcrumbs(result.path)),
+            ),
           ),
-        if (message != null)
+        const Divider(height: 1),
+        if (activity case final current?) ...[
+          LinearProgressIndicator(
+            value: current == _FileActivity.transferring && total > 0
+                ? copied / total
+                : null,
+            semanticsLabel: current.label,
+          ),
           Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
             child: Row(
               children: [
-                Expanded(child: Text(message!)),
-                if (!busy && widget.connection.isActive)
-                  TextButton(
-                    onPressed: () => _load(currentPath),
-                    child: const Text('重试'),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Semantics(liveRegion: true, child: Text(current.label)),
+                      if (current == _FileActivity.transferring)
+                        Text('${_fileSize(copied)} / ${_fileSize(total)}'),
+                    ],
                   ),
+                ),
+                TextButton(
+                  onPressed: current == _FileActivity.cancelling ? null : _cancel,
+                  child: const Text('取消'),
+                ),
               ],
+            ),
+          ),
+        ],
+        if (message case final text?)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: WorkspaceNotice(
+              icon: Icons.info_outline,
+              message: text,
+              action: result == null && !busy && widget.connection.isActive
+                  ? TextButton(
+                      onPressed: () => _load(currentPath),
+                      child: const Text('重新读取目录'),
+                    )
+                  : null,
             ),
           ),
         if (result?.truncated == true)
           const Padding(
-            padding: EdgeInsets.all(8),
-            child: Text('目录仅显示前 1000 项，结果已截断。'),
+            padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: WorkspaceNotice(
+              icon: Icons.info_outline,
+              message: '目录已截断',
+              description: '仅显示前 1,000 项。',
+            ),
           ),
         Expanded(
           child: result == null
-              ? const Center(child: Text('选择目录后查看文件'))
+              ? const SizedBox.shrink()
               : visible.isEmpty
-              ? Center(
-                  child: Text(
-                    !showHidden && result.entries.isNotEmpty
-                        ? '没有可见文件，可显示隐藏文件。'
+              ? SingleChildScrollView(
+                  child: WorkspaceEmptyState(
+                    icon: Icons.folder_open,
+                    title: !showHidden && result.entries.isNotEmpty
+                        ? '没有可见文件'
                         : '目录为空',
+                    action: !showHidden && result.entries.isNotEmpty
+                        ? TextButton(
+                            onPressed: busy
+                                ? null
+                                : () => setState(() => showHidden = true),
+                            child: const Text('显示隐藏文件'),
+                          )
+                        : null,
                   ),
                 )
               : ListView.builder(
@@ -414,8 +475,7 @@ class _FileBrowserPageState extends State<FileBrowserPage> {
                         overflow: TextOverflow.ellipsis,
                       ),
                       subtitle: Text(
-                        '${entry.size ?? '大小未知'} · $mode · $time$detail',
-                        maxLines: 2,
+                        '${entry.size == null ? '大小未知' : _fileSize(entry.size!)} · $mode\n$time$detail',
                       ),
                       onTap: !busy && entry.directory && !entry.symlink
                           ? () => _load(
@@ -426,7 +486,7 @@ class _FileBrowserPageState extends State<FileBrowserPage> {
                           : null,
                       trailing: allowed
                           ? IconButton(
-                              tooltip: '下载文件',
+                              tooltip: '下载 ${entry.name}',
                               onPressed: busy ? null : () => _download(entry),
                               icon: const Icon(Icons.download_outlined),
                             )
@@ -438,4 +498,12 @@ class _FileBrowserPageState extends State<FileBrowserPage> {
       ],
     );
   }
+}
+
+String _fileSize(int bytes) {
+  if (bytes >= 1024 * 1024) {
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MiB';
+  }
+  if (bytes >= 1024) return '${(bytes / 1024).toStringAsFixed(1)} KiB';
+  return '$bytes B';
 }

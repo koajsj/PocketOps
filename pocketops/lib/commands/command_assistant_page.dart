@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../ui/workspace_components.dart';
 import '../ssh/workspace.dart';
 import 'command_catalog.dart';
 import 'command_library.dart';
@@ -530,15 +531,14 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Text('离线命令助手', style: Theme.of(context).textTheme.headlineSmall),
-        const SizedBox(height: 8),
-        const Text('模板可离线浏览。命令先放入草稿，审阅并确认后才会提交。'),
-        if (!connected)
-          const Padding(
-            padding: EdgeInsets.only(top: 8),
-            child: Text('当前没有已验证的连接，可以继续准备草稿。'),
+        if (!connected) ...[
+          const WorkspaceNotice(
+            icon: Icons.link_off,
+            message: '未连接服务器',
+            description: '可以浏览离线模板并准备草稿。连接后可请求补全，命令需审阅后提交。',
           ),
-        const SizedBox(height: 16),
+          const SizedBox(height: 16),
+        ],
         TextField(
           controller: _draft,
           minLines: 2,
@@ -584,7 +584,10 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
           ],
         ),
         if (_completionStatus case final status?)
-          Semantics(liveRegion: true, child: Text(status)),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: WorkspaceNotice(icon: Icons.code, message: status),
+          ),
         if (_candidates.isNotEmpty)
           Wrap(
             spacing: 8,
@@ -598,6 +601,7 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
             ],
           ),
         if (_approved case final approval?) ...[
+          const SizedBox(height: 8),
           Text('本次审批还可使用 ${approval.remainingSeconds} 秒。'),
           Wrap(
             spacing: 8,
@@ -616,8 +620,22 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
         ],
         if (_result != null) ...[
           const SizedBox(height: 12),
-          const Text('执行结果'),
-          SelectableText(_result!),
+          WorkspacePanel(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Semantics(header: true, child: Text('执行结果')),
+                  const SizedBox(height: 8),
+                  SelectableText(
+                    _result!,
+                    style: const TextStyle(fontFamily: 'monospace'),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ],
         const SizedBox(height: 24),
         Text('常见任务', style: Theme.of(context).textTheme.titleLarge),
@@ -656,30 +674,33 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
         if (!_loading && !_library.persistent)
           const Text('本次收藏和历史仅保存在当前页面，无法写入本地存储。'),
         if (visible.isEmpty && !_loading)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 16),
-            child: Text('没有匹配的模板。'),
+          WorkspaceEmptyState(
+            icon: _favoritesOnly ? Icons.star_border : Icons.search,
+            title: _favoritesOnly && query.isEmpty ? '尚未收藏模板' : '没有匹配的模板',
           ),
         for (final template in visible)
-          Card(
-            child: ListTile(
-              title: Text(template.title),
-              subtitle: Text(
-                '${template.category} · ${template.explanation}\n${template.privileges}\n命令：${template.command}',
-              ),
-              isThreeLine: true,
-              onTap: () => _chooseTemplate(template),
-              trailing: IconButton(
-                tooltip: _library.favorites.contains(template.id)
-                    ? '取消收藏'
-                    : '收藏',
-                onPressed: _loading
-                    ? null
-                    : () => setState(() => _library.toggle(template.id)),
-                icon: Icon(
-                  _library.favorites.contains(template.id)
-                      ? Icons.star
-                      : Icons.star_border,
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: WorkspacePanel(
+              child: ListTile(
+                title: Text(template.title),
+                subtitle: Text(
+                  '${template.category} · ${template.explanation}\n${template.privileges}\n命令：${template.command}',
+                ),
+                isThreeLine: true,
+                onTap: () => _chooseTemplate(template),
+                trailing: IconButton(
+                  tooltip: _library.favorites.contains(template.id)
+                      ? '取消收藏'
+                      : '收藏',
+                  onPressed: _loading
+                      ? null
+                      : () => setState(() => _library.toggle(template.id)),
+                  icon: Icon(
+                    _library.favorites.contains(template.id)
+                        ? Icons.star
+                        : Icons.star_border,
+                  ),
                 ),
               ),
             ),

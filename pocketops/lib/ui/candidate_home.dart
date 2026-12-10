@@ -11,9 +11,22 @@ import '../profiles/profile_store.dart';
 import '../ssh/workspace.dart' as ssh;
 import '../terminal/terminal_page.dart';
 import 'profile_dialogs.dart';
+import 'workspace_components.dart';
 
 const _local = MethodChannel('dev.pocketops.candidate/local');
 const _lifecycle = MethodChannel('dev.pocketops.candidate/lifecycle');
+
+const _destinations = [
+  (label: '服务器', icon: Icons.dns_outlined, selected: Icons.dns),
+  (label: '终端', icon: Icons.terminal_outlined, selected: Icons.terminal),
+  (label: '文件', icon: Icons.folder_outlined, selected: Icons.folder),
+  (label: '助手', icon: Icons.code, selected: Icons.code),
+  (
+    label: '管理',
+    icon: Icons.monitor_heart_outlined,
+    selected: Icons.monitor_heart,
+  ),
+];
 
 class CandidateHome extends StatefulWidget {
   const CandidateHome({super.key});
@@ -27,6 +40,8 @@ class _CandidateHomeState extends State<CandidateHome> {
   final _vault = CredentialVault();
   late final _workspace = ssh.SshWorkspace(_store, _vault);
   final _jumpHosts = <Profile>[];
+  final _serverSearch = TextEditingController();
+  final _serverScroll = ScrollController();
   final _visited = <int>{0};
   Profile? _target;
   ssh.VerifiedConnection? _connection;
@@ -121,6 +136,8 @@ class _CandidateHomeState extends State<CandidateHome> {
     _lifecycle.setMethodCallHandler(null);
     _workspace.removeListener(_changedConnection);
     _workspace.dispose();
+    _serverSearch.dispose();
+    _serverScroll.dispose();
     super.dispose();
   }
 
@@ -465,6 +482,9 @@ class _CandidateHomeState extends State<CandidateHome> {
   @override
   Widget build(BuildContext context) {
     final connection = _connection;
+    final size = MediaQuery.sizeOf(context);
+    final keyboardHeight = MediaQuery.viewInsetsOf(context).bottom;
+    final useRail = size.width >= 760 && keyboardHeight == 0;
     return Scaffold(
       appBar: AppBar(
         title: Text(switch (_selected) {
@@ -506,205 +526,287 @@ class _CandidateHomeState extends State<CandidateHome> {
       ),
       body: SafeArea(
         top: false,
-        child: IndexedStack(
-          index: _selected,
+        child: Row(
           children: [
-            ExcludeFocus(excluding: _selected != 0, child: _servers(context)),
-            if (connection != null && _visited.contains(1))
-              ExcludeFocus(
-                excluding: _selected != 1,
-                child: TerminalPage(
-                  key: ObjectKey(connection),
-                  connection: connection,
-                  visible: _selected == 1,
-                ),
+            if (useRail)
+              NavigationRail(
+                selectedIndex: _selected,
+                onDestinationSelected: _switch,
+                labelType: NavigationRailLabelType.all,
+                scrollable: true,
+                destinations: [
+                  for (final destination in _destinations)
+                    NavigationRailDestination(
+                      icon: Icon(destination.icon),
+                      selectedIcon: Icon(destination.selected),
+                      label: Text(destination.label),
+                    ),
+                ],
               )
             else
               const SizedBox.shrink(),
-            if (connection != null && _visited.contains(2))
-              ExcludeFocus(
-                excluding: _selected != 2,
-                child: FileBrowserPage(
-                  key: ObjectKey(connection),
-                  connection: connection,
-                  onDirectoryState: (state) {
-                    if (identical(_connection, connection)) _directory = state;
-                  },
-                  onDownloadState: (state) {
-                    if (identical(_connection, connection)) _download = state;
-                  },
-                ),
-              )
-            else
-              const SizedBox.shrink(),
-            if (_visited.contains(3))
-              ExcludeFocus(
-                excluding: _selected != 3,
-                child: CommandAssistantPage(connection: connection),
-              )
-            else
-              const SizedBox.shrink(),
-            if (connection != null && _visited.contains(4))
-              ExcludeFocus(
-                excluding: _selected != 4,
-                child: ManagementPage(
-                  key: ObjectKey(connection),
-                  connection: connection,
-                ),
-              )
-            else
-              const SizedBox.shrink(),
+            Expanded(
+              child: IndexedStack(
+                index: _selected,
+                children: [
+                  ExcludeFocus(excluding: _selected != 0, child: _servers(context)),
+                  if (connection != null && _visited.contains(1))
+                    ExcludeFocus(
+                      excluding: _selected != 1,
+                      child: TerminalPage(
+                        key: ObjectKey(connection),
+                        connection: connection,
+                        visible: _selected == 1,
+                      ),
+                    )
+                  else
+                    const SizedBox.shrink(),
+                  if (connection != null && _visited.contains(2))
+                    ExcludeFocus(
+                      excluding: _selected != 2,
+                      child: FileBrowserPage(
+                        key: ObjectKey(connection),
+                        connection: connection,
+                        onDirectoryState: (state) {
+                          if (identical(_connection, connection)) _directory = state;
+                        },
+                        onDownloadState: (state) {
+                          if (identical(_connection, connection)) _download = state;
+                        },
+                      ),
+                    )
+                  else
+                    const SizedBox.shrink(),
+                  if (_visited.contains(3))
+                    ExcludeFocus(
+                      excluding: _selected != 3,
+                      child: CommandAssistantPage(connection: connection),
+                    )
+                  else
+                    const SizedBox.shrink(),
+                  if (connection != null && _visited.contains(4))
+                    ExcludeFocus(
+                      excluding: _selected != 4,
+                      child: ManagementPage(
+                        key: ObjectKey(connection),
+                        connection: connection,
+                      ),
+                    )
+                  else
+                    const SizedBox.shrink(),
+                ],
+              ),
+            ),
           ],
         ),
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _selected,
-        onDestinationSelected: _switch,
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.dns_outlined), label: '服务器'),
-          NavigationDestination(icon: Icon(Icons.terminal), label: '终端'),
-          NavigationDestination(icon: Icon(Icons.folder_outlined), label: '文件'),
-          NavigationDestination(icon: Icon(Icons.code), label: '助手'),
-          NavigationDestination(
-            icon: Icon(Icons.monitor_heart_outlined),
-            label: '管理',
-          ),
-        ],
-      ),
+      bottomNavigationBar: useRail || keyboardHeight > 0
+          ? null
+          : NavigationBar(
+              selectedIndex: _selected,
+              onDestinationSelected: _switch,
+              destinations: [
+                for (final destination in _destinations)
+                  NavigationDestination(
+                    icon: Icon(destination.icon),
+                    selectedIcon: Icon(destination.selected),
+                    label: destination.label,
+                  ),
+              ],
+            ),
     );
   }
 
   Widget _servers(BuildContext context) {
-    if (_loading)
+    if (_loading) {
       return const Center(
         child: CircularProgressIndicator(semanticsLabel: '正在读取服务器配置'),
       );
+    }
+    final theme = Theme.of(context);
     final status = _stateLabel(_workspace.state);
     final challenge = _workspace.challenge;
     final error = _workspace.error;
     final target = _target;
-    final hopCount = _jumpHosts.length + 1;
     final activeHop = _dialing ? _workspace.activeHopNumber : null;
-    final color = Theme.of(context).colorScheme;
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        Semantics(
-          liveRegion: true,
-          child: Text(
-            _message ??
-                (error == null
-                    ? activeHop == null
-                          ? status
-                          : '$status · 第 $activeHop / $hopCount 跳'
-                    : _errorLabel(error)),
-          ),
-        ),
-        if (_busy || _dialing)
-          const Padding(
-            padding: EdgeInsets.only(top: 8),
-            child: LinearProgressIndicator(),
-          ),
-        if (!_storageReady)
-          TextButton(
-            onPressed: _busy || _dialing ? null : _load,
-            child: const Text('重新读取'),
-          ),
-        if (_storageReady) ...[
-          if (_store.pendingCredentialDeletes.isNotEmpty)
-            TextButton(
-              onPressed: _locked ? null : _retryCredentialCleanup,
-              child: const Text('重试清理已移除服务器的凭据'),
-            ),
-          if (challenge != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Card(
-                color: color.errorContainer,
-                child: ListTile(
-                  title: Text(
-                    challenge.previous == null ? '等待主机公钥核对' : '主机公钥变更，连接已阻止',
-                  ),
-                  subtitle: Text(endpointLabel(challenge.endpoint)),
-                  trailing: TextButton(
-                    onPressed: _busy ? null : () => _checkTrust(challenge),
-                    child: const Text('核对'),
-                  ),
+    final query = _serverSearch.text.trim().toLowerCase();
+    final profiles = _store.profiles;
+    final visible = query.isEmpty
+        ? profiles
+        : profiles.where((profile) {
+            return [profile.name, profile.group, profile.targetLabel]
+                .any((field) => field.toLowerCase().contains(query));
+          }).toList();
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 800),
+        child: CustomScrollView(
+          controller: _serverScroll,
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          slivers: [
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (challenge != null && _storageReady) ...[
+                      WorkspaceNotice(
+                        attention: true,
+                        icon: Icons.gpp_maybe_outlined,
+                        message: challenge.previous == null
+                            ? '等待主机公钥核对'
+                            : '主机公钥变更，连接已阻止',
+                        description: endpointLabel(challenge.endpoint),
+                        action: FilledButton(
+                          onPressed: _busy ? null : () => _checkTrust(challenge),
+                          child: const Text('核对主机公钥'),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    if (_message != null || error != null || !_storageReady) ...[
+                      WorkspaceNotice(
+                        icon: error != null || !_storageReady
+                            ? Icons.error_outline
+                            : Icons.info_outline,
+                        attention: error != null || !_storageReady,
+                        message: _message ?? (error == null ? status : _errorLabel(error)),
+                        action: _storageReady
+                            ? null
+                            : TextButton(
+                                onPressed: _busy || _dialing ? null : _load,
+                                child: const Text('重新读取'),
+                              ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    if (_busy || _dialing)
+                      const LinearProgressIndicator(semanticsLabel: '操作进行中'),
+                    if (_storageReady) ...[
+                      if (_store.pendingCredentialDeletes.isNotEmpty)
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: TextButton(
+                            onPressed: _locked ? null : _retryCredentialCleanup,
+                            child: const Text('重试清理已移除服务器的凭据'),
+                          ),
+                        ),
+                      if (target != null) ...[
+                        _connectionPanel(
+                          context,
+                          target,
+                          activeHop == null ? status : '$status · 第 $activeHop / ${_jumpHosts.length + 1} 跳',
+                        ),
+                        const SizedBox(height: 24),
+                      ],
+                      Semantics(
+                        header: true,
+                        child: Text('服务器', style: theme.textTheme.titleLarge),
+                      ),
+                      const SizedBox(height: 8),
+                      if (profiles.isNotEmpty) ...[
+                        TextField(
+                          controller: _serverSearch,
+                          onChanged: (_) => setState(() {}),
+                          textInputAction: TextInputAction.search,
+                          decoration: InputDecoration(
+                            labelText: '搜索名称、分组或地址',
+                            prefixIcon: const Icon(Icons.search),
+                            suffixIcon: _serverSearch.text.isEmpty
+                                ? null
+                                : IconButton(
+                                    tooltip: '清除服务器搜索',
+                                    onPressed: () => setState(_serverSearch.clear),
+                                    icon: const Icon(Icons.clear),
+                                  ),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                      ],
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          if (profiles.isNotEmpty)
+                            FilledButton.tonalIcon(
+                              onPressed: _locked ? null : _add,
+                              icon: const Icon(Icons.add),
+                              label: const Text('添加服务器'),
+                            ),
+                          TextButton.icon(
+                            onPressed: _locked ? null : _import,
+                            icon: const Icon(Icons.file_open_outlined),
+                            label: const Text('导入配置'),
+                          ),
+                          if (profiles.isNotEmpty)
+                            TextButton.icon(
+                              onPressed: _locked ? null : _export,
+                              icon: const Icon(Icons.save_alt),
+                              label: const Text('导出配置'),
+                            ),
+                        ],
+                      ),
+                      if (profiles.isEmpty)
+                        WorkspaceEmptyState(
+                          icon: Icons.dns_outlined,
+                          title: '尚未添加服务器',
+                          description: '添加目标后录入凭据，首次连接时核对主机公钥。',
+                          action: FilledButton.icon(
+                            onPressed: _locked ? null : _add,
+                            icon: const Icon(Icons.add),
+                            label: const Text('添加服务器'),
+                          ),
+                        )
+                      else if (visible.isEmpty)
+                        const WorkspaceEmptyState(
+                          icon: Icons.search,
+                          title: '没有匹配的服务器',
+                        ),
+                    ],
+                  ],
                 ),
               ),
             ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              FilledButton.tonalIcon(
-                onPressed: _locked ? null : _add,
-                icon: const Icon(Icons.add),
-                label: const Text('添加服务器'),
+            if (_storageReady)
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                sliver: SliverList(
+                  delegate: SliverChildBuilderDelegate(
+                    (context, index) => _serverRow(visible[index]),
+                    childCount: visible.length,
+                  ),
+                ),
               ),
-              OutlinedButton.icon(
-                onPressed: _locked ? null : _import,
-                icon: const Icon(Icons.file_open_outlined),
-                label: const Text('导入配置'),
-              ),
-              OutlinedButton.icon(
-                onPressed: _locked || _store.profiles.isEmpty ? null : _export,
-                icon: const Icon(Icons.save_alt),
-                label: const Text('导出配置'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          if (_store.profiles.isEmpty) const Text('添加服务器并录入凭据，然后核对主机公钥。'),
-          for (final profile in _store.profiles)
-            ListTile(
-              title: Text(profile.name),
-              subtitle: Text(
-                [
-                  if (profile.group.isNotEmpty) profile.group,
-                  profile.targetLabel,
-                ].join(' · '),
-              ),
-              selected: target == profile,
-              leading: Icon(
-                target == profile
-                    ? Icons.radio_button_checked
-                    : Icons.radio_button_off,
-              ),
-              onTap: _locked
-                  ? null
-                  : () => setState(() {
-                      if (_target?.endpoint != profile.endpoint)
-                        _workspace.disconnect();
-                      _target = profile;
-                      _jumpHosts.removeWhere(
-                        (hop) => hop.endpoint == profile.endpoint,
-                      );
-                      _message = null;
-                    }),
-              trailing: PopupMenuButton<String>(
-                enabled: !_locked,
-                tooltip: '${profile.name} 的本地配置操作',
-                onSelected: (action) => switch (action) {
-                  'credential' => _saveCredential(profile),
-                  'rename' => _rename(profile),
-                  _ => _remove(profile),
-                },
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'rename', child: Text('编辑名称与分组')),
-                  PopupMenuItem(value: 'credential', child: Text('录入或更换凭据')),
-                  PopupMenuItem(value: 'remove', child: Text('移除服务器和凭据')),
-                ],
-              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _connectionPanel(BuildContext context, Profile target, String status) {
+    final theme = Theme.of(context);
+    return WorkspacePanel(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(
+              header: true,
+              child: Text('连接路径', style: theme.textTheme.titleMedium),
             ),
-          if (target != null) ...[
-            const SizedBox(height: 16),
-            Text('连接路径', style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 4),
+            Semantics(
+              liveRegion: true,
+              child: Text(status, style: theme.textTheme.bodyMedium),
+            ),
+            const SizedBox(height: 8),
             for (final (index, hop) in _jumpHosts.indexed)
               ListTile(
+                contentPadding: EdgeInsets.zero,
                 title: Text(hop.name),
-                subtitle: Text(hop.targetLabel),
+                subtitle: Text('第 ${index + 1} 跳 · ${hop.targetLabel}'),
                 leading: const Icon(Icons.alt_route),
                 trailing: PopupMenuButton<String>(
                   enabled: !_locked,
@@ -727,30 +829,90 @@ class _CandidateHomeState extends State<CandidateHome> {
                 ),
               ),
             ListTile(
+              contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.flag_outlined),
               title: Text(target.name),
               subtitle: Text(target.targetLabel),
             ),
+            const SizedBox(height: 8),
             Wrap(
               spacing: 8,
               runSpacing: 8,
               children: [
-                OutlinedButton(
-                  onPressed: _locked || _jumpHosts.length >= 4
-                      ? null
-                      : _addJump,
-                  child: const Text('追加跳板'),
-                ),
-                FilledButton.icon(
-                  onPressed: _locked ? null : _connect,
-                  icon: const Icon(Icons.link),
-                  label: Text(_connection == null ? '连接' : '已连接'),
-                ),
+                if (_connection != null)
+                  FilledButton.icon(
+                    onPressed: () => _switch(1),
+                    icon: const Icon(Icons.terminal),
+                    label: const Text('打开终端'),
+                  )
+                else if (!_dialing)
+                  FilledButton.icon(
+                    onPressed: _locked ? null : _connect,
+                    icon: const Icon(Icons.link),
+                    label: const Text('连接'),
+                  ),
+                if (_connection != null || _dialing)
+                  OutlinedButton.icon(
+                    onPressed: _workspace.disconnect,
+                    icon: const Icon(Icons.link_off),
+                    label: Text(_dialing ? '取消连接' : '断开连接'),
+                  )
+                else
+                  OutlinedButton(
+                    onPressed: _locked || _jumpHosts.length >= 4 ? null : _addJump,
+                    child: const Text('追加跳板'),
+                  ),
               ],
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  void _selectProfile(Profile profile) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      if (_target?.endpoint != profile.endpoint) _workspace.disconnect();
+      _target = profile;
+      _jumpHosts.removeWhere((hop) => hop.endpoint == profile.endpoint);
+      _message = null;
+    });
+    _serverScroll.jumpTo(0);
+  }
+
+  Widget _serverRow(Profile profile) {
+    return ListTile(
+      key: ValueKey(profile.id),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      selectedTileColor: Theme.of(context).colorScheme.secondaryContainer,
+      title: Text(profile.name),
+      subtitle: Text(
+        [
+          if (profile.group.isNotEmpty) profile.group,
+          profile.targetLabel,
+        ].join(' · '),
+      ),
+      selected: _target == profile,
+      leading: Icon(_target == profile ? Icons.check_circle_outline : Icons.dns_outlined),
+      onTap: _locked
+          ? null
+          : () => _selectProfile(profile),
+      trailing: PopupMenuButton<String>(
+        enabled: !_locked,
+        tooltip: '${profile.name} 的本地配置操作',
+        onSelected: (action) => switch (action) {
+          'credential' => _saveCredential(profile),
+          'rename' => _rename(profile),
+          _ => _remove(profile),
+        },
+        itemBuilder: (_) => const [
+          PopupMenuItem(value: 'rename', child: Text('编辑名称与分组')),
+          PopupMenuItem(value: 'credential', child: Text('录入或更换凭据')),
+          PopupMenuItem(value: 'remove', child: Text('移除服务器和凭据')),
         ],
-      ],
+      ),
     );
   }
 }

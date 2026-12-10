@@ -217,6 +217,7 @@ class ReadOnlyFiles {
           !_connection.isActive) {
         return 'cancelled';
       }
+      progress(0, size);
       return await _withChannel(const Duration(seconds: 120), (
         client,
         generation,
