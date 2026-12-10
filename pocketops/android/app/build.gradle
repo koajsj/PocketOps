@@ -38,3 +38,5 @@ kotlin {
 flutter {
     source '../..'
 }
+
+apply from: rootProject.file('../ci/gradle-runtime-evidence.gradle')

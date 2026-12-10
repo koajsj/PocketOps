@@ -118,23 +118,47 @@ if maven_lock.is_file():
     build = json.loads(metadata.read_text())
     build["mavenLockSha256"] = hashlib.sha256(maven_lock.read_bytes()).hexdigest()
     metadata.write_text(json.dumps(build, indent=2) + "\n")
-maven = set()
-for graph in out.glob("*-runtime-classpath.txt"):
-    for line in graph.read_text().splitlines():
-        if " FAILED" in line:
-            raise SystemExit(f"Gradle did not resolve the full graph: {graph.name}")
-        node = re.search(r"(?:\+---|\\---) (\S+):(\S+):([^()\s]+)(?: -> ([^()\s]+))?", line)
-        if node:
-            group, name, requested, resolved = node.groups()
-            if resolved and ":" in resolved:
-                group, name, resolved = resolved.split(":", 2)
-            maven.add((group, name, resolved or requested))
-for group, name, version in sorted(maven):
-    components.append({
-        "type": "library", "group": group, "name": name, "version": version,
-        "purl": f"pkg:maven/{group}/{name}@{version}",
-        "bom-ref": f"pkg:maven/{group}/{name}@{version}",
-    })
+maven = {}
+maven_edges = {}
+maven_artifacts = {}
+maven_direct = set()
+if maven_lock.is_file():
+    for mode in ("debug", "release"):
+        graph = json.loads((out / f"{mode}-maven-evidence.json").read_text())
+        locked_refs = set()
+        for line in maven_lock.read_text().splitlines():
+            if line.startswith(("#", "empty=")):
+                continue
+            coordinate, configurations = line.split("=", 1)
+            if f"{mode}RuntimeClasspath" in configurations.split(","):
+                group, name, version = coordinate.split(":")
+                locked_refs.add(f"pkg:maven/{group}/{name}@{version}")
+        actual = {component["ref"] for component in graph["modules"]}
+        if locked_refs != actual:
+            raise SystemExit(f"Actual {mode} resolution differs from the Gradle lock")
+        maven_direct.update(graph["direct"])
+        for component in graph["modules"]:
+            ref = component["ref"]
+            maven[ref] = component
+            maven_edges.setdefault(ref, set()).update(component["dependsOn"])
+        for artifact in graph["artifacts"]:
+            maven_artifacts.setdefault(artifact["ref"], set()).add(
+                (artifact["filename"], artifact["sha256"])
+            )
+    dependencies[0]["dependsOn"] = sorted(set(dependencies[0]["dependsOn"]) | maven_direct)
+    dependencies.extend({"ref": ref, "dependsOn": sorted(edges)}
+                        for ref, edges in sorted(maven_edges.items()))
+    for ref, component in sorted(maven.items()):
+        components.append({
+            "type": "library", "group": component["group"], "name": component["name"],
+            "version": component["version"], "purl": ref, "bom-ref": ref,
+            "properties": [
+                {"name": "pocketops:maven:dependency",
+                 "value": "direct" if ref in maven_direct else "transitive"},
+                *({"name": "pocketops:maven:artifact-sha256:" + name, "value": digest}
+                  for name, digest in sorted(maven_artifacts.get(ref, set()))),
+            ],
+        })
 (out / "sbom.cdx.json").write_text(json.dumps({
     "bomFormat": "CycloneDX", "specVersion": "1.5", "version": 1,
     "metadata": {"component": {"name": "PocketOps Android", "type": "application",

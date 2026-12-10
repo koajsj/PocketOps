@@ -1,0 +1,94 @@
+import groovy.json.JsonOutput
+import java.security.DigestInputStream
+import java.security.MessageDigest
+import java.util.zip.ZipFile
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.result.ResolvedDependencyResult
+import org.gradle.api.artifacts.result.UnresolvedDependencyResult
+
+String componentRef(ModuleComponentIdentifier component) {
+    "pkg:maven/${component.group}/${component.module}@${component.version}"
+}
+
+String sha256(InputStream input) {
+    def digest = MessageDigest.getInstance('SHA-256')
+    new DigestInputStream(input, digest).transferTo(OutputStream.nullOutputStream())
+    HexFormat.of().formatHex(digest.digest())
+}
+
+tasks.register('pocketopsRuntimeEvidence') {
+    description = 'Capture the real locked runtime edges, artifact hashes, and root notices'
+    doLast {
+        def output = new File(providers.environmentVariable('POCKETOPS_OUTPUT').get())
+        ['debug', 'release'].each { mode ->
+            def runtime = configurations.named("${mode}RuntimeClasspath").get()
+            def result = runtime.incoming.resolutionResult
+            if (result.allDependencies.any { it instanceof UnresolvedDependencyResult }) {
+                throw new GradleException("Unresolved ${mode} runtime dependency")
+            }
+            def refs = { dependencies ->
+                dependencies.findAll { dependency ->
+                    dependency instanceof ResolvedDependencyResult &&
+                        !dependency.constraint &&
+                        dependency.selected.id instanceof ModuleComponentIdentifier
+                }.collect { dependency ->
+                    componentRef(dependency.selected.id)
+                }.unique().sort()
+            }
+            def modules = result.allComponents.findAll { it.id instanceof ModuleComponentIdentifier }.collect {
+                [
+                    ref: componentRef(it.id),
+                    group: it.id.group,
+                    name: it.id.module,
+                    version: it.id.version,
+                    dependsOn: refs(it.dependencies)
+                ]
+            }.sort { it.ref }
+            def artifacts = runtime.incoming.artifacts.artifacts.collect { artifact ->
+                def component = artifact.id.componentIdentifier
+                if (!(component instanceof ModuleComponentIdentifier)) {
+                    throw new GradleException('A runtime artifact has no reviewed Maven coordinate')
+                }
+                def file = artifact.file
+                def notices = []
+                if (file.name.endsWith('.jar') || file.name.endsWith('.aar')) {
+                    new ZipFile(file).withCloseable { archive ->
+                        archive.entries().each { entry ->
+                            if (!entry.directory && entry.name ==~ /(?i)(?:META-INF\/)?(?:LICEN[CS]E|NOTICE|COPYING)(?:[._-][^\/]+)?/) {
+                                if (entry.size < 0 || entry.size > 2 * 1024 * 1024) {
+                                    throw new GradleException("Oversized notice for ${componentRef(component)}")
+                                }
+                                byte[] content = archive.getInputStream(entry).withCloseable {
+                                    it.readNBytes(2 * 1024 * 1024 + 1)
+                                }
+                                if (content.length != entry.size) {
+                                    throw new GradleException("Incomplete notice for ${componentRef(component)}")
+                                }
+                                notices.add([
+                                    name: entry.name,
+                                    sha256: new ByteArrayInputStream(content).withCloseable { sha256(it) },
+                                    text: new String(content, 'UTF-8')
+                                ])
+                            }
+                        }
+                    }
+                }
+                [
+                    ref: componentRef(component),
+                    filename: file.name,
+                    size: file.length(),
+                    sha256: file.withInputStream { sha256(it) },
+                    notices: notices.sort { it.name }
+                ]
+            }.sort { [it.ref, it.filename].join('/') }
+            def graph = [
+                mode: mode,
+                direct: refs(result.rootComponent.get().dependencies),
+                modules: modules,
+                artifacts: artifacts
+            ]
+            new File(output, "${mode}-maven-evidence.json").text =
+                JsonOutput.prettyPrint(JsonOutput.toJson(graph)) + '\n'
+        }
+    }
+}

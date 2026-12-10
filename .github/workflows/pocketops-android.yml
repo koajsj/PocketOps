@@ -170,6 +170,7 @@ jobs:
           done
           (cd pocketops/android && "${gradle[@]}" :app:buildEnvironment) \
             > "$POCKETOPS_OUTPUT/gradle-build-environment.txt"
+          (cd pocketops/android && "${gradle[@]}" :app:pocketopsRuntimeEvidence)
           python3 pocketops/ci/inventory.py "$POCKETOPS_OUTPUT"
           bash pocketops/ci/build-android.sh debug
           git diff --exit-code -- pocketops/pubspec.lock pocketops/android/app/gradle.lockfile
@@ -331,7 +332,7 @@ jobs:
           python3 pocketops/ci/verify-apk.py "$apk" "$version" "$code" "$output"
           python3 pocketops/ci/review-apk-closure.py "$output/$(basename "${apk%.apk}").json"
           cp "$apk" "$output/"
-          cp "$input"/{build-metadata.json,pubspec.lock,gradle.lockfile,pub-dependencies.json,*-runtime-classpath.txt,gradle-build-environment.txt} "$output/"
+          cp "$input"/{build-metadata.json,pubspec.lock,gradle.lockfile,pub-dependencies.json,*-runtime-classpath.txt,*-maven-evidence.json,gradle-build-environment.txt} "$output/"
           cp "$input/pocketops-corresponding-source.tar.gz" "$output/"
           tar -xOf "$output/pocketops-corresponding-source.tar.gz" pocketops-corresponding-source/SOURCE_MANIFEST.sha256 > "$output/SOURCE_MANIFEST.sha256"
           cp "$RUNNER_TEMP/pocketops-ssh-verification/pocketops-ssh-verification.txt" "$output/"
