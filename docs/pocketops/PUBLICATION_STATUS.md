@@ -7,7 +7,7 @@
 | 单一发布路线 | CLEARED | 唯一发布分支为 GitHub `flutter-release`，独立根为 `d98b1d837555ed204fd88c1fb03af5783870a470`。详见 [上游归属](UPSTREAM_PROVENANCE.md) |
 | 历史 ELF Git 排除 | CLEARED / EXCLUDED | 以 Git blob ID、SHA-256 和源码清单对账。准确的二进制对应源仍待取证，真实 APK 路径和 ELF 待远端核验。详见 [ELF 报告](BINARY_PROVENANCE.md) |
 | 历史 48 项 | EXCLUDED | 48 条逐项排除。未知的上游权利记录仍为 NEEDS_EVIDENCE。详见 [许可矩阵](legacy-license-dispositions.csv) |
-| Android 声明范围 | PARTIAL | 原有安全和主要产品调用链的源码保留。当前是 Flutter + Dart SSH + Kotlin 平台桥。Pub 已用 GitHub 托管解析结果锁定。与最终 APK 对应的完整 Android 许可闭包仍需复核。详见 [Android 闭包](ANDROID_DEPENDENCY_CLOSURE.md) |
+| Android 声明范围 | PARTIAL | 原有安全和主要产品调用链的源码保留。当前是 Flutter + Dart SSH + Kotlin 平台桥。Pub 与 Maven 运行时已用 GitHub 托管解析结果锁定。与最终 APK 对应的完整 Android 许可闭包仍需复核。详见 [Android 闭包](ANDROID_DEPENDENCY_CLOSURE.md) |
 | Rust / FRB | EXCLUDED | Android 功能沿 Flutter/Dart SSH 与 Kotlin 平台桥实现。生产入口与构建声明没有 Rust/FRB 调用链。 |
 | 第三方许可与对应源码 | PARTIAL / BLOCKED | 本地固定许可、原文和归属已提供，dartssh2 已逐文件嵌入。缺实际解析的完整第三方来源、审核通知、SBOM 与对应源码记录。详见 [许可](LICENSE_COMPLIANCE.md) |
 | 远端工作流 | PARTIAL / NOT_VERIFIED | GitHub 托管运行已启动。分支 job 保留检查报告和证据，标签运行受完整合规和安全门槛约束。详见 [远端流程](SOURCE_BUNDLE.md) |
@@ -23,7 +23,7 @@
 
 - 独立 Git 对象检查和 dartssh2 源码校验覆盖 91 个固定文件。源码快照曾对同一提交组装两次，检查归档 SHA-256 与全部 169 个清单条目。发布用对应源码另行组装并绑定最终 APK。
 - GitHub 第一次推送的工作流未创建 job。修复 GitHub Actions 上下文后，源码检查通过。首次完整运行取得 Pub 图，并发现 Dart 语法、终端 UTF-8 流类型和 Gradle 初始 ABI 锁不一致。[首轮远端日志](https://github.com/koajsj/PocketOps/actions/runs/48479304570)。
-- 后续运行采用 xterm 已使用的 Material UI 1.13.0，锁定版本和归档摘要同远端解析报告。Dart 分析通过，格式补丁从远端回填。两跳 SSH 四种拒绝场景已测得被阻断跳的凭据读取请求和服务端认证请求均为零。错误密码重复请求和回放检查失败已纳入下一次远端复核。[后续远端日志](https://github.com/koajsj/PocketOps/actions/runs/48480524318)。
+- 后续运行采用 xterm 已使用的 Material UI 1.13.0，锁定版本和归档摘要同远端解析报告。Dart 分析通过，格式补丁从远端回填。Maven 解析和 ABI 锁已对齐，修复了 Kotlin 生命周期通道与 FlutterActivity 同名成员的编译冲突。两跳 SSH 四种拒绝场景已测得被阻断跳的凭据读取请求和服务端认证请求均为零。错误密码重复请求和回放检查失败已纳入下一次远端复核。[后续远端日志](https://github.com/koajsj/PocketOps/actions/runs/48480524318)。
 - 这些运行的凭据统计来自生产 Dart 注入边界及真实 OpenSSH 服务端计数。Android 原生 Keystore、模拟器与物理设备须报告其各自的执行证据。
 
 ## 发布门槛

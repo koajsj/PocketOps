@@ -14,7 +14,7 @@ class MainActivity : FlutterActivity() {
     private lateinit var vault: CredentialVault
     private lateinit var local: LocalProfiles
     private lateinit var documents: DownloadDocuments
-    private lateinit var lifecycle: MethodChannel
+    private lateinit var lifecycleChannel: MethodChannel
     private var afterResume: (() -> Unit)? = null
 
     internal var isResumedForLocalOperations = false
@@ -40,7 +40,7 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
-        lifecycle = MethodChannel(messenger, "dev.pocketops.candidate/lifecycle")
+        lifecycleChannel = MethodChannel(messenger, "dev.pocketops.candidate/lifecycle")
         local = LocalProfiles(this)
         vault = CredentialVault(this)
         documents = DownloadDocuments(this)
@@ -83,7 +83,7 @@ class MainActivity : FlutterActivity() {
     private fun closeWorkspace() {
         if (::vault.isInitialized) vault.cancelPending()
         if (::documents.isInitialized) documents.suspendOperation()
-        if (::lifecycle.isInitialized) lifecycle.invokeMethod("background", null)
+        if (::lifecycleChannel.isInitialized) lifecycleChannel.invokeMethod("background", null)
     }
 
     @Deprecated("Uses Android system UI for device authorization and scoped documents.")
