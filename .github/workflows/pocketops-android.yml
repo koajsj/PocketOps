@@ -27,14 +27,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Fetch the independent publication branch history
-        run: |
-          set -euo pipefail
-          history=()
-          if [[ "$(git rev-parse --is-shallow-repository)" == true ]]; then
-            history+=(--unshallow)
-          fi
-          git fetch "${history[@]}" --no-tags origin \
-            refs/heads/flutter-release:refs/remotes/origin/flutter-release
+        run: bash pocketops/ci/fetch-publication-history.sh
       - name: Review tracked source and Android policy
         run: |
           git diff --check "$(git rev-list --max-parents=0 HEAD)" HEAD
@@ -151,6 +144,8 @@ jobs:
           java-version: '21.0.10'
       - run: bash pocketops/ci/toolchain.sh flutter
       - run: bash pocketops/ci/toolchain.sh android
+      - name: Fetch the source archive history
+        run: bash pocketops/ci/fetch-publication-history.sh
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: pocketops-pub-audit
@@ -332,6 +327,7 @@ jobs:
           apk="$input/pocketops-debug-signed.apk"
           if [[ "$RELEASE_SIGNED" == true ]]; then apk="$input/pocketops-release-signed.apk"; fi
           python3 pocketops/ci/verify-apk.py "$apk" "$version" "$code" "$output"
+          python3 pocketops/ci/review-apk-closure.py "$output/$(basename "${apk%.apk}").json"
           cp "$apk" "$output/"
           cp "$input"/{build-metadata.json,pubspec.lock,gradle.lockfile,pub-dependencies.json,*-runtime-classpath.txt,gradle-build-environment.txt} "$output/"
           cp "$input/pocketops-corresponding-source.tar.gz" "$output/"

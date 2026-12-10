@@ -27,6 +27,26 @@ packages = {
     item["name"]: item for item in pub["packages"]
     if item["kind"] != "root"
 }
+root_package = next(item for item in pub["packages"] if item["kind"] == "root")
+direct_main = set(root_package["directDependencies"])
+direct_dev = set(root_package["devDependencies"])
+runtime = set()
+pending = list(direct_main)
+while pending:
+    name = pending.pop()
+    if name not in runtime:
+        runtime.add(name)
+        pending.extend(packages[name].get("dependencies", []))
+
+def pub_ref(name):
+    return f"pkg:pub/{name}@{packages[name]['version']}"
+
+app_ref = f"pkg:generic/pocketops@{root_package['version']}"
+dependencies = [
+    {"ref": app_ref, "dependsOn": sorted(map(pub_ref, direct_main | direct_dev))},
+    *({"ref": pub_ref(name), "dependsOn": sorted(map(pub_ref, item.get("dependencies", [])))}
+      for name, item in sorted(packages.items())),
+]
 components = []
 notices = []
 for package in json.loads(config.read_text())["packages"]:
@@ -55,7 +75,21 @@ for package in json.loads(config.read_text())["packages"]:
         notices.append(f"--- {name} {version} / {path.name} ---\n{path.read_text(errors='replace')}")
     components.append({
         "type": "library", "name": name, "version": version,
-        "purl": f"pkg:pub/{name}@{version}",
+        "purl": pub_ref(name), "bom-ref": pub_ref(name),
+        "scope": "required" if name in runtime else "excluded",
+        "properties": [
+            {"name": "pocketops:pub:dependency",
+             "value": ("direct-main" if name in direct_main else
+                       "direct-dev" if name in direct_dev else
+                       "transitive-main" if name in runtime else "transitive-dev")},
+            {"name": "pocketops:pub:origin", "value": locked["source"]},
+            *({"name": "pocketops:license-file-sha256:" + path.name,
+               "value": hashlib.sha256(path.read_bytes()).hexdigest()}
+              for path in license_files),
+        ],
+        "externalReferences": ([{"type": "distribution",
+                                 "url": f"https://pub.dev/api/archives/{name}-{version}.tar.gz"}]
+                               if locked["source"] == "hosted" else []),
     })
 
 (out / "third-party-pub-notices.txt").write_text("\n\n".join(notices) + "\n")
@@ -99,10 +133,13 @@ for group, name, version in sorted(maven):
     components.append({
         "type": "library", "group": group, "name": name, "version": version,
         "purl": f"pkg:maven/{group}/{name}@{version}",
+        "bom-ref": f"pkg:maven/{group}/{name}@{version}",
     })
 (out / "sbom.cdx.json").write_text(json.dumps({
     "bomFormat": "CycloneDX", "specVersion": "1.5", "version": 1,
-    "metadata": {"component": {"name": "PocketOps Android", "type": "application"}},
+    "metadata": {"component": {"name": "PocketOps Android", "type": "application",
+                               "bom-ref": app_ref, "purl": app_ref, "version": root_package["version"]}},
     "components": sorted(components, key=lambda item: item["purl"]),
+    "dependencies": dependencies,
     "compositions": [{"aggregate": "incomplete"}],
 }, indent=2) + "\n")
