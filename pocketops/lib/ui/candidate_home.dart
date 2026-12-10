@@ -52,6 +52,7 @@ class _CandidateHomeState extends State<CandidateHome> {
   int _selected = 0;
   FileViewState _directory = FileViewState.idle;
   FileViewState _download = FileViewState.idle;
+  VoidCallback? _filePreviewBack;
 
   @override
   void initState() {
@@ -113,6 +114,7 @@ class _CandidateHomeState extends State<CandidateHome> {
       }
       if (_connection != updated) {
         _connection = updated;
+        _filePreviewBack = null;
         _directory = FileViewState.idle;
         if (updated == null && _download == FileViewState.publishing) {
           _download = FileViewState.unknown;
@@ -261,6 +263,34 @@ class _CandidateHomeState extends State<CandidateHome> {
     _message = await _clearRemovedCredentials()
         ? '已清理移除服务器留下的凭据。'
         : '仍有凭据待清理。请检查设备存储后重试。';
+  });
+
+  Future<void> _clearUnusedTrust() => _localChange(() async {
+    final unused = _store.unusedTrust;
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('清理未使用的主机信任？'),
+        content: Text(
+          '会移除 ${unused.length} 项已无服务器配置引用的主机公钥。'
+          '将来重新添加这些端点时，需要再次通过独立渠道核对公钥。',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('清理'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirm != true) return;
+    _workspace.dismissChallenge();
+    await _store.clearUnusedTrust();
+    _message = '已清理未使用的主机信任。';
   });
 
   Future<void> _import() => _localChange(() async {
@@ -483,7 +513,13 @@ class _CandidateHomeState extends State<CandidateHome> {
   Widget build(BuildContext context) => PopScope<void>(
     canPop: _selected == 0,
     onPopInvokedWithResult: (didPop, _) {
-      if (!didPop && _selected != 0) _switch(0);
+      if (didPop || _selected == 0) return;
+      final close = _selected == 2 ? _filePreviewBack : null;
+      if (close != null) {
+        close();
+      } else {
+        _switch(0);
+      }
     },
     child: _workspaceView(context),
   );
@@ -606,6 +642,11 @@ class _CandidateHomeState extends State<CandidateHome> {
                       child: FileBrowserPage(
                         key: ObjectKey(connection),
                         connection: connection,
+                        onPreviewBackChanged: (close) {
+                          if (identical(_connection, connection)) {
+                            _filePreviewBack = close;
+                          }
+                        },
                         onDirectoryState: (state) {
                           if (identical(_connection, connection))
                             _directory = state;
@@ -740,6 +781,14 @@ class _CandidateHomeState extends State<CandidateHome> {
                           child: TextButton(
                             onPressed: _locked ? null : _retryCredentialCleanup,
                             child: const Text('重试清理已移除服务器的凭据'),
+                          ),
+                        ),
+                      if (_store.unusedTrust.isNotEmpty)
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: TextButton(
+                            onPressed: _locked ? null : _clearUnusedTrust,
+                            child: const Text('清理未使用的主机信任'),
                           ),
                         ),
                       if (target != null) ...[

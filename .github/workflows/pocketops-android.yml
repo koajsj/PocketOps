@@ -24,7 +24,7 @@ on:
         type: boolean
         default: false
       device_preview:
-        description: 'Build an APK for a private device-preview draft'
+        description: 'Build an encrypted device-preview artifact for the repository owner'
         type: boolean
         default: false
 
@@ -157,6 +157,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
       - name: Check Dart formatting and produce a reviewable diff
+        id: format
         if: ${{ !cancelled() && steps.pub.outcome == 'success' }}
         working-directory: pocketops
         run: |
@@ -164,18 +165,16 @@ jobs:
           format_status=0
           dart format lib || format_status=$?
           git diff --binary -- lib > "$RUNNER_TEMP/pocketops-format.patch"
-          [[ "$format_status" == 0 && ! -s "$RUNNER_TEMP/pocketops-format.patch" ]]
-      - name: Keep format changes for source review
-        if: failure()
-        run: |
           if [[ -s "$RUNNER_TEMP/pocketops-format.patch" ]]; then
-            cp "$RUNNER_TEMP/pocketops-format.patch" pocketops-format.patch
+            echo 'patch=true' >> "$GITHUB_OUTPUT"
           fi
+          [[ "$format_status" == 0 && ! -s "$RUNNER_TEMP/pocketops-format.patch" ]]
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: failure() && hashFiles('pocketops-format.patch') != ''
+        if: ${{ !cancelled() && steps.format.outputs.patch == 'true' }}
         with:
           name: pocketops-format-patch
-          path: pocketops-format.patch
+          path: ${{ runner.temp }}/pocketops-format.patch
+          if-no-files-found: error
           retention-days: 7
 
   android:
@@ -238,7 +237,6 @@ jobs:
             "$POCKETOPS_OUTPUT/emulator-smoke.txt" --device-acceptance
           grep -Fxq 'status=EMULATOR_VERIFIED' "$POCKETOPS_OUTPUT/emulator-smoke.txt"
           grep -Fxq 'hostedMandatory=VERIFIED' "$POCKETOPS_OUTPUT/emulator-smoke.txt"
-          rm -- "$POCKETOPS_OUTPUT/pocketops-debug-signed.apk"
       - name: Keep branch Keystore evidence for the reviewed commit
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -251,8 +249,13 @@ jobs:
         with:
           name: pocketops-android-audit
           path: |
-            ${{ runner.temp }}/pocketops-android/
-            !${{ runner.temp }}/pocketops-android/**/*.apk
+            ${{ runner.temp }}/pocketops-android/*.json
+            ${{ runner.temp }}/pocketops-android/*.txt
+            ${{ runner.temp }}/pocketops-android/*.md
+            ${{ runner.temp }}/pocketops-android/*.xml
+            ${{ runner.temp }}/pocketops-android/*.lock
+            ${{ runner.temp }}/pocketops-android/*.lockfile
+            ${{ runner.temp }}/pocketops-android/pocketops-source-snapshot.tar.gz
             ${{ runner.temp }}/pocketops-emulator.log
           if-no-files-found: ignore
           retention-days: 14
@@ -291,6 +294,20 @@ jobs:
         run: |
           python3 pocketops/ci/review-apk-closure.py "$POCKETOPS_OUTPUT/pocketops-debug-signed.apk" \
             "$POCKETOPS_OUTPUT/pocketops-debug-signed.json" "$POCKETOPS_OUTPUT" "$POCKETOPS_OUTPUT"
+      - name: Rehearse the encrypted handoff without using publication secrets
+        run: |
+          set -euo pipefail
+          scratch=$(mktemp -d "$RUNNER_TEMP/pocketops-rehearsal-handoff.XXXXXXXX")
+          trap 'rm -rf -- "$scratch"' EXIT
+          mkdir "$scratch/input"
+          cp "$POCKETOPS_OUTPUT/pocketops-debug-signed.apk" "$scratch/input/"
+          (cd "$scratch/input" && sha256sum -- *.apk > SHA256SUMS)
+          POCKETOPS_ARTIFACT_KEY=$(openssl rand -hex 32)
+          export POCKETOPS_ARTIFACT_KEY
+          bash pocketops/ci/protect-artifact.sh seal "$scratch/input" "$scratch/candidate.tar.gpg"
+          bash pocketops/ci/protect-artifact.sh open "$scratch/candidate.tar.gpg" "$scratch/output"
+          cmp "$scratch/input/SHA256SUMS" "$scratch/output/SHA256SUMS"
+          (cd "$scratch/output" && sha256sum --strict --check SHA256SUMS)
       - name: Verify the candidate on the hosted 16 KiB emulator
         if: ${{ !cancelled() && steps.inspected.outcome == 'success' }}
         run: |
@@ -329,6 +346,7 @@ jobs:
     outputs:
       artifact: ${{ steps.handoff.outputs.artifact-id }}
       manifest: ${{ steps.freeze.outputs.manifest }}
+      encrypted_sha256: ${{ steps.seal.outputs.sha256 }}
     steps:
       - name: Set staging directory
         run: echo "POCKETOPS_OUTPUT=$RUNNER_TEMP/pocketops-android" >> "$GITHUB_ENV"
@@ -339,6 +357,10 @@ jobs:
         env:
           REVIEWED_COMMIT: ${{ vars.POCKETOPS_BETA_REVIEWED_COMMIT }}
         run: test -n "$REVIEWED_COMMIT" && test "$REVIEWED_COMMIT" = "$(git rev-parse HEAD)"
+      - name: Require the signing-to-publication encryption key
+        env:
+          POCKETOPS_ARTIFACT_KEY: ${{ secrets.POCKETOPS_BETA_HANDOFF_KEY }}
+        run: bash pocketops/ci/protect-artifact.sh check
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
         with:
           distribution: zulu
@@ -360,6 +382,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: pocketops-ssh-verification
+          digest-mismatch: error
           path: ${{ runner.temp }}/pocketops-ssh-verification
       - name: Retrieve the same commit's successful Debug device observations
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
@@ -382,8 +405,7 @@ jobs:
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+\+[1-9][0-9]*$ ]]
           code=${version##*+}
           version=${GITHUB_REF_NAME#flutter-v}
-          apk="$input/pocketops-debug-signed.apk"
-          if [[ -s "$input/pocketops-release-signed.apk" ]]; then apk="$input/pocketops-release-signed.apk"; fi
+          apk="$input/pocketops-release-signed.apk"
           python3 pocketops/ci/verify-apk.py "$apk" "$version" "$code" "$output" release
           report="$output/$(basename "${apk%.apk}").json"
           bash pocketops/ci/source-bundle.sh evidence "$input" "$input/pocketops-source-evidence.json"
@@ -420,48 +442,62 @@ jobs:
           export LC_ALL=C
           (cd "$output" && sha256sum -- * > SHA256SUMS && sha256sum --strict --check SHA256SUMS)
           echo "manifest=$(sha256sum "$output/SHA256SUMS" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - name: Encrypt verified assets before uploading to Actions
+        id: seal
+        env:
+          POCKETOPS_ARTIFACT_KEY: ${{ secrets.POCKETOPS_BETA_HANDOFF_KEY }}
+        run: |
+          set -euo pipefail
+          encrypted="$RUNNER_TEMP/pocketops-verified.tar.gpg"
+          bash pocketops/ci/protect-artifact.sh seal "$RUNNER_TEMP/pocketops-verified" "$encrypted"
+          echo "sha256=$(sha256sum "$encrypted" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - id: handoff
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: pocketops-verified
-          path: ${{ runner.temp }}/pocketops-verified/
+          name: pocketops-beta-encrypted-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/pocketops-verified.tar.gpg
           if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - name: Keep release verification diagnostics
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: pocketops-beta-diagnostics
+          path: |
+            ${{ runner.temp }}/pocketops-verified/*.json
+            ${{ runner.temp }}/pocketops-verified/emulator-smoke.txt
+            ${{ runner.temp }}/pocketops-emulator.log
+          if-no-files-found: ignore
           retention-days: 14
 
-  publish:
-    if: >-
-      !cancelled() && github.repository == 'koajsj/PocketOps' && needs.dart.result == 'success' &&
-      ((github.ref_type == 'tag' && needs.release-verify.result == 'success') ||
-       (github.event_name == 'workflow_dispatch' && inputs.device_preview && github.ref == 'refs/heads/main' && github.actor == 'koajsj' && github.triggering_actor == 'koajsj' && needs.release-verify.result == 'skipped'))
-    needs: [dart, release-verify]
+  device-preview:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.device_preview && !inputs.beta_rehearsal && github.actor == 'koajsj' && github.triggering_actor == 'koajsj'
+    needs: [source, dart]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
-    environment: ${{ github.ref_type == 'tag' && 'pocketops-beta-release' || 'pocketops-private-preview' }}
-    permissions:
-      contents: write
+    environment: pocketops-private-preview
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Require a private preview artifact key
+        env:
+          POCKETOPS_ARTIFACT_KEY: ${{ secrets.POCKETOPS_PREVIEW_ARTIFACT_KEY }}
+        run: bash pocketops/ci/protect-artifact.sh check
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
-        if: github.ref_type == 'branch'
         with:
           distribution: zulu
           java-version: '21.0.10'
-      - if: github.ref_type == 'branch'
-        run: bash pocketops/ci/toolchain.sh flutter
-      - if: github.ref_type == 'branch'
-        run: bash pocketops/ci/toolchain.sh android
-      - if: github.ref_type == 'branch'
-        run: bash pocketops/ci/fetch-publication-history.sh
+      - run: bash pocketops/ci/toolchain.sh flutter
+      - run: bash pocketops/ci/toolchain.sh android
+      - run: bash pocketops/ci/fetch-publication-history.sh
       - name: Build, sign and check the device preview APK
-        if: github.ref_type == 'branch'
         run: |
           set -euo pipefail
           export POCKETOPS_OUTPUT="$RUNNER_TEMP/pocketops-preview-build"
           preview="$RUNNER_TEMP/pocketops-device-preview"
           bash pocketops/ci/build-android.sh preview
-          git diff --exit-code -- pocketops/pubspec.lock pocketops/android/app/gradle.lockfile
           bash pocketops/ci/sign-android.sh "$POCKETOPS_OUTPUT" "$preview" preview
           package_version=$(awk '/^version:/ {print $2}' pocketops/pubspec.yaml)
           apk="$preview/pocketops-preview-signed.apk"
@@ -470,9 +506,25 @@ jobs:
           bash pocketops/ci/emulator-smoke.sh "$apk" "$preview/emulator-smoke.txt"
           grep -Fxq 'status=EMULATOR_VERIFIED' "$preview/emulator-smoke.txt"
           bash pocketops/ci/source-bundle.sh snapshot "$POCKETOPS_OUTPUT" "$preview/pocketops-source-snapshot.tar.gz"
+          export LC_ALL=C
           (cd "$preview" && sha256sum -- * > SHA256SUMS && sha256sum --strict --check SHA256SUMS)
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: failure() && github.ref_type == 'branch'
+      - name: Seal the private preview and its checksum manifest
+        env:
+          POCKETOPS_ARTIFACT_KEY: ${{ secrets.POCKETOPS_PREVIEW_ARTIFACT_KEY }}
+        run: |
+          bash pocketops/ci/protect-artifact.sh seal "$RUNNER_TEMP/pocketops-device-preview" \
+            "$RUNNER_TEMP/pocketops-device-preview.tar.gpg"
+      - name: Upload only the encrypted preview
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: pocketops-preview-encrypted-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/pocketops-device-preview.tar.gpg
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - name: Keep device preview diagnostics
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: pocketops-device-preview-diagnostics
           path: |
@@ -481,43 +533,41 @@ jobs:
             ${{ runner.temp }}/pocketops-emulator.log
           if-no-files-found: ignore
           retention-days: 7
-      - name: Save the APK to an unpublished draft
-        if: github.ref_type == 'branch'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          preview="$RUNNER_TEMP/pocketops-device-preview"
-          notes="$RUNNER_TEMP/pocketops-device-preview-notes.md"
-          draft="device-preview-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          cat > "$notes" <<EOF
-          仓库维护者真机体验包。源码提交为 \`$GITHUB_SHA\`。
 
-          下载 \`pocketops-preview-signed.apk\`，并使用同一草稿的 \`SHA256SUMS\` 校验。
-          本包为 Release 构建，使用本次运行生成的临时签名。
-          若设备已有不同签名的同包名应用，先备份非秘密配置，再卸载旧体验包。
-          请保留草稿状态。公开分发须完成许可、对应源码及安全审核。
-          EOF
-          gh release create "$draft" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
-            --title "PocketOps Android 真机体验 · ${GITHUB_SHA:0:7}" --notes-file "$notes" -- "$preview"/*
-          gh release view "$draft" --repo "$GITHUB_REPOSITORY" --json isDraft,assets,url \
-            | jq -e 'select(.isDraft and any(.assets[]; .name == "pocketops-preview-signed.apk" and .size > 0)) | .url'
-
+  publish:
+    if: github.ref_type == 'tag'
+    needs: release-verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: pocketops-beta-release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        if: github.ref_type == 'tag'
         with:
           artifact-ids: ${{ needs.release-verify.outputs.artifact }}
           digest-mismatch: error
           merge-multiple: true
-          path: ${{ runner.temp }}/pocketops-verified
-      - name: Check the runner manifest and verify every asset before making the Beta public
-        if: github.ref_type == 'tag'
+          path: ${{ runner.temp }}/pocketops-handoff
+      - name: Open the approved handoff and verify the manifest
+        env:
+          POCKETOPS_ARTIFACT_KEY: ${{ secrets.POCKETOPS_BETA_HANDOFF_KEY }}
+          ENCRYPTED_HASH: ${{ needs.release-verify.outputs.encrypted_sha256 }}
+          MANIFEST_HASH: ${{ needs.release-verify.outputs.manifest }}
+          REVIEWED_COMMIT: ${{ vars.POCKETOPS_BETA_REVIEWED_COMMIT }}
+        run: |
+          set -euo pipefail
+          test "$REVIEWED_COMMIT" = "$(git rev-parse HEAD)"
+          encrypted="$RUNNER_TEMP/pocketops-handoff/pocketops-verified.tar.gpg"
+          output="$RUNNER_TEMP/pocketops-verified"
+          printf '%s  %s\n' "$ENCRYPTED_HASH" "$encrypted" | sha256sum --strict --check -
+          bash pocketops/ci/protect-artifact.sh open "$encrypted" "$output"
+          (cd "$output" && printf '%s  SHA256SUMS\n' "$MANIFEST_HASH" | sha256sum --strict --check - && sha256sum --strict --check SHA256SUMS)
+      - name: Verify every uploaded asset and publish the Beta
         env:
           GH_TOKEN: ${{ github.token }}
           REVIEWED_COMMIT: ${{ vars.POCKETOPS_BETA_REVIEWED_COMMIT }}
-          MANIFEST_HASH: ${{ needs.release-verify.outputs.manifest }}
-        run: |
-          set -euo pipefail
-          output="$RUNNER_TEMP/pocketops-verified"
-          (cd "$output" && printf '%s  SHA256SUMS\n' "$MANIFEST_HASH" | sha256sum --strict --check - && sha256sum --strict --check SHA256SUMS)
-          python3 pocketops/ci/publish-beta.py "$output"
+        run: python3 pocketops/ci/publish-beta.py "$RUNNER_TEMP/pocketops-verified"

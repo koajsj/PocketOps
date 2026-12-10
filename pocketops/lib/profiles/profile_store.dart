@@ -369,6 +369,18 @@ class ProfileStore {
     pendingCredentialDeletes: _pendingCredentialDeletes.difference(removed),
   );
 
+  Set<Endpoint> get unusedTrust {
+    final used = {for (final profile in _profiles) profile.endpoint};
+    return _trust.keys.toSet().difference(used);
+  }
+
+  Future<void> clearUnusedTrust() {
+    final unused = unusedTrust;
+    final retained = Map<Endpoint, HostTrust>.of(_trust)
+      ..removeWhere((endpoint, _) => unused.contains(endpoint));
+    return _save(_profiles, retained);
+  }
+
   Future<void> confirmTrust({
     required Endpoint endpoint,
     required PublicKeyIdentity key,

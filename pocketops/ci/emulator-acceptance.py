@@ -61,12 +61,13 @@ class Device:
 
     def nodes(self):
         try:
-            dump = run(self.adb, "shell", "uiautomator dump /data/local/tmp/pocketops-ui.xml",
-                       timeout=7, check=False)
-            if dump.returncode or b"dumped to" not in dump.stdout:
+            path = "/data/local/tmp/pocketops-ui.xml"
+            dump = run(self.adb, "exec-out", f"uiautomator dump {path} && cat {path}",
+                       timeout=8, check=False)
+            header, marker, xml = dump.stdout.partition(b"<?xml")
+            if dump.returncode or not marker or b"dumped to" not in header:
                 return []
-            document = run(self.adb, "exec-out", "cat", "/data/local/tmp/pocketops-ui.xml").stdout
-            return list(ET.fromstring(document).iter("node"))
+            return list(ET.fromstring(marker + xml).iter("node"))
         except (ET.ParseError, subprocess.TimeoutExpired):
             return []
 

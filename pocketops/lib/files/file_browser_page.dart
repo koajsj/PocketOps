@@ -45,10 +45,12 @@ class FileBrowserPage extends StatefulWidget {
     required this.connection,
     required this.onDirectoryState,
     required this.onDownloadState,
+    required this.onPreviewBackChanged,
   });
   final VerifiedConnection connection;
   final ValueChanged<FileViewState> onDirectoryState;
   final ValueChanged<FileViewState> onDownloadState;
+  final ValueChanged<VoidCallback?> onPreviewBackChanged;
 
   @override
   State<FileBrowserPage> createState() => _FileBrowserPageState();
@@ -148,12 +150,18 @@ class _FileBrowserPageState extends State<FileBrowserPage> {
       final value = await files.preview(result.path, entry);
       if (mounted && id == operation) {
         setState(() => preview = (entry, value));
+        widget.onPreviewBackChanged(_closePreview);
       }
     } catch (error) {
       if (mounted && id == operation) setState(() => message = _error(error));
     } finally {
       if (mounted && id == operation) setState(() => activity = null);
     }
+  }
+
+  void _closePreview() {
+    setState(() => preview = null);
+    widget.onPreviewBackChanged(null);
   }
 
   Future<void> _download(FileEntry entry) async {
@@ -297,7 +305,7 @@ class _FileBrowserPageState extends State<FileBrowserPage> {
             subtitle: const Text('只读预览 · UTF-8'),
             leading: IconButton(
               tooltip: '返回目录',
-              onPressed: () => setState(() => preview = null),
+              onPressed: _closePreview,
               icon: const Icon(Icons.arrow_back),
             ),
           ),

@@ -569,6 +569,12 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
         CommandOutcome.notSubmitted => '命令未提交。',
         CommandOutcome.submittedUnknown => '结果未知，远端命令可能仍在执行，请在服务器核对。',
         CommandOutcome.succeeded => '执行成功（退出码 ${result.exitCode}）。',
+        CommandOutcome.failed
+            when result.exitCode == 100 &&
+                intent.source == CommandSource.template &&
+                template?.id == 'dnf-updates' &&
+                intent.command == template?.command =>
+          '已查询到可用更新（DNF 退出码 100）。',
         CommandOutcome.failed => '执行失败（退出码 ${result.exitCode ?? '未知'}）。',
       };
       final active = connection.isActive && widget.connection == connection;

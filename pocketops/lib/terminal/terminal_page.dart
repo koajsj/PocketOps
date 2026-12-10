@@ -159,9 +159,8 @@ class _TerminalPageState extends State<TerminalPage> {
     String? text;
     var unavailable = false;
     try {
-      final data = await Clipboard.getData(
-        Clipboard.kTextPlain,
-      ).timeout(const Duration(seconds: 3));
+      final data = await Clipboard.getData(Clipboard.kTextPlain)
+          .timeout(const Duration(seconds: 3));
       text = data?.text;
     } on PlatformException {
       unavailable = true;

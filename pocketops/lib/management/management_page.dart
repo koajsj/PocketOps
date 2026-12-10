@@ -7,7 +7,6 @@ import '../ui/workspace_components.dart';
 import 'system_sample.dart';
 
 typedef _Reading = ({ProbeResult result, DateTime at, int ageStart});
-typedef _Sample = ({SystemSample value, int at});
 
 class ManagementPage extends StatefulWidget {
   const ManagementPage({super.key, required this.connection});
@@ -22,7 +21,7 @@ class _ManagementPageState extends State<ManagementPage> {
   final _clock = Stopwatch()..start();
   final _memory = <ManagementProbe, _Reading>{};
   final _latest = <ManagementProbe, ProbeStatus>{};
-  final _samples = <_Sample>[];
+  final _samples = <SystemSample>[];
   final _search = TextEditingController();
   ManagementProbe _selected = ManagementProbe.system;
   Completer<void>? _request;
@@ -75,10 +74,7 @@ class _ManagementPageState extends State<ManagementPage> {
         );
         if (probe == ManagementProbe.system &&
             result.status == ProbeStatus.ready) {
-          _samples.add((
-            value: SystemSample.parse(result.output),
-            at: _clock.elapsedMilliseconds,
-          ));
+          _samples.add(SystemSample.parse(result.output));
           if (_samples.length > 24) _samples.removeAt(0);
         }
       }
@@ -240,7 +236,8 @@ class _ManagementPageState extends State<ManagementPage> {
                 },
           description: reading == null
               ? null
-              : '${stale ? '上次快照' : '查询时间'} ${reading.at.toString().split('.').first}',
+              : '${stale ? '以下为上次快照，读取于' : '查询时间'} '
+                    '${reading.at.toString().split('.').first}',
         ),
         const SizedBox(height: 8),
         if (const {
@@ -325,25 +322,31 @@ class _SystemHistory extends StatelessWidget {
     required this.samples,
     required this.diskWarningPercent,
   });
-  final List<_Sample> samples;
+  final List<SystemSample> samples;
   final int diskWarningPercent;
 
   @override
   Widget build(BuildContext context) {
-    final last = samples.last.value;
+    final last = samples.last;
     final colors = Theme.of(context).colorScheme;
     final freeSwap = last.freeSwapKiB;
     final cpu = <double?>[
       null,
       for (var i = 1; i < samples.length; i++)
-        samples[i].value.cpuSince(samples[i - 1].value),
+        samples[i].cpuSince(samples[i - 1]),
     ];
     final previous = samples.length > 1 ? samples[samples.length - 2] : null;
-    final elapsed = previous != null && last.sameBootAs(previous.value)
-        ? samples.last.at - previous.at
+    final priorUptime = previous?.uptime;
+    final uptime = last.uptime;
+    final elapsed =
+        previous != null &&
+            last.sameBootAs(previous) &&
+            priorUptime != null &&
+            uptime != null
+        ? (uptime - priorUptime).inMilliseconds
         : 0;
-    final received = previous?.value.receivedBytes;
-    final sent = previous?.value.sentBytes;
+    final received = previous?.receivedBytes;
+    final sent = previous?.sentBytes;
     final receivedDelta = received == null || last.receivedBytes == null
         ? null
         : last.receivedBytes! - received;
@@ -378,12 +381,12 @@ class _SystemHistory extends StatelessWidget {
         ),
         _HistoryRow(
           label: '内存',
-          points: samples.map((sample) => sample.value.memoryUsage).toList(),
+          points: samples.map((sample) => sample.memoryUsage).toList(),
           color: colors.secondary,
         ),
         _HistoryRow(
           label: '根目录使用率',
-          points: samples.map((sample) => sample.value.diskUsage).toList(),
+          points: samples.map((sample) => sample.diskUsage).toList(),
           color: colors.tertiary,
         ),
         if (last.diskUsage case final usage?

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
@@ -181,11 +182,29 @@ class _CredentialDialogState extends State<_CredentialDialog> {
   final _passphrase = TextEditingController();
   String? _privateKey;
   String? _error;
+  bool _readingClipboard = false;
 
   Future<void> _pastePrivateKey() async {
-    final clipboard = await Clipboard.getData(Clipboard.kTextPlain);
+    setState(() {
+      _readingClipboard = true;
+      _privateKey = null;
+      _error = null;
+    });
+    String? text;
+    try {
+      final clipboard = await Clipboard.getData(Clipboard.kTextPlain)
+          .timeout(const Duration(seconds: 3));
+      text = clipboard?.text;
+    } on PlatformException {
+      if (mounted) setState(() => _error = '暂时无法读取剪贴板，请重试。');
+      return;
+    } on TimeoutException {
+      if (mounted) setState(() => _error = '读取剪贴板超时，请重试。');
+      return;
+    } finally {
+      if (mounted) setState(() => _readingClipboard = false);
+    }
     if (!mounted) return;
-    final text = clipboard?.text;
     final pem = text == null || text.length > 65536
         ? null
         : text.replaceAll('\r\n', '\n').trim();
@@ -253,9 +272,15 @@ class _CredentialDialogState extends State<_CredentialDialog> {
           if (useKey) _field(_publicKey, '对应公钥（.pub 单行）', 6000),
           if (useKey)
             OutlinedButton.icon(
-              onPressed: _pastePrivateKey,
+              onPressed: _readingClipboard ? null : _pastePrivateKey,
               icon: const Icon(Icons.paste),
-              label: Text(_privateKey == null ? '从剪贴板读取私钥' : '已读取私钥 · 重新粘贴'),
+              label: Text(
+                _readingClipboard
+                    ? '正在读取剪贴板'
+                    : _privateKey == null
+                    ? '从剪贴板读取私钥'
+                    : '已读取私钥 · 重新粘贴',
+              ),
             ),
           if (!useKey)
             Semantics(
@@ -296,7 +321,10 @@ class _CredentialDialogState extends State<_CredentialDialog> {
           onPressed: () => Navigator.pop(context),
           child: const Text('取消'),
         ),
-        FilledButton(onPressed: _save, child: const Text('加密保存')),
+        FilledButton(
+          onPressed: _readingClipboard ? null : _save,
+          child: const Text('加密保存'),
+        ),
       ],
     );
   }

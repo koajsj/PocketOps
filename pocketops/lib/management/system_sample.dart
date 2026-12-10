@@ -54,7 +54,7 @@ class SystemSample {
     final seconds = double.tryParse(values.first);
     return seconds == null || !seconds.isFinite || seconds < 0 || seconds > 1e12
         ? null
-        : Duration(seconds: seconds.floor());
+        : Duration(milliseconds: (seconds * 1000).round());
   }
 
   String? get load => _fields['LOAD']?.join(' / ');

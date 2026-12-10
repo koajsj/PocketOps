@@ -12,11 +12,11 @@ case "$mode" in
     for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
       if [[ -z "${!name:-}" ]]; then missing+=("$name"); fi
     done
-    case ${#missing[@]} in
-      0) signer=release ;;
-      4) signer=debug ;;
-      *) printf 'Release signing incomplete. Missing: %s\n' "${missing[*]}" >&2; exit 1 ;;
-    esac ;;
+    if (( ${#missing[@]} != 0 )); then
+      printf 'Release signing incomplete. Missing: %s\n' "${missing[*]}" >&2
+      exit 1
+    fi
+    signer=release ;;
   preview|rehearsal)
     [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/main ]]
     if [[ "$mode" == rehearsal ]]; then
