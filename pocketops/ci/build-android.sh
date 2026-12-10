@@ -20,6 +20,36 @@ case "$mode" in
   *) exit 2 ;;
 esac
 
+# Gradle 9.8 exposes the HTTP status in dependency errors without response
+# headers. Retry the same locked command only for an explicit transient status.
+retry_dependency_http() (
+  local logs attempt status delay
+  logs=$(mktemp -d "$RUNNER_TEMP/pocketops-dependency.XXXXXX")
+  trap 'rm -rf -- "$logs"' EXIT
+  for attempt in 1 2 3; do
+    status=0
+    "$@" > "$logs/stdout" 2> "$logs/stderr" || status=$?
+    cat "$logs/stderr" >&2
+    if (( status == 0 )); then
+      cat "$logs/stdout"
+      return 0
+    fi
+    cat "$logs/stdout" >&2
+    if grep -Eiq 'checksum (mismatch|failed)|dependency verification failed|Could not find |Received status code (4([0-1][0-9]|2[0-8]|[3-9][0-9])) from server:' "$logs/stdout" "$logs/stderr" ||
+       ! grep -Eq 'Received status code (429|500|502|503|504) from server:' "$logs/stdout" "$logs/stderr"; then
+      printf 'Build failed without an eligible transient dependency HTTP error.\n' >&2
+      return "$status"
+    fi
+    if (( attempt == 3 )); then
+      printf 'Transient dependency HTTP retry budget exhausted (%s attempts).\n' "$attempt" >&2
+      return "$status"
+    fi
+    delay=$(( 15 * (1 << (attempt - 1)) + RANDOM % 8 ))
+    printf 'Transient dependency HTTP error on attempt %s. Retrying the locked command in %s seconds.\n' "$attempt" "$delay" >&2
+    sleep "$delay"
+  done
+)
+
 mkdir -p "$POCKETOPS_OUTPUT"
 if [[ "$mode" != debug ]]; then
   (
@@ -31,10 +61,10 @@ if [[ "$mode" != debug ]]; then
   gradle=(./gradlew --daemon --console=plain -Ptarget-platform=android-arm64,android-x64)
   cp pocketops/android/app/gradle.lockfile "$POCKETOPS_OUTPUT/gradle.lockfile"
   for variant in debug release; do
-    (cd pocketops/android && "${gradle[@]}" \
+    (cd pocketops/android && retry_dependency_http "${gradle[@]}" \
       :app:dependencies --configuration "${variant}RuntimeClasspath") > "$POCKETOPS_OUTPUT/$variant-runtime-classpath.txt"
   done
-  (cd pocketops/android && "${gradle[@]}" :buildEnvironment :app:buildEnvironment :app:pocketopsRuntimeEvidence) \
+  (cd pocketops/android && retry_dependency_http "${gradle[@]}" :buildEnvironment :app:buildEnvironment :app:pocketopsRuntimeEvidence) \
     > "$POCKETOPS_OUTPUT/gradle-build-environment.txt"
   python3 pocketops/ci/inventory.py "$POCKETOPS_OUTPUT"
 fi
@@ -42,7 +72,7 @@ cd pocketops
 
 case "$mode" in
   audit|debug)
-    flutter build apk --debug "${options[@]}"
+    retry_dependency_http flutter build apk --debug "${options[@]}"
     cp build/app/outputs/flutter-apk/app-debug.apk "$POCKETOPS_OUTPUT/pocketops-debug-signed.apk"
     if [[ "$mode" == audit ]]; then
       cd ..
@@ -50,7 +80,7 @@ case "$mode" in
     fi
     ;;
   release|preview)
-    flutter build apk --release "${options[@]}"
+    retry_dependency_http flutter build apk --release "${options[@]}"
     cp build/app/outputs/flutter-apk/app-release.apk "$POCKETOPS_OUTPUT/pocketops-release-unsigned.apk"
     cd ..
     python3 pocketops/ci/record-apk-inputs.py release "$POCKETOPS_OUTPUT/pocketops-release-unsigned.apk" "$POCKETOPS_OUTPUT"

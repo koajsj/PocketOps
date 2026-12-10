@@ -33,6 +33,8 @@ Hosted 依赖的版本和归档 SHA-256 来自锁文件。提交的候选清单�
 
 43 个 Maven 源 JAR 已取得摘要，源 JAR 在该轮取证范围内均无 LICENSE 或 NOTICE。逐组件还需从同版本上游源、二进制制品和有效声明找出原文及归属。正文比对已经完成上述范围，组件分发处置和完整 SBOM 仍待审核。
 
+`com.google.guava:listenablefuture:1.0` 的 POM 通过 `guava-parent:26.0-android` 继承 Apache-2.0。已核对父 POM 的 SHA-256 `f8698ab46ca996ce889c1afc8ca4f25eb8ac6b034dc898d4583742360016cc04`。发布通知仍需复核该版本原文和版权。 [Maven Central 父 POM](https://repo.maven.apache.org/maven2/com/google/guava/guava-parent/26.0-android/guava-parent-26.0-android.pom)
+
 ## 发布所需证据
 
 [APK 闭包核验脚本](../../pocketops/ci/review-apk-closure.py) 为候选 APK 产出实际材料清单、CycloneDX、许可矩阵和待补证据。原始 LICENSE、NOTICE 和 AAR/JAR 内嵌文本先按摘要记录。POM 许可声明用于追溯，最终结论还须有实际制品与对应发布源码支持。Flutter 生成的 APK 通知必须按实际解压内容逐标签复核，字体剪裁前后的散列需要保留。历史记录由 APK、有效依赖图和归档实际路径再核对。来源候选不具备 CLEARED 状态。

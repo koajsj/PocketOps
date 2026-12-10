@@ -9,6 +9,10 @@
 3. 分支 CI 在 runner 内构建并核验 Debug APK，保留合并 Manifest、签名、两 ABI 和 16 KiB ELF/ZIP 报告、实际 Flutter 通知、SHA-256、Pub/Maven 图、AAR/JAR 摘要与可提取的许可原文、候选 SBOM 与源码快照。分支检查工件不含 APK。标准分支 CI 要求 16 KiB x86_64 模拟器实测同一 APK 的页大小、安装和启动。检查启动请求、系统首帧、存活进程、前台 Activity 和崩溃缓冲。缺少模拟器或启动证据会使验证步骤失败。设备锁、Keystore 操作和中文输入仍按独立验收记录。候选 CycloneDX 标为 incomplete。缺少引擎、字体、动态/静态原生项和准确的 AAR 通知资料时，保持未完成。未引入真实 Rust 时，无 Cargo 元数据或 Rust 编译产物。 [Rust 接入前置条件](ANDROID_DEPENDENCY_CLOSURE.md)。
 4. 首签和分发要求已经通过上一步的精确提交、隔离验收、锁和人工审核的对应源码、SBOM、通知。标签构建复用相同锁，签名环境与发布环境分别批准 `POCKETOPS_BETA_REVIEWED_COMMIT`。四个 `ANDROID_KEY*` 齐备才签 Release。部分配置会失败，全无时仅产生明确标识的 DEBUG-SIGNED 工件。标签流水线在只读 runner 内完成构建、对应源码、签名、实际 APK 的 16 KiB 冒烟和闭包核验。只有通过这些检查的 APK 才打包成审查工件。最终发布 job 拥有 `contents: write`，并复核注释标签指向和工件摘要。工作流没有 PR 或 pull_request_target 入口。配置和密钥只在授权阶段设置。
 
+标准分支 CI 可按 Gradle 配置、依赖锁和工具链脚本的摘要复用公开依赖下载。成功构建并核对 Debug APK 后停止 Gradle，再排除锁和回收标记并保存依赖缓存，因此设备验收失败时也能复用已解析输入。每次运行仍重新构建与核验 APK，Release 演练和签名流程各自解析依赖。 [GitHub 依赖缓存](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching) · [Gradle 依赖缓存](https://docs.gradle.org/current/userguide/dependency_caching.html)
+
+Gradle 解析与 APK 构建收到明确的依赖仓库 HTTP 429、500、502、503 或 504 时，最多执行三次同一锁定命令，间隔 15–22 秒和 30–37 秒。校验失败、缺失制品和其他错误保留失败状态。Gradle 的诊断没有返回 `Retry-After`，因此使用有界退避。工具链下载沿用 curl 的 HTTP 重试及 SHA-256 校验。
+
 ## 仓库维护者真机体验包
 
 仓库所有者可在 `main` 手动运行 Android 工作流并启用 `device_preview`。流程使用同一套依赖锁，要求源码、Dart 分析和隔离 SSH 安全检查通过。此模式只构建 Release APK，使用仅本次运行有效的临时签名，并核验合并 Manifest、证书、两个 ABI、16 KiB 对齐和包内许可资源。需要在 16 KiB 模拟器通过安装与启动，才能生成维护者草稿。

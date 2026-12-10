@@ -40,6 +40,7 @@
 - `47bef3a` 的托管 Dart 分析及 12 项隔离 SSH 检查通过。源码格式差异由 runner 生成，本地应用该差异后由后续提交复核。 [分支 CI](https://github.com/koajsj/PocketOps/actions/runs/48504174882)
 - `3246376` 的 Android 首次构建遇到 Maven Central 429，重跑完成构建、安装与冷启动。报告记录 Settings 已接收凭据确认请求，脚本仍未识别系统弹层。 [重跑报告](https://github.com/koajsj/PocketOps/actions/runs/48506472664/attempts/2)
 - `8882d35` 的源码、Dart 分析和格式、12 项隔离 SSH 检查均通过。Debug APK 完成签名、两 ABI、16 KiB 检查及模拟器冷启动，首帧 6.311 秒。CI 已识别 API 36 的 SystemUI 凭据弹层，首次凭据保存的成功提示仍未出现，完整设备验收失败。APK SHA-256 为 `a916ac75d7557dffe92f152b9d4d7610d2b8ae6abe8a4d557a7e2171b93f207c`。 [分支报告](https://github.com/koajsj/PocketOps/actions/runs/48508771229)
+- `486f980` 的前两次 Android 任务在解析 Kotlin 插件 BOM 时收到 Maven Central HTTP 429。第三次成功构建并通过 Debug APK 核验，API 36 的 16 KiB 模拟器首帧 9.859 秒。实际 SystemUI PIN 输入框获得焦点后，首次加密保存、密文行与应用 UID、Keystore 别名归属、未知主机零认证和取消授权均通过。进程重启后的 Android 授权返回成功，但「打开终端」未出现。该次报告缺少重启后的解密结果和 SSH 计数，完整验收仍失败。APK SHA-256 为 `5586613e02fbfb90af6df39feaacef5685a324a1758a90466f34965d33da9d91`。 [第三次运行](https://github.com/koajsj/PocketOps/actions/runs/48510648267/attempts/3)
 
 ## 发布门槛
 

@@ -19,6 +19,10 @@ PACKAGE = "dev.pocketops.candidate"
 PROFILE = "HostedSSH"
 VAULT = f"/data/user/0/{PACKAGE}/no_backup/ssh-vault"
 PIN = "824763"
+SAVE_OUTCOMES = {
+    "凭据已加密保存。": "complete",
+    "新凭据已加密保存。旧密钥会在下次更换或移除时重试清理。": "cleanup-pending",
+}
 
 
 class AcceptanceError(Exception):
@@ -137,42 +141,95 @@ class Device:
             field = ("com.android.systemui:id/lockPassword" if surface == "systemui-credential"
                      else "com.android.settings:id/password_entry")
             self.tap(field)
-            wait_for(lambda: any(node.get("resource-id") == field and node.get("focused") == "true"
-                                 for node in self.nodes()),
-                     f"{phase}: system credential input did not receive focus", seconds=8)
+            def focused_editors():
+                return [node for node in self.nodes() if node.get("resource-id") == field
+                        and node.get("focused") == "true" and node.get("enabled") == "true"]
+
+            editors = wait_for(focused_editors, f"{phase}: system credential input did not receive focus", seconds=8)
             print("credentialInput=focused", file=self.report, flush=True)
+            self.report_node("credentialEditor", editors[0])
             self.keys(*(f"KEYCODE_{digit}" for digit in PIN), "KEYCODE_ENTER")
             wait_for(lambda: not visible(), f"{phase}: system prompt did not accept submission", seconds=8)
+        wait_for(lambda: self.resumed_activity() == f"{PACKAGE}/.MainActivity",
+                 f"{phase}: app did not return to the foreground", seconds=12)
+
+    def resumed_activity(self):
+        activities = self.shell("dumpsys", "activity", "activities", check=False)
+        component = re.search(r"topResumedActivity=[^}\n]* ([A-Za-z0-9._$]+/[A-Za-z0-9._$]+) t\d+", activities)
+        return component[1] if component else None
+
+    def report_node(self, prefix, node):
+        fields = {"resource-id": r"[A-Za-z0-9._:/]+", "class": r"[A-Za-z0-9._$]+",
+                  "bounds": r"\[\d+,\d+\]\[\d+,\d+\]", "enabled": r"true|false", "focused": r"true|false"}
+        values = [f"{key}:{value}" for key, pattern in fields.items()
+                  if (value := node.get(key, "")) and re.fullmatch(pattern, value)]
+        print(f"{prefix}={' '.join(values)}", file=self.report, flush=True)
 
     def report_credential_failure(self):
-        activities = self.shell("dumpsys", "activity", "activities", check=False)
-        component = re.search(r"topResumedActivity=[^}]* (\S+/[A-Za-z0-9._$]+) t[0-9]+", activities)
-        if component and re.fullmatch(r"[A-Za-z0-9._$]+/[A-Za-z0-9._$]+", component[1]):
-            print(f"credentialTopActivity={component[1]}", file=self.report, flush=True)
+        if component := self.resumed_activity():
+            print(f"credentialTopActivity={component}", file=self.report, flush=True)
         focus = self.focused_window()
         if focus:
             print(f"credentialWindow={focus}", file=self.report, flush=True)
+        ime = self.shell("dumpsys", "input_method", check=False)
+        if shown := re.search(r"\bmInputShown=(true|false)\b", ime):
+            print(f"credentialImeShown={shown[1]}", file=self.report, flush=True)
         labels = {
             "请先设置安全的设备锁屏凭据。": "no-device-lock",
             "已取消设备授权。": "cancelled",
             "设备凭据不可用，请重新授权或录入。": "credential-unavailable",
+            "凭据无法读取或私钥格式不受支持，请重新录入。": "read-failed",
+            "服务器拒绝或未完成认证，请核对账号和凭据。": "authentication-failed",
+            "连接超时，请检查网络后手动重试。": "connection-timeout",
+            "传输已断开，活动通道已失效。": "transport-closed",
+            "SSH 握手或协议失败，请核对服务器设置。": "protocol-failed",
+            "本地数据无法保存或读取。": "storage-failed",
+            "路径上有服务器尚未录入凭据。": "missing-credential",
+            "请设置安全的设备锁屏凭据。": "connection-no-device-lock",
+            "正在授权并认证当前一跳": "authenticating",
+            "未连接": "idle",
+            "连接失败": "connection-failed",
+            "已连接": "connected",
+            "打开终端": "terminal-visible",
             "请检查凭据长度和格式。私钥需要 OpenSSH 格式及对应公钥。": "invalid-form",
             "加密保存": "form-still-open",
-            "凭据已加密保存。": "unexpected-save",
+            **SAVE_OUTCOMES,
         }
         for node in self.nodes():
-            for label in (node.get("text", "") + "\n" + node.get("content-desc", "")).splitlines():
+            if node.get("resource-id") in ("com.android.systemui:id/lockPassword", "com.android.settings:id/password_entry"):
+                self.report_node("credentialEditor", node)
+            for label in (node.get("text", "") + "\n" + node.get("content-desc", "")).strip().splitlines():
                 if label in labels:
                     print(f"credentialUiState={labels[label]}", file=self.report, flush=True)
         pid = self.shell("pidof", PACKAGE, check=False)
+        print(f"credentialAppProcess={'present' if pid.isdigit() else 'absent-or-unavailable'}", file=self.report, flush=True)
+        exits = self.shell("dumpsys", "activity", "exit-info", PACKAGE, check=False)
+        reasons = re.findall(r"\breason=\d+ \(([A-Z_]+)\)", exits)
+        if reasons:
+            print(f"credentialExitReasons={','.join(reasons[:4])}", file=self.report, flush=True)
         if pid.isdigit():
             markers = self.shell("logcat", "-d", "--pid", pid, "-v", "raw", "-s",
                                  "PocketOpsVault:D", "*:S", check=False)
-            stages = ("no-secure-intent", "busy", "app-not-resumed", "launched", "activity-missing",
-                      "activity-denied", "approved", "cancelled")
+            stages = {"prompt-no-secure-intent", "prompt-busy", "prompt-app-not-resumed", "prompt-launched",
+                      "prompt-activity-missing", "prompt-activity-denied", "prompt-approved", "prompt-cancelled",
+                      "request-expired", "request-device-locked", "request-key-invalidated", "request-auth-unavailable",
+                      "request-failed", "decrypt", "decrypt-succeeded", "save-succeeded", "save-cleanup-pending"}
             for event in markers.splitlines()[-24:]:
-                if event.removeprefix("prompt-") in stages and event.startswith("prompt-"):
+                if event in stages:
                     print(f"credentialNativeEvent={event}", file=self.report, flush=True)
+
+    def save_outcome(self):
+        def visible_outcome():
+            for node in self.nodes():
+                labels = (node.get("text", "") + "\n" + node.get("content-desc", "")).splitlines()
+                for label in labels:
+                    if label.strip() in SAVE_OUTCOMES:
+                        return SAVE_OUTCOMES[label.strip()]
+            return None
+
+        outcome = wait_for(visible_outcome, "encrypted credential save result not visible")
+        print(f"credentialSaveOutcome={outcome}", file=self.report, flush=True)
+        return outcome
 
     def launch(self):
         self.shell("am", "start", "-n", f"{PACKAGE}/.MainActivity")
@@ -291,6 +348,7 @@ def inspect_row(device, path, password):
     ciphertext = base64.b64decode(row["ciphertext"], validate=True)
     require(row["version"] == 1 and len(iv) == 12 and len(ciphertext) == len(password) + 16,
             "vault record did not match the AES-GCM nonce and tag format")
+    require(row["publicKey"] == "", "password fixture unexpectedly has public key metadata")
     require(password not in data and password.encode() not in ciphertext,
             "vault row contains an unencrypted synthetic credential")
     ident = Path(path).stem
@@ -316,6 +374,12 @@ def acceptance(device, ssh, report):
         "SELECT COUNT(*) FROM keyentry WHERE 0;", check=False,
     ) == "0"
     package = device.shell("dumpsys", "package", PACKAGE)
+    api_level = device.shell("getprop", "ro.build.version.sdk")
+    require(api_level == "36", "device acceptance requires the Android API 36 image")
+    print(f"androidApi={api_level}", file=report, flush=True)
+    systemui = device.shell("dumpsys", "package", "com.android.systemui")
+    if version := re.search(r"\bversionCode=(\d+)\b", systemui):
+        print(f"systemUiVersionCode={version[1]}", file=report, flush=True)
     flags = re.search(r"\b(?:pkgFlags|flags)=\[([^\]]+)\]", package)
     require(flags and "ALLOW_BACKUP" not in flags[1].split(), "installed package permits backup or its flags are unavailable")
     debug = "DEBUGGABLE" in flags[1].split()
@@ -351,7 +415,7 @@ def acceptance(device, ssh, report):
     require("Pin set" in output, "emulator did not provision its synthetic PIN")
     device.save_dialog(ssh.password)
     device.confirmation("initial-save")
-    device.expect("凭据已加密保存。")
+    first_save = device.save_outcome()
     passed("credentialGeneration", "unsecured save denied; Android confirmation and production Keystore save succeeded")
 
     if adb_root:
@@ -366,6 +430,7 @@ def acceptance(device, ssh, report):
         passed("aliasOwnership", "live Keystore2 APP alias is in the installed app UID namespace")
     else:
         print("aliasOwnership=NOT_RUN (Android guest does not expose rooted SQLite inspection)", file=report, flush=True)
+    require(first_save == "complete", "first encrypted save succeeded but reported unexpected pending cleanup")
 
     device.tap("连接")
     device.expect("等待主机公钥核对")
@@ -399,9 +464,11 @@ def acceptance(device, ssh, report):
     device.select_profile()
     device.tap("连接")
     device.confirmation("process-restart-unlock")
-    device.expect("打开终端")
+    wait_for(lambda: ssh.counts()[2] > 0, "approved PIN did not produce accepted OpenSSH authentication")
     require(ssh.counts()[1:] == (1, 1) and device.decryptions(debug) in (None, 1),
             "verified-host reconnect did not authenticate exactly once")
+    passed("restartVaultReadback", "new process decrypted the saved credential and OpenSSH accepted it exactly once")
+    device.expect("打开终端")
     passed("restartAndAuthorizedDecrypt", "new process and Android confirmation authenticated to the pinned SSH host")
     if debug:
         passed("nativeDecryptCount", "native decrypt calls=1 on verified-host authentication")
@@ -412,14 +479,17 @@ def acceptance(device, ssh, report):
     device.expect("PocketOps")
     device.save_dialog(ssh.password)
     device.confirmation("rotate-credential")
-    device.expect("凭据已加密保存。")
+    rotation_save = device.save_outcome()
     if adb_root:
         original, rotated = inspect_row(device, path, ssh.password)
         require(all(first_row[key] != rotated[key] for key in ("alias", "iv", "ciphertext")),
                 "rotation reused the alias, nonce or ciphertext")
-        if aliases_available:
+        if aliases_available and rotation_save == "complete":
             require(live_aliases(device, uid[1]) == [rotated["alias"]], "retired alias is still live after rotation")
         reconnect(device, ssh, debug)
+        if rotation_save == "cleanup-pending":
+            print("retiredAliasCleanup=PARTIAL (current encrypted credential remains usable; retry on next save or removal)",
+                  file=report, flush=True)
         passed("credentialRotation", "a repeated save generated a distinct alias, 96-bit nonce and ciphertext")
         tampered = bytearray(base64.b64decode(rotated["ciphertext"]))
         tampered[-1] ^= 1
@@ -459,11 +529,13 @@ def acceptance(device, ssh, report):
 
     device.save_dialog(ssh.password)
     device.confirmation("re-enroll-before-delete")
-    device.expect("凭据已加密保存。")
+    replacement_save = device.save_outcome()
     if aliases_available:
         _, replacement = inspect_row(device, path, ssh.password)
-        require(live_aliases(device, uid[1]) == [replacement["alias"]],
-                "newly enrolled alias was not live before deletion")
+        aliases = live_aliases(device, uid[1])
+        require(replacement["alias"] in aliases, "newly enrolled alias was not live before deletion")
+        if replacement_save == "complete":
+            require(aliases == [replacement["alias"]], "retired alias remains after successful cleanup")
     device.tap("profile-actions")
     device.tap("移除服务器和凭据")
     device.tap("移除")
@@ -558,6 +630,10 @@ def main():
         except AcceptanceError as error:
             print(f"deviceAcceptance=FAILED ({error})", file=report, flush=True)
             print("hostedMandatory=BLOCKED", file=report, flush=True)
+            if ssh.log.is_file():
+                requests, passwords, accepted = ssh.counts()
+                print(f"credentialSshCounts=userauth:{requests} password:{passwords} accepted:{accepted}",
+                      file=report, flush=True)
             try:
                 device.report_credential_failure()
             except (AcceptanceError, subprocess.TimeoutExpired):

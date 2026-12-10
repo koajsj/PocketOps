@@ -186,6 +186,7 @@ internal class CredentialVault(private val activity: MainActivity) {
         val request = pending ?: return
         if (promptOutstanding) return
         if (request.isExpired) {
+            traceHostedStage("request-expired")
             cancelPending()
             return
         }
@@ -193,35 +194,46 @@ internal class CredentialVault(private val activity: MainActivity) {
         handler.removeCallbacks(expire)
         try {
             if (keyguard?.isDeviceSecure != true || keyguard.isDeviceLocked) {
+                traceHostedStage("request-device-locked")
                 request.result.error("device_lock", null, null)
                 return
             }
             if (request.plaintext != null) {
                 val cleanupComplete = rotate(request.identity, request.plaintext, request.publicKey)
+                traceHostedStage(if (cleanupComplete) "save-succeeded" else "save-cleanup-pending")
                 request.result.success(cleanupComplete)
             } else {
                 val plaintext = decrypt(request.identity)
                 try {
+                    traceHostedStage("decrypt-succeeded")
                     request.result.success(plaintext)
                 } finally {
                     plaintext.fill(0)
                 }
             }
         } catch (_: android.security.keystore.UserNotAuthenticatedException) {
+            traceHostedStage("request-auth-unavailable")
             request.result.error("device_locked", null, null)
         } catch (_: android.security.keystore.KeyPermanentlyInvalidatedException) {
+            traceHostedStage("request-key-invalidated")
             request.result.error("credential_unavailable", null, null)
         } catch (_: GeneralSecurityException) {
+            traceHostedStage("request-failed")
             request.result.error("credential_unavailable", null, null)
         } catch (_: WriteUnconfirmed) {
+            traceHostedStage("request-failed")
             request.result.error("credential_unconfirmed", null, null)
         } catch (_: IOException) {
+            traceHostedStage("request-failed")
             request.result.error("credential_unavailable", null, null)
         } catch (_: JSONException) {
+            traceHostedStage("request-failed")
             request.result.error("credential_unavailable", null, null)
         } catch (_: IllegalArgumentException) {
+            traceHostedStage("request-failed")
             request.result.error("credential_unavailable", null, null)
         } catch (_: ProviderException) {
+            traceHostedStage("request-failed")
             request.result.error("credential_unavailable", null, null)
         } finally {
             request.plaintext?.fill(0)

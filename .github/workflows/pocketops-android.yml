@@ -186,6 +186,15 @@ jobs:
         with:
           distribution: zulu
           java-version: '21.0.10'
+      - name: Restore the locked Debug build's Gradle downloads
+        id: gradle-downloads
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/modules-2
+          key: >-
+            pocketops-main-gradle-ubuntu24.04-${{ runner.arch }}-${{
+            hashFiles('pocketops/android/**/*.gradle', 'pocketops/android/**/*.properties',
+                      'pocketops/android/**/*.lockfile', 'pocketops/pubspec.lock', 'pocketops/ci/toolchain.sh') }}
       - run: bash pocketops/ci/toolchain.sh flutter
       - run: bash pocketops/ci/toolchain.sh android
       - name: Fetch the source archive history
@@ -198,6 +207,17 @@ jobs:
           package_version=$(awk '/^version:/ {print $2}' pocketops/pubspec.yaml)
           python3 pocketops/ci/verify-apk.py "$POCKETOPS_OUTPUT/pocketops-debug-signed.apk" \
             "${package_version%+*}" "${package_version##*+}" "$POCKETOPS_OUTPUT" debug
+      - name: Save verified Debug build dependency downloads
+        if: steps.gradle-downloads.outputs.cache-hit != 'true'
+        run: |
+          (cd pocketops/android && timeout 30 ./gradlew --stop --console=plain)
+          find "$HOME/.gradle/caches/modules-2" -type f \( -name '*.lock' -o -name gc.properties \) -delete
+      - name: Store the Gradle dependency cache
+        if: steps.gradle-downloads.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/modules-2
+          key: ${{ steps.gradle-downloads.outputs.cache-primary-key }}
       - name: Assemble the exact commit snapshot
         run: bash pocketops/ci/source-bundle.sh snapshot "$POCKETOPS_OUTPUT" "$POCKETOPS_OUTPUT/pocketops-source-snapshot.tar.gz"
       - name: Reconcile historical exclusions with the APK and archive
