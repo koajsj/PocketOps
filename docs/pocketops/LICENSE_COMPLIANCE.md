@@ -29,6 +29,10 @@ Hosted 依赖的版本和归档 SHA-256 来自锁文件。提交的候选清单�
 
 `1066aec` 的 Release APK 取证匹配了 37 个既有 Pub 许可文本记录。Flutter 本地化和测试 SDK 包仍需以固定框架来源复核。Maven 两个无源 JAR 的节点是 `kotlin-stdlib-common@2.4.10` 和 `kotlinx-coroutines-bom@1.7.1`，在该变体仅有元数据，未观察到对应 APK 条目。六个 Flutter Maven 工件仍由引擎来源对账。91 个组件的完整许可处置、108 个 Flutter 通知标签的来源映射及对应源码清单仍待审核。 [Release 演练](https://github.com/koajsj/PocketOps/actions/runs/48502988035)
 
+复核同轮报告时，先对 35 个锁定 Pub 归档的许可原文逐文件比对取证 SHA-256，再用 Flutter 通知采用的文本摘要对照同名标签。34 个标签的正文全部匹配。`equatable` 标签含两份正文。2026 年版权文本匹配 Pub 归档，2018 年版权文本匹配引擎 DEPS 固定的 `2117551ff3054f8edb1a58f63ffe1832a8d25623`，去掉上游 LICENSE 的标题后正文 SHA-256 为 `0df5a14ed85c453b0fbc330e9f02d473a60e2974e1100571ed6a2790bc6d2d6d`。两个来源均应保留。 [Equatable 固定版本 LICENSE](https://github.com/felangel/equatable/blob/2117551ff3054f8edb1a58f63ffe1832a8d25623/LICENSE)
+
+43 个 Maven 源 JAR 已取得摘要，源 JAR 在该轮取证范围内均无 LICENSE 或 NOTICE。逐组件还需从同版本上游源、二进制制品和有效声明找出原文及归属。正文比对已经完成上述范围，组件分发处置和完整 SBOM 仍待审核。
+
 ## 发布所需证据
 
 [APK 闭包核验脚本](../../pocketops/ci/review-apk-closure.py) 为候选 APK 产出实际材料清单、CycloneDX、许可矩阵和待补证据。原始 LICENSE、NOTICE 和 AAR/JAR 内嵌文本先按摘要记录。POM 许可声明用于追溯，最终结论还须有实际制品与对应发布源码支持。Flutter 生成的 APK 通知必须按实际解压内容逐标签复核，字体剪裁前后的散列需要保留。历史记录由 APK、有效依赖图和归档实际路径再核对。来源候选不具备 CLEARED 状态。

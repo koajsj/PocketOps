@@ -125,11 +125,7 @@ class Device:
             return None
 
         print(f"credentialPhase={phase}", file=self.report, flush=True)
-        try:
-            surface = wait_for(visible, f"{phase}: system credential prompt did not appear", seconds=20)
-        except AcceptanceError:
-            self.report_credential_failure()
-            raise
+        surface = wait_for(visible, f"{phase}: system credential prompt did not appear", seconds=20)
         print(f"credentialSurface={surface}", file=self.report, flush=True)
         if cancel:
             self.keys("KEYCODE_BACK")
@@ -138,7 +134,15 @@ class Device:
                 self.keys("KEYCODE_BACK")
             wait_for(lambda: not visible(), f"{phase}: system prompt did not dismiss", seconds=8)
         else:
+            field = ("com.android.systemui:id/lockPassword" if surface == "systemui-credential"
+                     else "com.android.settings:id/password_entry")
+            self.tap(field)
+            wait_for(lambda: any(node.get("resource-id") == field and node.get("focused") == "true"
+                                 for node in self.nodes()),
+                     f"{phase}: system credential input did not receive focus", seconds=8)
+            print("credentialInput=focused", file=self.report, flush=True)
             self.keys(*(f"KEYCODE_{digit}" for digit in PIN), "KEYCODE_ENTER")
+            wait_for(lambda: not visible(), f"{phase}: system prompt did not accept submission", seconds=8)
 
     def report_credential_failure(self):
         activities = self.shell("dumpsys", "activity", "activities", check=False)
@@ -552,8 +556,12 @@ def main():
         try:
             mandatory_complete = acceptance(device, ssh, report)
         except AcceptanceError as error:
-            print(f"deviceAcceptance=FAILED ({error})", file=report)
-            print("hostedMandatory=BLOCKED", file=report)
+            print(f"deviceAcceptance=FAILED ({error})", file=report, flush=True)
+            print("hostedMandatory=BLOCKED", file=report, flush=True)
+            try:
+                device.report_credential_failure()
+            except (AcceptanceError, subprocess.TimeoutExpired):
+                print("credentialDiagnostics=unavailable", file=report, flush=True)
             return 1
         except (OSError, ValueError, KeyError, IndexError, NameError, TypeError, subprocess.TimeoutExpired) as error:
             # Error objects can contain UI inputs. Publish only the exception type.

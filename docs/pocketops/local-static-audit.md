@@ -39,6 +39,7 @@
 | APP-04 | P2 | 相同原文重新选模板也撤销审批；仅记录实际选中的模板，按实际执行结果显示状态。离线补词只改草稿。 | [命令助手](../../pocketops/lib/commands/command_assistant_page.dart) |
 | APP-05 | P2 | 审核后的草稿逐字发送，避免修饰键改写。终端控件在键盘调起时有高度上限。 | [终端](../../pocketops/lib/terminal/terminal_page.dart) |
 | APP-06 | P1 | 同一端点切换不同档案时丢弃旧账号连接。 | [工作区导航](../../pocketops/lib/ui/candidate_home.dart) |
+| CI-03 | P2 | API 36 已启动系统凭据确认，脚本从窗口列表取焦点却读不到 SystemUI 弹层。改读显示器焦点并保留真实 PIN 输入与后续 Keystore 断言。 | [托管失败报告](https://github.com/koajsj/PocketOps/actions/runs/48506472664/attempts/2) · [焦点采集](../../pocketops/ci/emulator-acceptance.py) |
 
 ## 验证及发行限制
 

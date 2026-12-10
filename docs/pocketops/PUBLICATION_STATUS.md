@@ -38,6 +38,8 @@
 - `1066aec` 的 Release 演练生成并核验了临时签名的 AOT APK，API 36 的 16 KiB 模拟器首帧为 2.570 秒，进程保持存活。后续设备授权检查超时，完整设备验收失败。APK SHA-256 为 `ce670330219a8d2726113a0f577a9e17529166915a279b951d7127245ed9deac`，演练只保留审查材料。 [Release 演练](https://github.com/koajsj/PocketOps/actions/runs/48502988035)
 - 同一演练取得 65 个 APK ZIP 文件、4 个原生库、34 个 Pub 运行时可达依赖、48 个 Maven 解析组件和 108 个 Flutter 通知标签的证据。引擎、Dart、Skia、ICU、BoringSSL 和字体的固定来源已观察。仍缺完整的 91 个组件审查记录，当前 CycloneDX 的闭包状态为 incomplete。 [依赖和许可](LICENSE_COMPLIANCE.md)
 - `47bef3a` 的托管 Dart 分析及 12 项隔离 SSH 检查通过。源码格式差异由 runner 生成，本地应用该差异后由后续提交复核。 [分支 CI](https://github.com/koajsj/PocketOps/actions/runs/48504174882)
+- `3246376` 的 Android 首次构建遇到 Maven Central 429，重跑完成构建、安装与冷启动。报告记录 Settings 已接收凭据确认请求，脚本仍未识别系统弹层。 [重跑报告](https://github.com/koajsj/PocketOps/actions/runs/48506472664/attempts/2)
+- `8882d35` 的源码、Dart 分析和格式、12 项隔离 SSH 检查均通过。Debug APK 完成签名、两 ABI、16 KiB 检查及模拟器冷启动，首帧 6.311 秒。CI 已识别 API 36 的 SystemUI 凭据弹层，首次凭据保存的成功提示仍未出现，完整设备验收失败。APK SHA-256 为 `a916ac75d7557dffe92f152b9d4d7610d2b8ae6abe8a4d557a7e2171b93f207c`。 [分支报告](https://github.com/koajsj/PocketOps/actions/runs/48508771229)
 
 ## 发布门槛
 
