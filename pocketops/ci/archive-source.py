@@ -25,7 +25,7 @@ def assemble(source_tree, epoch, destination):
             records.append(f"{digest(path)}  ./{relative}\n")
     manifest.write_text("".join(records), encoding="utf-8")
 
-    with destination.open("xb") as output, gzip.GzipFile(fileobj=output, filename="", mtime=0) as compressed:
+    with destination.open("xb") as output, gzip.GzipFile(fileobj=output, mode="wb", filename="", mtime=0) as compressed:
         with tarfile.open(fileobj=compressed, mode="w|", format=tarfile.PAX_FORMAT) as tar:
             for path in [source_tree, *sorted([*paths, manifest])]:
                 entry = tar.gettarinfo(str(path), path.relative_to(source_tree.parent).as_posix())
