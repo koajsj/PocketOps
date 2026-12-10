@@ -7,6 +7,7 @@ import xml.etree.ElementTree as ET
 from pathlib import PurePosixPath
 
 DENIED_OBJECTS = (
+    "49a736220ba5ca6e551cbeb2a28e11b2e82e3762",
     "2aa0fbf04f4aba90172ab2a0d1dc5b24854f1e15",
     "e73642655e872853cd9b8afeae50963ecc5c5850",
     "a58ca5ebc73605df48c36c0fa12ab03628563e98",
@@ -113,7 +114,7 @@ def check_snapshot(files):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--index", action="store_true", help="Inspect the staged root before the first commit")
+    parser.add_argument("--index", action="store_true", help="Inspect staged changes and all existing publication refs")
     args = parser.parse_args()
     for object_id in DENIED_OBJECTS:
         result = subprocess.run(["git", "cat-file", "-e", object_id], capture_output=True)
@@ -124,12 +125,11 @@ def main():
     snapshot = tree(None if args.index else "HEAD")
     check_tree(snapshot, seen)
     check_snapshot(snapshot)
-    if not args.index:
-        roots = git("rev-list", "--max-parents=0", "HEAD").splitlines()
-        if len(roots) != 1:
-            raise SystemExit("Expected one independent publication root")
-        for commit in git("rev-list", "HEAD").decode().splitlines():
-            check_tree(tree(commit), seen)
+    roots = git("rev-list", "--max-parents=0", "--all", "HEAD").splitlines()
+    if roots != [b"d98b1d837555ed204fd88c1fb03af5783870a470"]:
+        raise SystemExit("Expected the approved independent publication root")
+    for commit in git("rev-list", "--all", "HEAD").decode().splitlines():
+        check_tree(tree(commit), seen)
     print(f"Static source policy checked {len(seen)} distinct Git blobs")
 
 

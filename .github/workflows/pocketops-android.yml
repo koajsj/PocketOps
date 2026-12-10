@@ -161,10 +161,7 @@ jobs:
           cp "$RUNNER_TEMP/pocketops-pub-audit/"* "$POCKETOPS_OUTPUT/"
           cp "$POCKETOPS_OUTPUT/pubspec.lock" pocketops/pubspec.lock
           (cd pocketops && flutter pub get --enforce-lockfile)
-          (cd pocketops/android && ./gradlew --no-daemon --console=plain :app:help)
-          if git ls-files --error-unmatch pocketops/android/app/gradle.lockfile >/dev/null 2>&1; then
-            git diff --exit-code -- pocketops/android/app/gradle.lockfile
-          else
+          if ! git ls-files --error-unmatch pocketops/android/app/gradle.lockfile >/dev/null 2>&1; then
             [[ "$GITHUB_REF_TYPE" == branch ]]
             (cd pocketops/android && ./gradlew --no-daemon --console=plain \
               :app:dependencies --write-locks) > "$RUNNER_TEMP/pocketops-gradle-bootstrap.txt"
@@ -176,6 +173,7 @@ jobs:
           done
           python3 pocketops/ci/inventory.py "$POCKETOPS_OUTPUT"
           bash pocketops/ci/build-android.sh debug
+          git diff --exit-code -- pocketops/pubspec.lock pocketops/android/app/gradle.lockfile
       - name: Build uncredentialed APK for optional Release signing
         if: github.ref_type == 'tag'
         # A missing unsigned APK blocks signing if credentials are configured.

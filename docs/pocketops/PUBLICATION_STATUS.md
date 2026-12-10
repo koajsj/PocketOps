@@ -8,7 +8,7 @@
 | 历史 ELF Git 排除 | CLEARED / EXCLUDED | 以 Git blob ID、SHA-256 和源码清单对账。准确的二进制对应源仍待取证，真实 APK 路径和 ELF 待远端核验。详见 [ELF 报告](BINARY_PROVENANCE.md) |
 | 历史 48 项 | EXCLUDED | 48 条逐项排除。未知的上游权利记录仍为 NEEDS_EVIDENCE。详见 [许可矩阵](legacy-license-dispositions.csv) |
 | Android 声明范围 | PARTIAL | 原有安全和主要产品调用链的源码保留。当前是 Flutter + Dart SSH + Kotlin 平台桥。依赖锁、Maven/AAR、引擎、字体和原生实际闭包未认证。详见 [Android 闭包](ANDROID_DEPENDENCY_CLOSURE.md) |
-| Flutter + Rust | BLOCKED | 批准候选没有生产 Rust/FRB 通路。需选定一个实际集成组件，完成其精确 Cargo 源码、锁、许可证和 ABI 后再并入此发布线，或明确调整该发布门槛 |
+| Rust / FRB | EXCLUDED | Android 功能沿 Flutter/Dart SSH 与 Kotlin 平台桥实现。生产入口与构建声明没有 Rust/FRB 调用链。 |
 | 第三方许可与对应源码 | PARTIAL / BLOCKED | 本地固定许可、原文和归属已提供，dartssh2 已逐文件嵌入。缺实际解析的完整第三方来源、审核通知、SBOM 与对应源码记录。详见 [许可](LICENSE_COMPLIANCE.md) |
 | 远端工作流 | PARTIAL / NOT_VERIFIED | 配置已移植到独立历史。APK、签名、ABI、16 KiB、复现、归档和运行安全均无执行结果。详见 [远端流程](SOURCE_BUNDLE.md) |
 
@@ -25,6 +25,6 @@
 - `git diff --check`、`git diff --cached --check` 和源码扫描覆盖独立发布树。dartssh2 的原始行尾按 Git 对象保留。对 3 份 YAML、4 份 XML、4 个 Python 文件做静态解析，核对 4 个 Shell 脚本与 23 个 workflow run 模块的 Bash 语法。核对 48 条旧记录、42 条源码许可清单、11 个原 Gitlink 去向。
 - Dart 分析、依赖解析、应用构建、Rust、Gradle、GitHub Actions、归档生成、APK、签名、测试和设备验证均为 **NOT_RUN**。
 
-## 待授权的首验
+## 发布门槛
 
-先决定并闭合 Rust 架构门槛，再授权同一独立分支的首次 GitHub-hosted 依赖解析与 Debug 构建。使用真实图、许可证和 APK 内实际 native/asset 清单完成审查，并以 [中文验收矩阵](acceptance-matrix.md) 走隔离 SSH、SAF、Keystore 和终端验收。仅当实际依赖、归属、对应源和运行证据齐备时才考虑标签或 Release。
+首次 GitHub 托管 CI 在独立分支解析依赖并构建 Debug，作为实际闭包审查输入。标签和预发行版还要求精确提交的分支 CI、逐组件许可和对应源码、APK 实物检查及隔离安全验证。设备相关场景见 [中文验收矩阵](acceptance-matrix.md)。

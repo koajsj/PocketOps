@@ -12,7 +12,7 @@
 | 命令助手与管理 | [command_approval.dart](../../pocketops/lib/ssh/command_approval.dart)、[bash_completion.dart](../../pocketops/lib/ssh/bash_completion.dart)、[management_probe.dart](../../pocketops/lib/ssh/management_probe.dart) | 审批后才提交，结构化 Bash 候选只改草稿。固定查询经当前 SSH 账号读取 Linux、Docker、Podman 数据 |
 | 监控、诊断与导入导出 | [management_page.dart](../../pocketops/lib/management/management_page.dart)、[profile_store.dart](../../pocketops/lib/profiles/profile_store.dart)、[CandidateHome](../../pocketops/lib/ui/candidate_home.dart) | 按用户操作查询，样本在当前连接内存。脱敏诊断和非秘密 v1 配置由用户预览 |
 | Android 打包 | [app/build.gradle](../../pocketops/android/app/build.gradle)、[settings.gradle](../../pocketops/android/settings.gradle)、[AndroidManifest.xml](../../pocketops/android/app/src/main/AndroidManifest.xml) | Flutter 标准插件、AGP/Kotlin、Android SDK。静态声明仅 INTERNET，备份和明文流量关闭。合并后清单须实查 |
-| Rust / FRB | 原 ServerBox 有 Cargo 工作区、hook 和原生插件。批准候选独立采用 Dart + Kotlin 平台桥 | **BLOCKED**。同一批准候选没有 Dart FFI 入口、Cargo 工程、锁或 Rust Android 构建任务，当前源码范围没有“必需 Rust”文件可导出 |
+| Rust / FRB | 原 ServerBox 有 Cargo 工作区、hook 和原生插件。批准候选独立采用 Dart + Kotlin 平台桥 | **EXCLUDED**。Android 生产入口、Pub 与 Gradle 声明均未引入 Dart FFI、Cargo 或 Flutter Rust Bridge |
 
 ## Dart 依赖边
 
@@ -27,4 +27,4 @@
 
 `fl_build` 在原候选始终未初始化，许可证待取证。发布树无该路径及 gitlink。 [独立引导脚本](../../pocketops/ci/toolchain.sh)只用 Flutter CLI、固定发行版 Gradle 的标准 wrapper 命令和 Android SDK 接口。 [构建入口](../../pocketops/ci/build-android.sh)调 Flutter 的 Android APK 入口。来源指南为 [Flutter Android 部署](https://docs.flutter.dev/deployment/android) 与 [Gradle Wrapper](https://docs.gradle.org/current/userguide/gradle_wrapper.html)。接口适配与工具链组合为 **NOT_VERIFIED**。
 
-iOS、macOS、Windows、Linux 桌面、watchOS、Web 前端、Go Agent、ServerBox Monitor、云、AI、Mosh、IronRDP、本地 shell、SQLite、上游 Rust 和相关二进制均 **EXCLUDED**。当单独批准并选定实际 Flutter↔Rust 集成后，须先限定源码和 crate 图，固定 Cargo.lock、工具链与 ABI，再在同一 GitHub runner 流程补充 `cargo metadata --locked`、两 ABI 编译、来源和许可证证据。该范围选择不能由复制整棵上游来代替。 [子模块清单](submodule-manifest.tsv)、[二进制报告](BINARY_PROVENANCE.md)。
+iOS、macOS、Windows、Linux 桌面、watchOS、Web 前端、Go Agent、ServerBox Monitor、云、AI、Mosh、IronRDP、本地 shell、SQLite、上游 Rust 和相关二进制均 **EXCLUDED**。Flutter 构建负责 UI 与 Dart SSH，Android 平台桥负责 Keystore、SAF 和应用私有数据。上述功能没有生产 Rust 依赖，GitHub Actions 无需 Rust 工具链。 [子模块清单](submodule-manifest.tsv)、[二进制报告](BINARY_PROVENANCE.md)。

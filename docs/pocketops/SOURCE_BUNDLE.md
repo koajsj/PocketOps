@@ -1,11 +1,11 @@
 # 源码归档与 GitHub-hosted 流程
 
-[Android workflow](../../.github/workflows/pocketops-android.yml) 只针对 `koajsj/PocketOps` 的 `flutter-release` 和匹配的 `flutter-v*` 标签。当前仓库只在本地，远端部署、构建、签名和任何动作触发均 **NOT_VERIFIED**。
+[Android workflow](../../.github/workflows/pocketops-android.yml) 只针对 `koajsj/PocketOps` 的 `flutter-release` 和匹配的 `flutter-v*` 标签。实际远端运行证据见 [发布状态](PUBLICATION_STATUS.md)。
 
 ## 后续 CI 的产出边界
 
 1. 获准发布源码并关闭 [合规门槛](PUBLICATION_STATUS.md) 后，从审查过的独立分支启动 GitHub-hosted CI。现有默认分支上的 Kotlin 不进入 checkout 的全量历史获取。首次分支工作流依赖 push 事件，手动 `workflow_dispatch` 是否可用取决于默认分支是否含同一 workflow。 [GitHub Actions 工作流语法](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax)。
-2. 远端源门槛校验 Git、嵌入 dartssh2 的逐文件 SHA-256、Android 安全声明和静态敏感内容扫描。用固定发行摘要安装 Flutter/Gradle，标准接口生成 wrapper，首跑解析 Pub 和 Gradle。审查真实的 `pocketops/pubspec.lock`、`pocketops/android/app/gradle.lockfile` 及组件来源后才能回填本分支。格式、Dart 分析、Gradle 配置和 APK 构建消费同一份解析锁。 [版本和 Android 工具链](toolchain.md)。
+2. 远端源门槛校验 Git、嵌入 dartssh2 的逐文件 SHA-256、Android 安全声明和静态敏感内容扫描。用固定发行摘要安装 Flutter/Gradle，标准接口生成 wrapper，首跑在 GitHub 托管 runner 解析 Pub 和 Gradle。审查真实的 `pocketops/pubspec.lock`、`pocketops/android/app/gradle.lockfile` 及组件来源后才能回填本分支。格式、Dart 分析、Gradle 配置和 APK 构建消费同一份解析锁。 [版本和 Android 工具链](toolchain.md)。
 3. 预期远端输出为 Debug APK、合并 Manifest、证书、两 ABI 和 16 KiB ELF/ZIP 报告、SHA-256、实际 Pub/Maven 图、候选 SBOM 与源码快照。候选 CycloneDX 标为 incomplete。缺少引擎、字体、动态/静态原生项和准确的 AAR 通知资料时，保持未完成。未引入真实 Rust 时，无 Cargo 元数据或 Rust 编译产物。 [Rust 接入前置条件](ANDROID_DEPENDENCY_CLOSURE.md)。
 4. 首签和分发要求已经通过上一步的精确提交、隔离验收、锁和人工审核的对应源码、SBOM、通知。标签构建复用相同锁，签名环境与发布环境分别批准 `POCKETOPS_BETA_REVIEWED_COMMIT`。四个 `ANDROID_KEY*` 齐备才签 Release。部分配置会失败，全无时仅产生明确标识的 DEBUG-SIGNED 工件。源码、构建、签名使用只读权限，唯一发布 job 拥有 `contents: write`，没有 PR 或 pull_request_target 入口。配置和密钥只在授权阶段设置。
 
@@ -18,4 +18,4 @@
 
 发布审阅记录位于 `docs/pocketops/release/`。在许可与制品复核前，该目录的三个交付物保持缺席。所需的是完整的 `sbom.cdx.json`、逐源完整的 `THIRD-PARTY-NOTICES.txt`，以及绑定这些文件和锁的 `source-inputs.json`。输入索引字段为 `pubLockSha256`、`mavenLockSha256`、`flutterEngineRevision`、`sbomSha256`、`noticesSha256` 和 `sources`。每项记录 SBOM PURL（或引擎、字体、工具链补充 ID）、固定 `revision`、公共 HTTPS `source`、`sha256`、适用 `license`、`copyright` 和 notices 中可匹配的 `notice`。必须覆盖真实观察到的组件。Flutter 引擎、Material Icons 和 Android 工具链另有独立记录。对应源核验仅在 GitHub runner 上读取并比对外部归档的 SHA-256，缺失或摘要不符就停止。已嵌入的 dartssh2 记录引用 `docs/pocketops/dartssh2-source.sha256` 和其自身文件摘要。审核时对 APK 实物和完整对应源逐件核对。审核索引只有在真实资料齐备后才能提交。
 
-归档脚本未运行。应在远端同提交双次组装，比较归档/逐文件摘要，并用干净 runner 依据来源和锁重建并比对制品后，再报告归档及构建可复现。
+快照模式只归档 Git 提交，不解析依赖、不执行应用代码。对应源码模式要求 GitHub 托管标签 CI 和注解标签。生产制品的构建可复现性仍要用干净 runner 依据来源与锁重建并比对。

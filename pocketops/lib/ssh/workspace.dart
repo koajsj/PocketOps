@@ -99,7 +99,6 @@ class SshWorkspace extends ChangeNotifier {
           socket.destroy();
           throw const _Cancelled();
         }
-        _state(ConnectionState.checking);
         await _authenticateHop(attempt, profile, publicKey, socket);
         attempt.ensureActive();
       }
@@ -147,14 +146,16 @@ class SshWorkspace extends ChangeNotifier {
     final trust = _store.trustFor(profile.endpoint);
     TrustChallenge? rejected;
     var authorized = false;
-    var opened = false;
+    var unlocking = false;
     ConnectionError? credentialError;
 
     Future<Uint8List?> unlock() async {
       // Re-check the full completed trust prefix and this hop immediately before
       // and after the platform unlock. No first-use or changed-key branch calls it.
-      if (!authorized || opened || !attempt.isActive || !attempt.trustCurrent(_store)) return null;
-      opened = true;
+      if (!authorized || unlocking || !attempt.isActive || !attempt.trustCurrent(_store)) return null;
+      // Distinct RSA algorithms can each request a signature after PK_OK.
+      // Permit sequential unlocks within the client's bounded auth attempts.
+      unlocking = true;
       try {
         final bytes = await _vault.openVerified(profile, attempt.generation);
         if (!attempt.isActive || !attempt.trustCurrent(_store)) {
@@ -166,6 +167,8 @@ class SshWorkspace extends ChangeNotifier {
       } on PlatformException catch (failure) {
         credentialError = _platformError(failure);
         return null;
+      } finally {
+        unlocking = false;
       }
     }
 
@@ -214,6 +217,8 @@ class SshWorkspace extends ChangeNotifier {
       rethrow;
     }
     attempt.clients.add(client);
+    // Once listeners can cancel, the attempt already owns the transport.
+    _state(ConnectionState.checking);
     try {
       await attempt.wait(client.hostVerified.timeout(_dialTimeout));
     } on SSHError {
@@ -227,9 +232,11 @@ class SshWorkspace extends ChangeNotifier {
     attempt.trustRevisions[profile.endpoint] = trust.revision;
     if (!attempt.trustCurrent(_store)) throw const _ConnectFailure(ConnectionError.protocol);
     authorized = true;
-    _state(ConnectionState.authenticating);
-    client.authenticate();
     try {
+      _state(ConnectionState.authenticating);
+      attempt.ensureActive();
+      if (!attempt.trustCurrent(_store)) throw const _ConnectFailure(ConnectionError.protocol);
+      client.authenticate();
       await attempt.wait(client.authenticated.timeout(const Duration(seconds: 45)));
     } on SSHError {
       throw _ConnectFailure(credentialError ?? ConnectionError.authentication);

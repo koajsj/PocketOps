@@ -15,7 +15,7 @@
 
 上游根文件仅原样保留 `LICENSE`，无上游应用源码文件在此处改写。候选应用的终端使用 ServerBox 同一版本的 xterm_plus，系统摘要使用同类 procfs 字段。保留候选 Kotlin 迁移所得原生平台集成及离线命令目录，未复制旧 Kotlin 工作树和未提交修改。使用 PocketOps 图标及名称，ServerBox 名称只作来源归属。
 
-发布快照从候选导出后更新了 README、文档、GitHub 工作流、`pocketops/ci/` 中的历史/源码/制品核验及归档流程。应用层变更限 Android/PocketOps 显示名称、中文关于入口、AGPL 与 bcrypt 通知注册。逐跳 SSH 信任、Keystore、终端、命令助手、SFTP、管理与持久化业务源码保持候选内容。 [许可和通知](LICENSE_COMPLIANCE.md)。
+发布快照从候选导出后更新了 README、文档、GitHub 工作流、`pocketops/ci/` 中的历史/源码/制品核验及归档流程。应用层变更限 Android/PocketOps 显示名称、中文关于入口、AGPL 与 bcrypt 通知注册。上述差异对应独立根提交。后续发布冲刺的 SSH 变更记录于 [SSH 信任与凭据](ssh-trust.md)，第三方嵌入源码仍保持原始字节。 [许可和通知](LICENSE_COMPLIANCE.md)。
 
 ## Gitlink 迁移
 
