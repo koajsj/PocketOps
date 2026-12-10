@@ -3,6 +3,7 @@ package dev.pocketops.candidate
 import android.app.Activity
 import android.app.KeyguardManager
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -10,6 +11,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
 import android.util.Base64
+import android.util.Log
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import org.json.JSONException
@@ -252,6 +254,10 @@ internal class CredentialVault(private val activity: MainActivity) {
             .put("publicKey", publicKey ?: "").toString().toByteArray(Charsets.UTF_8)
 
     private fun decrypt(identity: Identity): ByteArray {
+        if (activity.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) {
+            // The hosted emulator counts calls on the production path. This event has no payload.
+            Log.d("PocketOpsVault", "decrypt")
+        }
         val stored = row(identity) ?: throw IOException()
         val key = keyStore().getKey(stored.alias, null) as? SecretKey ?: throw GeneralSecurityException()
         val cipher = Cipher.getInstance(TRANSFORMATION)

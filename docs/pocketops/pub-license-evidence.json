@@ -1,0 +1,282 @@
+{
+  "commit": "9e2c1bf18229a64674c3b046624435565c46a6d9",
+  "components": {
+    "pkg:pub/asn1lib@1.6.9": {
+      "basis": "Package-root LICENSE text matched to the exact file digest in hosted CI. This conclusion covers the observed grant and does not determine the complete APK redistribution scope.",
+      "license": "BSD-2-Clause",
+      "observedNoticeSha256": [
+        "8d2c61936a79c1561a92c0c4813411f10279b81e0c1bd49bd2f86a90f7538f9b"
+      ]
+    },
+    "pkg:pub/async@2.13.1": {
+      "basis": "Package-root LICENSE text matched to the exact file digest in hosted CI. This conclusion covers the observed grant and does not determine the complete APK redistribution scope.",
+      "license": "BSD-3-Clause",
+      "observedNoticeSha256": [
+        "ff15faa32a2e638107b7789592b14426162a75ba620044ee2340a20ec6ce5e73"
+      ]
+    },
+    "pkg:pub/boolean_selector@2.1.2": {
+      "basis": "Package-root LICENSE text matched to the exact file digest in hosted CI. This conclusion covers the observed grant and does not determine the complete APK redistribution scope.",
+      "license": "BSD-3-Clause",
+      "observedNoticeSha256": [
+        "b71519245009a3b8f126196a5408ec031e216e8e0d985085958c6543f82a8a2a"
+      ]
+    },
+    "pkg:pub/characters@1.4.1": {
+      "basis": "Package-root LICENSE text matched to the exact file digest in hosted CI. This conclusion covers the observed grant and does not determine the complete APK redistribution scope.",
+      "license": "BSD-3-Clause",
+      "observedNoticeSha256": [
+        "0371d1da6a57fb791db29d29b95333429205f51f3cb2eb3a0c12d91838a38744"
+      ]
+    },
+    "pkg:pub/clock@1.1.3": {
+      "basis": "Package-root LICENSE text matched to the exact file digest in hosted CI. This conclusion covers the observed grant and does not determine the complete APK redistribution scope.",
+      "license": "Apache-2.0",
+      "observedNoticeSha256": [
+        "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd"
+      ]
+    },
+    "pkg:pub/collection@1.19.1": {
+      "basis": "Package-root LICENSE text matched to the exact file digest in hosted CI. This conclusion covers the observed grant and does not determine the complete APK redistribution scope.",
+      "license": "BSD-3-Clause",
+      "observedNoticeSha256": [
+        "ff15faa32a2e638107b7789592b14426162a75ba620044ee2340a20ec6ce5e73"
+      ]
+    },
+    "pkg:pub/convert@3.1.2": {
+      "basis": "Package-root LICENSE text matched to the exact file digest in hosted CI. This conclusion covers the observed grant and does not determine the complete APK redistribution scope.",
+      "license": "BSD-3-Clause",
+      "observedNoticeSha256": [
+        "ad6a71997da90924b2cfb1fb47ec46537f70faf469efe016168794ae45ed6888"
+      ]
+    },
+    "pkg:pub/crypto@3.0.8": {
+      "basis": "Package-root LICENSE text matched to the exact file digest in hosted CI. This conclusion covers the observed grant and does not determine the complete APK redistribution scope.",
+      "license": "BSD-3-Clause",
+      "observedNoticeSha256": [
+        "ad6a71997da90924b2cfb1fb47ec46537f70faf469efe016168794ae45ed6888"
+      ]
+    },
+    "pkg:pub/cupertino_ui@1.1.8": {
+      "basis": "Package-root LICENSE text matched to the exact file digest in hosted CI. This conclusion covers the observed grant and does not determine the complete APK redistribution scope.",
+      "license": "BSD-3-Clause",
+      "observedNoticeSha256": [
+        "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d"
+      ]
+    },
+    "pkg:pub/dartssh2@2.22.5": {
+      "basis": "The package-root grant is MIT. The APK report confirms the exact bcrypt notice file, which preserves the three-clause BSD grant for Blowfish and the ISC grants for bcrypt_pbkdf and the JavaScript-specific improvements.",
+      "license": "MIT AND BSD-3-Clause AND ISC",
+      "observedNoticeSha256": [
+        "465afc358e3c3520109a7fd728d333e3101c71ad32d143181313bf406232808b",
+        "e280224a9d09c34d204c4e16cb63b4280592de86175e5673aa6b7f9eac52a271"
+      ]
+    },
+    "pkg:pub/equatable@2.1.0": {
+      "basis": "Package-root LICENSE text matched to the exact file digest in hosted CI. This conclusion covers the observed grant and does not determine the complete APK redistribution scope.",
+      "license": "MIT",
+      "observedNoticeSha256": [
+        "07720a43bdabe44206067a2bffd1089dcdc4cc5b0b7f8169308c2f8ba6ad0c86"
+      ]
+    },
+    "pkg:pub/fake_async@1.3.3": {
+      "basis": "Package-root LICENSE text matched to the exact file digest in hosted CI. This conclusion covers the observed grant and does not determine the complete APK redistribution scope.",
+      "license": "Apache-2.0",
+      "observedNoticeSha256": [
+        "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd"
+      ]
+    },
+    "pkg:pub/flutter@0.0.0": {
+      "basis": "Package-root LICENSE text matched to the exact file digest in hosted CI. This conclusion covers the observed grant and does not determine the complete APK redistribution scope.",
+      "license": "BSD-3-Clause",
+      "observedNoticeSha256": [
+        "a598db94b6290ffbe10b5ecf911057b6a943351c727fdda9e5f2891d68700a20"
+      ]
+    },
+    "pkg:pub/flutter_localizations@0.0.0": {
+      "basis": "Package-root LICENSE text matched to the exact file digest in hosted CI. This conclusion covers the observed grant and does not determine the complete APK redistribution scope.",
+      "license": "BSD-3-Clause",
+      "observedNoticeSha256": [
+        "a598db94b6290ffbe10b5ecf911057b6a943351c727fdda9e5f2891d68700a20"
+      ]
+    },
+    "pkg:pub/flutter_test@0.0.0": {
+      "basis": "Package-root LICENSE text matched to the exact file digest in hosted CI. This conclusion covers the observed grant and does not determine the complete APK redistribution scope.",
+      "license": "BSD-3-Clause",
+      "observedNoticeSha256": [
+        "a598db94b6290ffbe10b5ecf911057b6a943351c727fdda9e5f2891d68700a20"
+      ]
+    },
+    "pkg:pub/intl@0.20.3": {
+      "basis": "Package-root LICENSE text matched to the exact file digest in hosted CI. This conclusion covers the observed grant and does not determine the complete APK redistribution scope.",
+      "license": "BSD-3-Clause",
+      "observedNoticeSha256": [
+        "7e124af6a556f045cb3a20cafbdaa31602ac2c82cbcb3c3b15faaaf514b06028"
+      ]
+    },
+    "pkg:pub/leak_tracker@11.0.2": {
+      "basis": "Package-root LICENSE text matched to the exact file digest in hosted CI. This conclusion covers the observed grant and does not determine the complete APK redistribution scope.",
+      "license": "BSD-3-Clause",
+      "observedNoticeSha256": [
+        "08a004aa8956c3cf3b24f7f69c966247233953e18e6afaa61191ea47b7eb70f6"
+      ]
+    },
+    "pkg:pub/leak_tracker_flutter_testing@3.0.10": {
+      "basis": "Package-root LICENSE text matched to the exact file digest in hosted CI. This conclusion covers the observed grant and does not determine the complete APK redistribution scope.",
+      "license": "BSD-3-Clause",
+      "observedNoticeSha256": [
+        "08a004aa8956c3cf3b24f7f69c966247233953e18e6afaa61191ea47b7eb70f6"
+      ]
+    },
+    "pkg:pub/leak_tracker_testing@3.0.2": {
+      "basis": "Package-root LICENSE text matched to the exact file digest in hosted CI. This conclusion covers the observed grant and does not determine the complete APK redistribution scope.",
+      "license": "BSD-3-Clause",
+      "observedNoticeSha256": [
+        "08a004aa8956c3cf3b24f7f69c966247233953e18e6afaa61191ea47b7eb70f6"
+      ]
+    },
+    "pkg:pub/listen@1.0.1": {
+      "basis": "Package-root LICENSE text matched to the exact file digest in hosted CI. This conclusion covers the observed grant and does not determine the complete APK redistribution scope.",
+      "license": "BSD-3-Clause",
+      "observedNoticeSha256": [
+        "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d"
+      ]
+    },
+    "pkg:pub/matcher@0.12.20": {
+      "basis": "Package-root LICENSE text matched to the exact file digest in hosted CI. This conclusion covers the observed grant and does not determine the complete APK redistribution scope.",
+      "license": "BSD-3-Clause",
+      "observedNoticeSha256": [
+        "3c32b53167c7dae9190c38dab5dd9fe1789c53623ebc7d1babcb29914c5b3f16"
+      ]
+    },
+    "pkg:pub/material_color_utilities@0.13.0": {
+      "basis": "Package-root LICENSE text matched to the exact file digest in hosted CI. This conclusion covers the observed grant and does not determine the complete APK redistribution scope.",
+      "license": "Apache-2.0",
+      "observedNoticeSha256": [
+        "d103f246ef4c18dab8af0c1dcf6a8af884e5cff554da7261a48ac43c17d98f2e"
+      ]
+    },
+    "pkg:pub/material_ui@1.13.0": {
+      "basis": "Package-root LICENSE text matched to the exact file digest in hosted CI. This conclusion covers the observed grant and does not determine the complete APK redistribution scope.",
+      "license": "BSD-3-Clause",
+      "observedNoticeSha256": [
+        "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d"
+      ]
+    },
+    "pkg:pub/meta@1.19.0": {
+      "basis": "Package-root LICENSE text matched to the exact file digest in hosted CI. This conclusion covers the observed grant and does not determine the complete APK redistribution scope.",
+      "license": "BSD-3-Clause",
+      "observedNoticeSha256": [
+        "b71519245009a3b8f126196a5408ec031e216e8e0d985085958c6543f82a8a2a"
+      ]
+    },
+    "pkg:pub/path@1.9.1": {
+      "basis": "Package-root LICENSE text matched to the exact file digest in hosted CI. This conclusion covers the observed grant and does not determine the complete APK redistribution scope.",
+      "license": "BSD-3-Clause",
+      "observedNoticeSha256": [
+        "3c32b53167c7dae9190c38dab5dd9fe1789c53623ebc7d1babcb29914c5b3f16"
+      ]
+    },
+    "pkg:pub/pinenacl@0.6.0": {
+      "basis": "Package-root LICENSE text matched to the exact file digest in hosted CI. This conclusion covers the observed grant and does not determine the complete APK redistribution scope.",
+      "license": "MIT",
+      "observedNoticeSha256": [
+        "14cd126a80ee0e99ebd6e46ac5b8c7f929fecdcb1a01b8a0542552ea1f96589e"
+      ]
+    },
+    "pkg:pub/pointycastle@4.0.0": {
+      "basis": "Package-root LICENSE text matched to the exact file digest in hosted CI. This conclusion covers the observed grant and does not determine the complete APK redistribution scope.",
+      "license": "MIT",
+      "observedNoticeSha256": [
+        "3a7bb295473da049a1c6edd2f8c41b9e526a4e80f200c0200cc5600b2634df3f"
+      ]
+    },
+    "pkg:pub/quiver@3.2.2": {
+      "basis": "Package-root LICENSE and Apache NOTICE matched to the exact file digests in hosted CI.",
+      "license": "Apache-2.0",
+      "observedNoticeSha256": [
+        "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd",
+        "62fc4482b330e1b29a2f095d75202962f1b03e96e88eb766427c638b0f884b5b"
+      ]
+    },
+    "pkg:pub/source_span@1.10.2": {
+      "basis": "Package-root LICENSE text matched to the exact file digest in hosted CI. This conclusion covers the observed grant and does not determine the complete APK redistribution scope.",
+      "license": "BSD-3-Clause",
+      "observedNoticeSha256": [
+        "3c32b53167c7dae9190c38dab5dd9fe1789c53623ebc7d1babcb29914c5b3f16"
+      ]
+    },
+    "pkg:pub/stack_trace@1.12.2": {
+      "basis": "Package-root LICENSE text matched to the exact file digest in hosted CI. This conclusion covers the observed grant and does not determine the complete APK redistribution scope.",
+      "license": "BSD-3-Clause",
+      "observedNoticeSha256": [
+        "ff0b91d4f3c32b25cb6ec84985e8da89b0ba2a2b2f7eef353cda5e5423a20390"
+      ]
+    },
+    "pkg:pub/stream_channel@2.1.4": {
+      "basis": "Package-root LICENSE text matched to the exact file digest in hosted CI. This conclusion covers the observed grant and does not determine the complete APK redistribution scope.",
+      "license": "BSD-3-Clause",
+      "observedNoticeSha256": [
+        "ff15faa32a2e638107b7789592b14426162a75ba620044ee2340a20ec6ce5e73"
+      ]
+    },
+    "pkg:pub/string_scanner@1.4.1": {
+      "basis": "Package-root LICENSE text matched to the exact file digest in hosted CI. This conclusion covers the observed grant and does not determine the complete APK redistribution scope.",
+      "license": "BSD-3-Clause",
+      "observedNoticeSha256": [
+        "3c32b53167c7dae9190c38dab5dd9fe1789c53623ebc7d1babcb29914c5b3f16"
+      ]
+    },
+    "pkg:pub/term_glyph@1.2.2": {
+      "basis": "Package-root LICENSE text matched to the exact file digest in hosted CI. This conclusion covers the observed grant and does not determine the complete APK redistribution scope.",
+      "license": "BSD-3-Clause",
+      "observedNoticeSha256": [
+        "ea97a7558a7bd7cee4e2355f7529e3cbebb0dcbb546ddb9a90f10c9eb6b08da5"
+      ]
+    },
+    "pkg:pub/test_api@0.7.14": {
+      "basis": "Package-root LICENSE text matched to the exact file digest in hosted CI. This conclusion covers the observed grant and does not determine the complete APK redistribution scope.",
+      "license": "BSD-3-Clause",
+      "observedNoticeSha256": [
+        "ff1b9f0df9036c04be424b1e3ce12789bea880ad5ffc3a48e069ae2d40a087a4"
+      ]
+    },
+    "pkg:pub/typed_data@1.4.0": {
+      "basis": "Package-root LICENSE text matched to the exact file digest in hosted CI. This conclusion covers the observed grant and does not determine the complete APK redistribution scope.",
+      "license": "BSD-3-Clause",
+      "observedNoticeSha256": [
+        "ff15faa32a2e638107b7789592b14426162a75ba620044ee2340a20ec6ce5e73"
+      ]
+    },
+    "pkg:pub/vector_math@2.4.4": {
+      "basis": "Package-root LICENSE text matched to the exact file digest in hosted CI. This conclusion covers the observed grant and does not determine the complete APK redistribution scope.",
+      "license": "BSD-3-Clause",
+      "observedNoticeSha256": [
+        "420f7739f169097f0aad1242045169cd643c8f1d94e62866fad265ae4c369b7d"
+      ]
+    },
+    "pkg:pub/vm_service@15.4.0": {
+      "basis": "Package-root LICENSE text matched to the exact file digest in hosted CI. This conclusion covers the observed grant and does not determine the complete APK redistribution scope.",
+      "license": "BSD-3-Clause",
+      "observedNoticeSha256": [
+        "ad6a71997da90924b2cfb1fb47ec46537f70faf469efe016168794ae45ed6888"
+      ]
+    },
+    "pkg:pub/xterm_plus@4.1.0": {
+      "basis": "Package-root LICENSE text matched to the exact file digest in hosted CI. This conclusion covers the observed grant and does not determine the complete APK redistribution scope.",
+      "license": "MIT",
+      "observedNoticeSha256": [
+        "85e38359ef3934db03a2b0a6fc0be41ff89e9070cf4e491ff1e89129e86b4b3b"
+      ]
+    },
+    "pkg:pub/zmodem@0.0.6": {
+      "basis": "Package-root LICENSE text matched to the exact file digest in hosted CI. This conclusion covers the observed grant and does not determine the complete APK redistribution scope.",
+      "license": "MIT",
+      "observedNoticeSha256": [
+        "28dc185d60158449c933364cce6fb52a5b8f76f5fd2f3833a2892ecd9145d40d"
+      ]
+    }
+  },
+  "evidenceRun": "https://github.com/koajsj/PocketOps/actions/runs/48499305017",
+  "scope": "Package-root licensing texts and the APK-verified dartssh2 bcrypt notice. The composite sky_engine SDK license requires engine and native source tracing."
+}

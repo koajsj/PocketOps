@@ -8,6 +8,8 @@ import sys
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
+from apk_evidence import LEGAL_NAME, SHA256, file_sha256, pub_lock, text_evidence, write_json
+
 
 def package_root(config, uri):
     parts = urlparse(uri)
@@ -30,6 +32,9 @@ packages = {
 root_package = next(item for item in pub["packages"] if item["kind"] == "root")
 direct_main = set(root_package["directDependencies"])
 direct_dev = set(root_package["devDependencies"])
+lock = pub_lock(Path("pocketops/pubspec.lock"))
+if set(lock) != set(packages):
+    raise SystemExit("The resolved Pub graph does not match the lock package set")
 runtime = set()
 pending = list(direct_main)
 while pending:
@@ -49,6 +54,7 @@ dependencies = [
 ]
 components = []
 notices = []
+pub_evidence = {}
 for package in json.loads(config.read_text())["packages"]:
     name = package["name"]
     if name not in packages:
@@ -56,6 +62,14 @@ for package in json.loads(config.read_text())["packages"]:
     root = package_root(config, package["rootUri"])
     locked = packages[name]
     version = locked["version"]
+    pin = lock[name]
+    if (pin["version"], pin["source"]) != (version, locked["source"]):
+        raise SystemExit(f"Resolved package differs from the Pub lock: {name}")
+    archive = None
+    if locked["source"] == "hosted":
+        if pin["url"] != "https://pub.dev" or not SHA256.fullmatch(pin["sha256"]):
+            raise SystemExit(f"Unapproved Pub hosted origin: {name}")
+        archive = {"url": f"{pin['url']}/api/archives/{name}-{version}.tar.gz", "sha256": pin["sha256"]}
     if locked["source"] == "sdk" and not root.is_relative_to(flutter):
         raise SystemExit(f"Unapproved SDK source for {name}")
     if locked["source"] == "hosted" and not root.is_relative_to(Path(os.environ["PUB_CACHE"]).resolve()):
@@ -65,12 +79,14 @@ for package in json.loads(config.read_text())["packages"]:
     if locked["source"] not in ("sdk", "path", "hosted"):
         raise SystemExit(f"Unapproved dependency source for {name}")
     license_files = sorted(path for path in root.iterdir()
-                           if path.is_file() and re.fullmatch(
-                               r"(?:LICEN[CS]E|COPYING|NOTICE)(?:[._-].+)?", path.name, re.I))
-    if not license_files and locked["source"] == "sdk":
-        license_files = [flutter / "LICENSE"]
-    if not license_files:
-        raise SystemExit(f"Missing candidate license text for {name}")
+                           if path.is_file() and LEGAL_NAME.fullmatch(path.name))
+    evidence = [text_evidence(path.name, path.read_bytes()) for path in license_files]
+    if name == "dartssh2":
+        extra = Path("pocketops/assets/legal/dartssh2-bcrypt-NOTICES.txt")
+        evidence.append(text_evidence(extra.as_posix(), extra.read_bytes()))
+    pub_evidence[pub_ref(name)] = {"source": locked["source"], "archive": archive,
+                                   "scope": "runtime-input" if name in runtime else "dev-only",
+                                   "notices": evidence}
     for path in license_files:
         notices.append(f"--- {name} {version} / {path.name} ---\n{path.read_text(errors='replace')}")
     components.append({
@@ -83,15 +99,17 @@ for package in json.loads(config.read_text())["packages"]:
                        "direct-dev" if name in direct_dev else
                        "transitive-main" if name in runtime else "transitive-dev")},
             {"name": "pocketops:pub:origin", "value": locked["source"]},
-            *({"name": "pocketops:license-file-sha256:" + path.name,
-               "value": hashlib.sha256(path.read_bytes()).hexdigest()}
-              for path in license_files),
+            *({"name": "pocketops:license-file-sha256:" + item["name"], "value": item["sha256"]}
+              for item in evidence),
         ],
-        "externalReferences": ([{"type": "distribution",
-                                 "url": f"https://pub.dev/api/archives/{name}-{version}.tar.gz"}]
-                               if locked["source"] == "hosted" else []),
+        "externalReferences": ([{"type": "distribution", "url": archive["url"],
+                                 "hashes": [{"alg": "SHA-256", "content": archive["sha256"]}]}]
+                               if archive else []),
     })
 
+if set(pub_evidence) != {pub_ref(name) for name in packages}:
+    raise SystemExit("Resolved Pub packages are missing from package_config.json")
+write_json(out / "pub-evidence.json", pub_evidence)
 (out / "third-party-pub-notices.txt").write_text("\n\n".join(notices) + "\n")
 (out / "pubspec.lock").write_bytes(Path("pocketops/pubspec.lock").read_bytes())
 ref = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
@@ -103,6 +121,7 @@ build_info = json.loads(subprocess.check_output(
     "upstream": "2aa0fbf04f4aba90172ab2a0d1dc5b24854f1e15",
     "dartssh2": "57603cc503dcaf28b9bcf9b1dd8ea8c4803b400d",
     "flutter": build_info["frameworkVersion"],
+    "flutterFrameworkRevision": build_info["frameworkRevision"],
     "flutterEngineRevision": build_info["engineRevision"],
     "flutterMaterialFontsArchive": "https://storage.googleapis.com/" +
         (flutter / "bin/internal/material_fonts.version").read_text().strip(),
@@ -111,7 +130,7 @@ build_info = json.loads(subprocess.check_output(
     "androidCompileSdk": "37.0", "androidBuildTools": "36.1.0",
     "androidNdk": "28.2.13676358",
     "pubLockSha256": hashlib.sha256((out / "pubspec.lock").read_bytes()).hexdigest(),
-    "rustOrFfi": "not in the candidate closure",
+    "dartssh2SourceManifestSha256": file_sha256(Path("docs/pocketops/dartssh2-source.sha256")),
 }, indent=2) + "\n")
 
 maven_lock = out / "gradle.lockfile"
@@ -127,6 +146,8 @@ maven_direct = set()
 if maven_lock.is_file():
     for mode in ("debug", "release"):
         graph = json.loads((out / f"{mode}-maven-evidence.json").read_text())
+        if graph["mode"] != mode:
+            raise SystemExit(f"Unexpected Maven mode in {mode} resolution")
         locked_refs = set()
         for line in maven_lock.read_text().splitlines():
             if line.startswith(("#", "empty=")):

@@ -10,7 +10,7 @@
 | Android 声明范围 | PARTIAL | 原有安全和主要产品调用链的源码保留。当前是 Flutter + Dart SSH + Kotlin 平台桥。Pub 与 Maven 运行时已用 GitHub 托管解析结果锁定。与最终 APK 对应的完整 Android 许可闭包仍需复核。详见 [Android 闭包](ANDROID_DEPENDENCY_CLOSURE.md) |
 | Rust / FRB | EXCLUDED | Android 功能沿 Flutter/Dart SSH 与 Kotlin 平台桥实现。生产入口与构建声明没有 Rust/FRB 调用链。 |
 | 第三方许可与对应源码 | PARTIAL / BLOCKED | 本地固定许可、原文和归属已提供，dartssh2 已逐文件嵌入。缺实际解析的完整第三方来源、审核通知、SBOM 与对应源码记录。详见 [许可](LICENSE_COMPLIANCE.md) |
-| 远端工作流 | PARTIAL / NOT_VERIFIED | GitHub 托管运行已启动。分支 job 保留检查报告和证据，标签运行受完整合规和安全门槛约束。详见 [远端流程](SOURCE_BUNDLE.md) |
+| 远端工作流 | Debug 已验证，Beta 待审 | `9e2c1bf` 的分支运行通过源码、Dart、隔离 SSH 以及 Android 安装与冷启动检查。Release 的 SBOM、对应源码与批准另有独立门槛。详见 [远端流程](SOURCE_BUNDLE.md) |
 
 ## 原项目保护
 
@@ -35,4 +35,6 @@
 
 ## 发布门槛
 
-首次 GitHub 托管 CI 在独立分支解析依赖并构建 Debug，作为实际闭包审查输入。标签和预发行版还要求精确提交的分支 CI、逐组件许可和对应源码、APK 实物检查及隔离安全验证。设备相关场景见 [中文验收矩阵](acceptance-matrix.md)。
+- 最近完成的界面迭代经过 GitHub 托管检查。提交 `9e2c1bf` 的源码、Dart 分析和格式、11 项隔离 SSH 验收以及 Debug APK 的安装与冷启动通过。该次模拟器记录首帧 7.412 秒，APK SHA-256 为 `22b7e4f57c07c29bdff0a247b47118b8a792d9f1a0290607a5f06b2f61575f4e`。 [运行与报告](https://github.com/koajsj/PocketOps/actions/runs/48499305017)
+- 维护者可在 `main` 手动勾选 `beta_rehearsal`。该流程生成与 Beta 使用同一版本规则的 Release AOT 包，以临时 Android Debug 证书签名，核对签名、合并 Manifest、ELF 和实际 APK 的许可输入，并保留逐项审查材料。报告中的缺口必须逐项处理。
+- 正式标签要求准确提交已通过分支 CI，审核人批准同一 SHA，Release 的许可和对应源码可复核。最终发布 job 检查标签、制品交接、所有 Release 资产的字节数与 SHA-256。物理设备结果单独列于[验收矩阵](acceptance-matrix.md)。

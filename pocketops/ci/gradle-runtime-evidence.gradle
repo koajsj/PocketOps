@@ -1,14 +1,16 @@
 import groovy.json.JsonOutput
+import groovy.xml.XmlSlurper
 import java.security.DigestInputStream
 import java.security.MessageDigest
 import java.util.zip.ZipFile
+import java.util.zip.ZipInputStream
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.result.ResolvedArtifactResult
 import org.gradle.api.artifacts.result.ResolvedDependencyResult
 import org.gradle.api.artifacts.result.UnresolvedDependencyResult
-
-String componentRef(ModuleComponentIdentifier component) {
-    "pkg:maven/${component.group}/${component.module}@${component.version}"
-}
+import org.gradle.api.artifacts.repositories.MavenArtifactRepository
+import org.gradle.maven.MavenModule
+import org.gradle.maven.MavenPomArtifact
 
 String sha256(InputStream input) {
     def digest = MessageDigest.getInstance('SHA-256')
@@ -16,79 +18,142 @@ String sha256(InputStream input) {
     HexFormat.of().formatHex(digest.digest())
 }
 
-tasks.register('pocketopsRuntimeEvidence') {
-    description = 'Capture the real locked runtime edges, artifact hashes, and root notices'
-    doLast {
-        def output = new File(providers.environmentVariable('POCKETOPS_OUTPUT').get())
-        ['debug', 'release'].each { mode ->
-            def runtime = configurations.named("${mode}RuntimeClasspath").get()
-            def result = runtime.incoming.resolutionResult
-            if (result.allDependencies.any { it instanceof UnresolvedDependencyResult }) {
-                throw new GradleException("Unresolved ${mode} runtime dependency")
-            }
-            def refs = { dependencies ->
-                dependencies.findAll { dependency ->
-                    dependency instanceof ResolvedDependencyResult &&
-                        !dependency.constraint &&
-                        dependency.selected.id instanceof ModuleComponentIdentifier
-                }.collect { dependency ->
-                    componentRef(dependency.selected.id)
-                }.unique().sort()
-            }
-            def modules = result.allComponents.findAll { it.id instanceof ModuleComponentIdentifier }.collect {
-                [
-                    ref: componentRef(it.id),
-                    group: it.id.group,
-                    name: it.id.module,
-                    version: it.id.version,
-                    dependsOn: refs(it.dependencies)
-                ]
-            }.sort { it.ref }
-            def artifacts = runtime.incoming.artifacts.artifacts.collect { artifact ->
-                def component = artifact.id.componentIdentifier
-                if (!(component instanceof ModuleComponentIdentifier)) {
-                    throw new GradleException('A runtime artifact has no reviewed Maven coordinate')
+String componentRef(component) {
+    if (component instanceof ModuleComponentIdentifier) {
+        return "pkg:maven/${component.group}/${component.module}@${component.version}"
+    }
+    return component.displayName
+}
+
+boolean legalEntry(String path) {
+    path ==~ /(?i)(?:.*\/)?(?:LICEN[CS]ES?|NOTICE|COPYING|COPYRIGHT|THIRD[-_ ]PARTY(?:[-_ ]NOTICES?)?)(?:[._ -][^\/]+)?/
+}
+
+Map entryNotice(String name, InputStream input) {
+    int limit = 2 * 1024 * 1024
+    byte[] content = input.readNBytes(limit + 1)
+    if (!content.length || content.length > limit) {
+        throw new GradleException("Invalid notice size: ${name}")
+    }
+    [name: name, sha256: new ByteArrayInputStream(content).withCloseable { sha256(it) },
+        textBase64: Base64.encoder.encodeToString(content)]
+}
+
+Map artifactEvidence(artifact, boolean inspectContents) {
+    def component = artifact.id.componentIdentifier
+    File file = artifact.file
+    def notices = []
+    def payloads = []
+    def classes = [] as Set
+    if (inspectContents && (file.name.endsWith('.jar') || file.name.endsWith('.aar'))) {
+        new ZipFile(file).withCloseable { archive ->
+            archive.entries().each { entry ->
+                if (!entry.directory && legalEntry(entry.name)) {
+                    notices.add(archive.getInputStream(entry).withCloseable { entryNotice(entry.name, it) })
                 }
-                def file = artifact.file
-                def notices = []
-                if (file.name.endsWith('.jar') || file.name.endsWith('.aar')) {
-                    new ZipFile(file).withCloseable { archive ->
-                        archive.entries().each { entry ->
-                            if (!entry.directory && entry.name ==~ /(?i)(?:META-INF\/)?(?:LICEN[CS]E|NOTICE|COPYING)(?:[._-][^\/]+)?/) {
-                                if (entry.size < 0 || entry.size > 2 * 1024 * 1024) {
-                                    throw new GradleException("Oversized notice for ${componentRef(component)}")
-                                }
-                                byte[] content = archive.getInputStream(entry).withCloseable {
-                                    it.readNBytes(2 * 1024 * 1024 + 1)
-                                }
-                                if (content.length != entry.size) {
-                                    throw new GradleException("Incomplete notice for ${componentRef(component)}")
-                                }
-                                notices.add([
-                                    name: entry.name,
-                                    sha256: new ByteArrayInputStream(content).withCloseable { sha256(it) },
-                                    text: new String(content, 'UTF-8')
-                                ])
+                if (!entry.directory && entry.name ==~ /(?i).+\.(?:so|otf|ttf|ttc|woff2?)/) {
+                    payloads.add([name: entry.name, size: entry.size,
+                        sha256: archive.getInputStream(entry).withCloseable { sha256(it) }])
+                }
+                if (entry.name.endsWith('.class')) {
+                    classes.add(entry.name)
+                }
+                if (file.name.endsWith('.aar') && entry.name ==~ /(?:classes|libs\/[^\/]+)\.jar/) {
+                    new ZipInputStream(archive.getInputStream(entry)).withCloseable { jar ->
+                        for (def inner = jar.nextEntry; inner != null; inner = jar.nextEntry) {
+                            if (!inner.directory && legalEntry(inner.name)) {
+                                notices.add(entryNotice("${entry.name}!/${inner.name}", jar))
+                            }
+                            if (inner.name.endsWith('.class')) {
+                                classes.add(inner.name)
                             }
                         }
                     }
                 }
-                [
-                    ref: componentRef(component),
-                    filename: file.name,
-                    size: file.length(),
-                    sha256: file.withInputStream { sha256(it) },
-                    notices: notices.sort { it.name }
-                ]
-            }.sort { [it.ref, it.filename].join('/') }
-            def graph = [
-                mode: mode,
-                direct: refs(result.rootComponent.get().dependencies),
-                modules: modules,
-                artifacts: artifacts
-            ]
-            new File(output, "${mode}-maven-evidence.json").text =
-                JsonOutput.prettyPrint(JsonOutput.toJson(graph)) + '\n'
+            }
         }
+    }
+    [ref: componentRef(component), filename: file.name, size: file.length(),
+        sha256: file.withInputStream { sha256(it) }, notices: notices.sort { it.name },
+        payloads: payloads.sort { it.name }, classes: classes.sort()]
+}
+
+Map graphEvidence(configuration, boolean runtime) {
+    def result = configuration.incoming.resolutionResult
+    if (result.allDependencies.any { it instanceof UnresolvedDependencyResult }) {
+        throw new GradleException("Unresolved dependency in ${configuration.name}")
+    }
+    def root = result.rootComponent.get()
+    def edges = { dependencies ->
+        dependencies.findAll { it instanceof ResolvedDependencyResult }.collect {
+            [ref: componentRef(it.selected.id), constraint: it.constraint]
+        }.unique().sort { first, second ->
+            (first.ref <=> second.ref) ?: (first.constraint <=> second.constraint)
+        }
+    }
+    def components = result.allComponents.findAll { it.id != root.id }
+    if (runtime && components.any { !(it.id instanceof ModuleComponentIdentifier) }) {
+        throw new GradleException("Runtime component has no Maven coordinate in ${configuration.name}")
+    }
+    def poms = [:]
+    if (runtime && components) {
+        def query = project.dependencies.createArtifactResolutionQuery()
+            .forComponents(components.collect { it.id })
+            .withArtifacts(MavenModule, MavenPomArtifact).execute()
+        query.resolvedComponents.each { component ->
+            def found = component.getArtifacts(MavenPomArtifact).find { it instanceof ResolvedArtifactResult }
+            if (found != null) {
+                def xml = new XmlSlurper().parse(found.file)
+                poms[component.id] = [sha256: found.file.withInputStream { sha256(it) },
+                    url: xml.url.text(), scm: [url: xml.scm.url.text(), tag: xml.scm.tag.text()],
+                    licenses: xml.licenses.license.collect { [name: it.name.text(), url: it.url.text()] },
+                    parent: [group: xml.parent.groupId.text(), name: xml.parent.artifactId.text(),
+                        version: xml.parent.version.text()]]
+            }
+        }
+    }
+    def modules = components.collect { component ->
+        def id = component.id
+        def relations = edges(component.dependencies)
+        [ref: componentRef(id), group: id instanceof ModuleComponentIdentifier ? id.group : '',
+            name: id instanceof ModuleComponentIdentifier ? id.module : id.displayName,
+            version: id instanceof ModuleComponentIdentifier ? id.version : '',
+            dependsOn: relations.findAll { !it.constraint }.collect { it.ref },
+            constraints: relations.findAll { it.constraint }.collect { it.ref },
+            variants: component.variants.collect { it.displayName }.unique().sort(), pom: poms[id]]
+    }.sort { it.ref }
+    def artifacts = configuration.incoming.artifacts.artifacts.collect {
+        if (runtime && !(it.id.componentIdentifier instanceof ModuleComponentIdentifier)) {
+            throw new GradleException('Runtime artifact has no Maven coordinate')
+        }
+        artifactEvidence(it, runtime)
+    }.unique { [it.ref, it.filename, it.sha256] }.sort { first, second ->
+        (first.ref <=> second.ref) ?: (first.filename <=> second.filename) ?: (first.sha256 <=> second.sha256)
+    }
+    [direct: edges(root.dependencies).findAll { !it.constraint }.collect { it.ref },
+        modules: modules, artifacts: artifacts]
+}
+
+tasks.register('pocketopsRuntimeEvidence') {
+    description = 'Capture Android runtime graphs, build classpaths, artifact bytes and notice evidence'
+    doLast {
+        def output = new File(providers.environmentVariable('POCKETOPS_OUTPUT').get())
+        def repositories = [rootProject, project].unique().collectMany {
+            it.repositories.withType(MavenArtifactRepository).toList()
+        }.collect {
+            [name: it.name, url: it.url.toString()]
+        }.unique().sort { it.url }
+        ['debug', 'release'].each { mode ->
+            def graph = graphEvidence(configurations.named("${mode}RuntimeClasspath").get(), true)
+            graph.mode = mode
+            graph.repositoryCandidates = repositories
+            new File(output, "${mode}-maven-evidence.json").setText(
+                JsonOutput.prettyPrint(JsonOutput.toJson(graph)) + '\n', 'UTF-8')
+        }
+        def classpaths = [rootProject, project].collectEntries { owner ->
+            [(owner.path): graphEvidence(owner.buildscript.configurations.getByName('classpath'), false)]
+        }
+        new File(output, 'gradle-build-evidence.json').setText(
+            JsonOutput.prettyPrint(JsonOutput.toJson([gradle: gradle.gradleVersion, classpaths: classpaths])) + '\n', 'UTF-8')
     }
 }

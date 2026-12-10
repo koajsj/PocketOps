@@ -21,7 +21,7 @@ def command(*args):
     return subprocess.check_output(args, text=True)
 
 
-def verify(apk, version, code, report_dir):
+def verify(apk, version, code, report_dir, build_mode):
     sdk = Path(os.environ["ANDROID_HOME"])
     tools = sdk / "build-tools/36.1.0"
     analyzer = sdk / "cmdline-tools/latest/bin/apkanalyzer"
@@ -63,7 +63,10 @@ def verify(apk, version, code, report_dir):
         "pocketops-preview-signed.apk": "DEVICE-PREVIEW-SIGNED",
         "pocketops-release-signed.apk": "RELEASE-KEY-SIGNED",
     }[apk.name]
-    debug = signing_type == "DEBUG-SIGNED"
+    debug_certificate = signing_type == "DEBUG-SIGNED"
+    checked(build_mode in ("debug", "release"), "Unsupported APK build mode")
+    debug = build_mode == "debug"
+    checked(not debug or debug_certificate, "The debug build requires a debug certificate")
     preview = signing_type == "DEVICE-PREVIEW-SIGNED"
     checked((get(app, "debuggable") == "true") == debug, "Debug manifest mismatch")
     exported = [
@@ -76,7 +79,7 @@ def verify(apk, version, code, report_dir):
     signature = command(tools / "apksigner", "verify", "--verbose", "--print-certs", apk)
     hashes = re.findall(r"(?m)^Signer #\d+ certificate SHA-256 digest: ([a-fA-F0-9]{64})$", signature)
     checked(len(hashes) == 1, "Exactly one signer is required")
-    checked(bool(re.search(r"(?m)^Signer #1 certificate DN: .*CN=Android Debug", signature)) == debug,
+    checked(bool(re.search(r"(?m)^Signer #1 certificate DN: (?:.*, ?)?CN=Android Debug(?:,.*)?$", signature)) == debug_certificate,
             "Certificate does not match the selected signing type")
     checked(bool(re.search(r"(?m)^Signer #1 certificate DN: CN=PocketOps Device Preview$", signature)) == preview,
             "Certificate does not match the selected device preview signing type")
@@ -86,6 +89,7 @@ def verify(apk, version, code, report_dir):
         "2749e35fd01554387119b02194438d83d679bc781a89b5376ad76fb718411877",
     }
     libs = {}
+    elf = {}
     assets = {}
     with ZipFile(apk) as archive, tempfile.TemporaryDirectory() as temp:
         names = archive.namelist()
@@ -137,6 +141,15 @@ def verify(apk, version, code, report_dir):
                                   and int(load[1], 16) % 16384 == int(load[2], 16) % 16384
                                   for load in loads),
                     f"ELF PT_LOAD alignment below 16 KiB: {item.filename}")
+            dynamic = command("readelf", "-dW", library)
+            soname = re.findall(r"\(SONAME\).*?\[([^\]]+)\]", dynamic)
+            checked(len(soname) <= 1, f"Unexpected SONAME count: {item.filename}")
+            elf[item.filename] = {
+                "abi": abi, "architecture": expected[abi], "soname": next(iter(soname), None),
+                "needed": re.findall(r"\(NEEDED\).*?\[([^\]]+)\]", dynamic),
+                "loadAlignments": [int(load[-1], 16) for load in loads],
+                "sha256": digest,
+            }
             libs[item.filename] = digest
         names = set(libs)
         for abi in expected:
@@ -148,8 +161,8 @@ def verify(apk, version, code, report_dir):
     (report_dir / f"{apk.stem}.json").write_text(json.dumps({
         "package": pkg, "version": version, "versionCode": int(code),
         "minSdk": 28, "targetSdk": 36, "abis": sorted(expected),
-        "signature": signing_type,
-        "certificateSha256": hashes[0].lower(), "libraries": libs,
+        "signature": signing_type, "buildMode": build_mode,
+        "certificateSha256": hashes[0].lower(), "libraries": libs, "nativeElf": elf,
         "legalAndFontAssets": assets,
         "flutterNoticesSha256": hashlib.sha256(bundled_notices).hexdigest(),
         "apkSha256": hashlib.sha256(apk.read_bytes()).hexdigest(),
@@ -159,5 +172,5 @@ def verify(apk, version, code, report_dir):
 
 
 if __name__ == "__main__":
-    apk_arg, version_arg, code_arg, report_arg = sys.argv[1:]
-    verify(Path(apk_arg), version_arg, code_arg, Path(report_arg))
+    apk_arg, version_arg, code_arg, report_arg, mode_arg = sys.argv[1:]
+    verify(Path(apk_arg), version_arg, code_arg, Path(report_arg), mode_arg)

@@ -1,21 +1,485 @@
-"""Compare shipped APK constituents with the exact release approval evidence."""
+"""Inventory an exact signed APK and gate publication on a reviewed dependency closure."""
+import argparse
+import csv
+import gzip
 import json
-import sys
-from pathlib import Path
+import re
+import struct
+from collections import defaultdict
+from pathlib import Path, PurePosixPath
+from zipfile import ZipFile
 
-report = json.loads(Path(sys.argv[1]).read_text())
-review = json.loads(Path("docs/pocketops/release/source-inputs.json").read_text())
-expected = review["apkModes"][report["signature"]]
-native_libraries = dict(report["libraries"])
-if report["signature"] == "RELEASE-KEY-SIGNED":
-    # libapp.so is the application AOT output. APK inspection already requires
-    # both ABIs and records their exact file hashes in the build evidence.
-    for abi in report["abis"]:
-        del native_libraries[f"lib/{abi}/libapp.so"]
-if native_libraries != expected["libraries"]:
-    raise SystemExit("Distributed native libraries differ from the reviewed inventory")
-if report["legalAndFontAssets"] != expected["legalAndFontAssets"]:
-    raise SystemExit("Distributed fonts and licenses differ from the reviewed inventory")
-if report["flutterNoticesSha256"] != expected["flutterNoticesSha256"]:
-    raise SystemExit("Distributed Flutter notice text differs from the reviewed inventory")
-print("APK library, font and notice hashes match the reviewed closure")
+from apk_evidence import (FLUTTER_ASSETS, FONT_SUFFIXES, LEGAL_NAME, NOTICE_PATH, SHA256,
+                          apk_entries, file_sha256, notice_bytes, read_json, sha256,
+                          signature_entry, write_json)
+
+REVIEW = Path("docs/pocketops/release/source-inputs.json")
+SOURCE_ROOT = REVIEW.parent
+PUB_LICENSE_REVIEW = Path("docs/pocketops/pub-license-evidence.json")
+SIGNATURES = {
+    "debug": {"DEBUG-SIGNED"},
+    "release": {"DEBUG-SIGNED", "DEVICE-PREVIEW-SIGNED", "RELEASE-KEY-SIGNED"},
+}
+
+
+def require(condition, message):
+    if not condition:
+        raise SystemExit(message)
+
+
+def canonical_hash(value):
+    return sha256(json.dumps(value, separators=(",", ":"), sort_keys=True).encode())
+
+
+def dex_classes(data):
+    """Return class definitions, as opposed to referenced classes or DEX strings."""
+    require(data.startswith(b"dex\n") and len(data) >= 112, "Invalid Android DEX header")
+    strings_count, strings, types_count, types = struct.unpack_from("<4I", data, 56)
+    count, definitions = struct.unpack_from("<2I", data, 96)
+    require(strings + strings_count * 4 <= len(data) and types + types_count * 4 <= len(data)
+            and definitions + count * 32 <= len(data), "Android DEX table exceeds its entry")
+    read_uint = lambda offset: struct.unpack_from("<I", data, offset)[0]
+    for index in range(count):
+        type_idx = read_uint(definitions + index * 32)
+        require(type_idx < types_count, "Invalid DEX class type index")
+        string_idx = read_uint(types + type_idx * 4)
+        require(string_idx < strings_count, "Invalid DEX string index")
+        offset = read_uint(strings + string_idx * 4)
+        for _ in range(5):
+            require(offset < len(data), "Invalid DEX class descriptor offset")
+            byte = data[offset]
+            offset += 1
+            if not byte & 0x80:
+                break
+        end = data.find(b"\0", offset)
+        require(end > offset and data[offset:offset + 1] == b"L" and data[end - 1:end] == b";",
+                "Invalid DEX class descriptor")
+        yield data[offset + 1:end - 1].decode("utf-8", errors="surrogatepass") + ".class"
+
+
+def flutter_sections(text):
+    sections = defaultdict(set)
+    for block in text.split("\n" + "-" * 80 + "\n"):
+        labels, separator, license_text = block.lstrip("\n").partition("\n\n")
+        require(separator and labels.strip() and license_text.strip(), "Malformed Flutter notice section")
+        digest = sha256(license_text.strip().encode())
+        for label in labels.splitlines():
+            sections[label].add(digest)
+    return {label: sorted(digests) for label, digests in sorted(sections.items())}
+
+
+def archive_assets(apk, build, evidence_dir):
+    classes = set()
+    legal = {}
+    with ZipFile(apk) as archive:
+        for name in archive.namelist():
+            if re.fullmatch(r"classes(?:[0-9]+)?\.dex", name):
+                classes.update(dex_classes(archive.read(name)))
+            if (LEGAL_NAME.fullmatch(PurePosixPath(name).name)
+                    or name.startswith(FLUTTER_ASSETS + "assets/legal/")) and not name.endswith("/"):
+                legal[name] = archive.read(name)
+        with archive.open(NOTICE_PATH) as stored, gzip.GzipFile(fileobj=stored) as decoded:
+            limit = 32 * 1024 * 1024
+            flutter = decoded.read(limit + 1)
+        require(0 < len(flutter) <= limit, "Flutter notices are empty or exceed the evidence limit")
+    original_classes = set(classes)
+    if build["r8MappingSha256"]:
+        mapping = evidence_dir / f"{build['mode']}-r8-mapping.txt"
+        require(file_sha256(mapping) == build["r8MappingSha256"], "R8 mapping does not match the build evidence")
+        for line in mapping.read_text().splitlines():
+            mapped = re.fullmatch(r"([^ #]+) -> ([^ :]+):", line)
+            if mapped and mapped[2].replace(".", "/") + ".class" in classes:
+                original_classes.add(mapped[1].replace(".", "/") + ".class")
+    return original_classes, legal, flutter
+
+
+def native_origin(name, digest, build, maven_payloads):
+    merged = build["nativeIntermediates"]["merged_native_libs"]
+    stripped = build["nativeIntermediates"]["stripped_native_libs"]
+    strip_matches = any(item["apkPath"] == name and item["sha256"] == digest for item in stripped)
+    merged_digests = {item["sha256"] for item in merged if item["apkPath"] == name}
+    if PurePosixPath(name).name == "libapp.so" and build["mode"] == "release":
+        outputs = [item for item in build["flutterAotOutputs"] if item["apkPath"] == name]
+        for item in outputs:
+            if item["sha256"] == digest or (strip_matches and item["sha256"] in merged_digests):
+                transform = "agp-strip" if item["sha256"] != digest else None
+                return {"kind": "app-aot", "componentRefs": [], "output": item, "transform": transform}
+        return {"kind": "unmatched-aot", "componentRefs": []}
+    matches = maven_payloads.get((PurePosixPath(name).name, digest), [])
+    transform = None
+    if not matches:
+        if strip_matches:
+            for merged_digest in sorted(merged_digests):
+                matches = maven_payloads.get((PurePosixPath(name).name, merged_digest), [])
+                if matches:
+                    transform = {"kind": "agp-strip", "inputSha256": merged_digest, "outputSha256": digest}
+                    break
+    abi = name.split("/")[1]
+    matches = [item for item in matches if abi in item["entry"].split("/") or
+               item["ref"].startswith(f"pkg:maven/io.flutter/{abi.replace('-', '_')}_")]
+    if matches:
+        return {"kind": "maven-payload", "componentRefs": sorted({item["ref"] for item in matches}),
+                "artifacts": matches, "transform": transform}
+    return {"kind": "unmatched-native", "componentRefs": []}
+
+
+def font_origin(name, digest, build, metadata, maven_payloads):
+    file = PurePosixPath(name).name
+    if name == FLUTTER_ASSETS + "fonts/MaterialIcons-Regular.otf":
+        inputs = [item for item in build["materialFontInputs"] if item["path"] == file]
+        require(build["materialFontArchive"] == metadata["flutterMaterialFontsArchive"], "Material font input pin differs")
+        if inputs and inputs[0]["sha256"] == digest:
+            return {"kind": "material-font-cache", "componentRefs": ["material-icons"], "inputs": inputs}
+        outputs = build["fontOutputs"]
+        if inputs and file in build["materialFontDepfileInputs"] and any(
+                FLUTTER_ASSETS + item["path"].removeprefix("flutter_assets/") == name and item["sha256"] == digest
+                for item in outputs):
+            return {"kind": "flutter-font-transform", "componentRefs": ["material-icons"], "inputs": inputs}
+    matches = maven_payloads.get((file, digest), [])
+    if matches:
+        return {"kind": "maven-payload", "componentRefs": sorted({item["ref"] for item in matches}),
+                "artifacts": matches}
+    return {"kind": "unmatched-font", "componentRefs": []}
+
+
+def font_receipt(evidence_dir, metadata, build):
+    receipt = evidence_dir / "pocketops-source-evidence.json"
+    if not receipt.is_file():
+        return None, "缺少已锁定 Flutter 字体发行包的独立取证"
+    document = read_json(receipt)
+    require(document["commit"] == metadata["commit"], "Source receipt is for a different commit")
+    records = [record for record in document["sources"] if record["id"] == "material-icons-sdk-archive"]
+    require(len(records) == 1, "Expected one source evidence record for the Material font")
+    record = records[0]
+    require(record["source"] == build["materialFontArchive"], "Source receipt is for a different font archive")
+    fonts = {item["sha256"] for item in build["materialFontInputs"]
+             if PurePosixPath(item["path"]).name == "MaterialIcons-Regular.otf"}
+    archived_fonts = {digest for name, digest in record.get("fontSha256", {}).items()
+                      if PurePosixPath(name).name == "MaterialIcons-Regular.otf"}
+    hashes_match = len(fonts) == 1 and fonts == archived_fonts
+    if not hashes_match or not SHA256.fullmatch(record.get("sha256", "")):
+        return record, "Flutter 字体发行包的独立字节证据缺失或与构建输入不同"
+    return record, None
+
+
+def native_links(libraries, platform_libraries):
+    links = {}
+    bundled = defaultdict(dict)
+    for name, elf in libraries.items():
+        bundled[elf["abi"]][elf["soname"] or PurePosixPath(name).name] = name
+    for name, elf in libraries.items():
+        abi = elf["abi"]
+        ndk_stubs = {PurePosixPath(item["path"]).name: item for item in platform_libraries[abi]}
+        links[name] = {
+            dependency: (
+                {"kind": "apk-library", "path": bundled[abi][dependency]} if dependency in bundled[abi]
+                else {"kind": "android-api-28-library", **ndk_stubs[dependency]} if dependency in ndk_stubs
+                else {"kind": "unresolved"}
+            )
+            for dependency in elf["needed"]
+        }
+    return links
+
+
+def rows_for_inputs(pub, maven, build, classes, flutter_notices):
+    rows = {}
+    texts = defaultdict(list)
+    for ref, package in pub.items():
+        name = ref.split("/", 1)[1].split("@", 1)[0]
+        rows[ref] = {"disposition": package["scope"], "archive": package["archive"],
+                     "notices": [], "flutterNoticeDigests": flutter_notices.get(name, [])}
+        texts[ref].extend((item["name"], notice_bytes(item)) for item in package["notices"])
+    artifacts = defaultdict(list)
+    for item in maven["artifacts"]:
+        artifacts[item["ref"]].append(item)
+    for component in maven["modules"]:
+        ref = component["ref"]
+        files = artifacts[ref]
+        rows[ref] = {"disposition": "runtime-input" if files else "metadata-only", "notices": [],
+                     "artifactDigests": sorted({item["sha256"] for item in files}),
+                     "dexClassMatches": sorted({name for item in files for name in item["classes"] if name in classes}),
+                     "pom": component["pom"]}
+        texts[ref].extend((f"{item['filename']}!/{notice['name']}", notice_bytes(notice))
+                          for item in files for notice in item["notices"])
+    rows["flutter-engine"] = {"disposition": "runtime-input", "notices": []}
+    rows["material-icons"] = {"disposition": "runtime-input", "notices": []}
+    rows["android-build-toolchain"] = {"disposition": "build-only", "notices": []}
+    sky_engine = next((ref for ref in texts if ref.startswith("pkg:pub/sky_engine@")), None)
+    if sky_engine:
+        texts["flutter-engine"].extend(texts[sky_engine])
+    texts["material-icons"].extend((item["name"], notice_bytes(item)) for item in build["materialFontNotices"])
+    for ref, row in rows.items():
+        row["notices"] = [{"name": name, "sha256": sha256(content)} for name, content in texts[ref]]
+    grants = read_json(PUB_LICENSE_REVIEW)["components"]
+    for ref, record in grants.items():
+        if ref in pub and sorted({item["sha256"] for item in rows[ref]["notices"]}) == record["observedNoticeSha256"]:
+            rows[ref]["observedLicense"] = record["license"]
+            rows[ref]["observedLicenseBasis"] = record["basis"]
+    return rows, texts
+
+
+def check_review(report, rows, origins, flutter_sections_by_label, closure_hash, legal_gaps):
+    if not REVIEW.is_file():
+        return [*legal_gaps, f"Missing review: {REVIEW}"]
+    approval = read_json(REVIEW)
+    expected = approval.get("apkModes", {}).get(report["signature"])
+    if not expected or expected.get("buildMode") != report["buildMode"]:
+        return [*legal_gaps, f"Unreviewed APK build mode and signature: {report['buildMode']}/{report['signature']}"]
+    gaps = list(legal_gaps)
+    libraries = {name: digest for name, digest in report["libraries"].items()
+                 if origins[name]["kind"] != "app-aot"}
+    checks = {"libraries": libraries, "legalAndFontAssets": report["legalAndFontAssets"],
+              "flutterNoticesSha256": report["flutterNoticesSha256"], "closureSha256": closure_hash}
+    gaps.extend(f"Reviewed APK {key} differs" for key, actual in checks.items() if expected.get(key) != actual)
+    sources = {row["id"]: row for row in approval.get("sources", [])}
+    reviewed = expected.get("components", {})
+    if set(reviewed) != set(rows):
+        gaps.append("Reviewed component IDs differ from the exact input set")
+    flutter_labels = expected.get("flutterNoticeLabels", {})
+    if set(flutter_labels) != set(flutter_sections_by_label):
+        gaps.append("Reviewed Flutter attribution labels differ from the exact APK notices")
+    for label, refs in flutter_labels.items():
+        if not isinstance(refs, list) or not refs or any(ref not in sources for ref in refs):
+            gaps.append(f"Unmapped Flutter notice label: {label}")
+    notices_file = SOURCE_ROOT / "THIRD-PARTY-NOTICES.txt"
+    reviewed_notices = notices_file.read_text(encoding="utf-8") if notices_file.is_file() else ""
+    if not reviewed_notices.strip():
+        gaps.append("Missing reviewed third-party notice text")
+    for ref, row in rows.items():
+        record = reviewed.get(ref, {})
+        source = sources.get(ref, {})
+        distribution = record.get("disposition")
+        if row["disposition"] == "runtime-input":
+            allowed = {"distributed", "conservative-redistribution"}
+        else:
+            allowed = {row["disposition"]}
+        license_text = source.get("license", "").strip()
+        notice = source.get("notice", "").strip()
+        observed_digests = sorted({item["sha256"] for item in row["notices"]} | set(row.get("flutterNoticeDigests", [])))
+        if (distribution not in allowed or not record.get("basis", "").strip()
+                or not license_text or license_text.upper() in {"UNKNOWN", "NOASSERTION", "UNRESOLVED", "NONE"}
+                or not source.get("copyright", "").strip() or not source.get("revision", "").strip()
+                or not SHA256.fullmatch(source.get("sha256", ""))
+                or not notice or notice not in reviewed_notices
+                or record.get("noticeSha256") != sha256(notice.encode())
+                or record.get("observedNoticeSha256", []) != observed_digests):
+            gaps.append(f"Incomplete component review: {ref}")
+        else:
+            row["reviewedLicense"] = license_text
+            row["reviewedDisposition"] = distribution
+            row["reviewedSourceId"] = source["id"]
+    return gaps
+
+
+def write_reports(output, report, observed, maven, rows, support, gaps, evidence):
+    write_json(output / "apk-closure.json", evidence)
+    app = "pkg:generic/pocketops@" + report["version"]
+    bom_components = []
+    observed_components = {item["bom-ref"]: item for item in observed["components"]}
+    maven_modules = {item["ref"]: item for item in maven["modules"]}
+    for ref, row in sorted(rows.items()):
+        original = observed_components.get(ref, {})
+        component = {"type": "library", "bom-ref": ref, "name": original.get("name", ref),
+                     "scope": "required" if row["disposition"] == "runtime-input" else "excluded"}
+        component.update({key: original[key] for key in ("group", "purl", "version", "externalReferences") if key in original})
+        properties = [*original.get("properties", []), {"name": "pocketops:apk:disposition", "value": row["disposition"]}]
+        if row.get("artifactDigests"):
+            properties.extend({"name": "pocketops:maven:variant-artifact-sha256", "value": digest}
+                              for digest in row["artifactDigests"])
+            properties.append({"name": "pocketops:dex:matched-class-count", "value": str(len(row["dexClassMatches"]))})
+        if "reviewedLicense" in row:
+            component["licenses"] = [{"license": {"name": row["reviewedLicense"]}}]
+            properties.append({"name": "pocketops:apk:reviewed-disposition", "value": row["reviewedDisposition"]})
+        elif "observedLicense" in row:
+            properties.extend([
+                {"name": "pocketops:license:observed-text-grant", "value": row["observedLicense"]},
+                {"name": "pocketops:license:observed-text-basis", "value": row["observedLicenseBasis"]},
+            ])
+        component["properties"] = properties
+        bom_components.append(component)
+    original_edges = {item["ref"]: item["dependsOn"] for item in observed["dependencies"]}
+    deps = [{"ref": app, "dependsOn": sorted(
+        {ref for ref in original_edges[observed["metadata"]["component"]["bom-ref"]] if ref.startswith("pkg:pub/")
+         and rows[ref]["disposition"] == "runtime-input"} | set(maven["direct"]) | {"flutter-engine", "material-icons"}
+    )}]
+    for ref in sorted(rows):
+        if ref in maven_modules:
+            edges = maven_modules[ref]["dependsOn"]
+        else:
+            edges = original_edges.get(ref, [])
+        deps.append({"ref": ref, "dependsOn": edges})
+    assembly_files = []
+    for name, origin in sorted(evidence["nativeAndFontOrigins"].items()):
+        ref = "apk-file:" + name
+        elf = report["nativeElf"].get(name)
+        item = {
+            "type": "file", "bom-ref": ref, "name": name, "scope": "required",
+            "hashes": [{"alg": "SHA-256", "content": evidence["entries"][name]["sha256"]}],
+            "properties": [{"name": "pocketops:apk:entry-origin", "value": origin["kind"]}],
+        }
+        if elf:
+            item["properties"].extend(
+                {"name": "pocketops:elf:" + key, "value": value}
+                for key, value in elf.items() if key in {"abi", "architecture", "soname"} and value
+            )
+        assembly_files.append(item)
+        deps[0]["dependsOn"].append(ref)
+        deps.append({"ref": ref, "dependsOn": origin["componentRefs"]})
+    deps[0]["dependsOn"].sort()
+    write_json(output / "sbom-apk.cdx.json", {
+        "bomFormat": "CycloneDX", "specVersion": "1.5", "version": 1,
+        "metadata": {"component": {"name": "PocketOps Android", "type": "application", "bom-ref": app,
+                                   "purl": app, "version": report["version"],
+                                   "hashes": [{"alg": "SHA-256", "content": report["apkSha256"]}],
+                                   "components": assembly_files}},
+        "components": bom_components, "dependencies": deps,
+        "compositions": [{"aggregate": "incomplete" if gaps else "complete", "assemblies": [app]}],
+    })
+    with (output / "apk-license-matrix.tsv").open("w", newline="", encoding="utf-8") as stream:
+        table = csv.writer(stream, delimiter="\t", lineterminator="\n")
+        table.writerow(["component", "disposition", "apk_paths", "dex_class_matches", "observed_notice_sha256",
+                        "flutter_notice_sha256", "observed_license_text", "reviewed_license", "review_status"])
+        for ref, row in sorted(rows.items()):
+            table.writerow([ref, row.get("reviewedDisposition", row["disposition"]),
+                            ",".join(row["apkPaths"]), len(row.get("dexClassMatches", [])),
+                            ",".join(item["sha256"] for item in row["notices"]),
+                            ",".join(row.get("flutterNoticeDigests", [])), row.get("observedLicense", ""),
+                            row.get("reviewedLicense", ""),
+                            "REVIEWED" if "reviewedLicense" in row else "NEEDS_EVIDENCE"])
+    with (output / "THIRD-PARTY-NOTICES.apk.txt").open("wb") as stream:
+        stream.write(b"PocketOps APK notice evidence (verbatim blocks; see apk-license-matrix.tsv for review status)\n")
+        by_digest = defaultdict(list)
+        texts = {}
+        for ref, items in support.items():
+            for name, content in items:
+                digest = sha256(content)
+                texts[digest] = content
+                by_digest[digest].append(f"{ref} / {name}")
+        for digest in sorted(texts):
+            heading = "\n\n===== SHA-256 " + digest + " =====\n" + "\n".join(sorted(set(by_digest[digest]))) + "\n\n"
+            stream.write(heading.encode())
+            stream.write(texts[digest])
+        stream.write(b"\n")
+    unresolved = sum("reviewedLicense" not in row for row in rows.values())
+    pub_runtime = sum(ref.startswith("pkg:pub/") and row["disposition"] == "runtime-input" for ref, row in rows.items())
+    maven_files = len(maven["artifacts"])
+    summary = ["# APK 闭包报告", "", f"- 状态 **{'BLOCKED' if gaps else 'REVIEWED'}**。",
+               f"- APK SHA-256 `{report['apkSha256']}`，构建模式 `{report['buildMode']}`，签名类型 `{report['signature']}`。",
+               f"- ZIP 文件 {len(evidence['entries'])} 项，原生库 {len(report['libraries'])} 项。",
+               f"- Pub 运行时依赖 {pub_runtime} 项，Maven 解析组件 {len(maven['modules'])} 项，实际下载制品 {maven_files} 项。",
+               f"- Flutter 通知署名 {len(evidence['flutterNoticeSections'])} 项，未完成逐组件许可审查 {unresolved} 项。",
+               "- DEX 类命中和原生或字体字节溯源列于 JSON。Dart 运行时集合来自主依赖图，AOT 裁剪后的逐包保留情况需要独立证据。"]
+    if gaps:
+        summary.extend(["", "## 审核缺口", "", *[f"- {gap}" for gap in gaps]])
+    (output / "sbom-summary.md").write_text("\n".join(summary) + "\n", encoding="utf-8")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("apk", type=Path)
+    parser.add_argument("report", type=Path)
+    parser.add_argument("evidence_dir", type=Path)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--enforce", action="store_true")
+    args = parser.parse_args()
+    report = read_json(args.report)
+    mode = report["buildMode"]
+    require(report["signature"] in SIGNATURES.get(mode, ()), "APK build mode and signature are inconsistent")
+    evidence_dir = args.evidence_dir
+    output = args.output
+    output.mkdir(parents=True, exist_ok=True)
+    require(file_sha256(args.apk) == report["apkSha256"], "APK differs from the inspected digest")
+    metadata = read_json(evidence_dir / "build-metadata.json")
+    for filename, key, tracked in (
+        ("pubspec.lock", "pubLockSha256", "pocketops/pubspec.lock"),
+        ("gradle.lockfile", "mavenLockSha256", "pocketops/android/app/gradle.lockfile"),
+    ):
+        require(file_sha256(evidence_dir / filename) == metadata[key] == file_sha256(Path(tracked)),
+                f"APK evidence has a different lock input: {filename}")
+    document_names = [f"{mode}-apk-build-inputs.json", f"{mode}-maven-evidence.json", "pub-evidence.json",
+                      "pub-dependencies.json", "gradle-build-evidence.json", "sbom.cdx.json"]
+    input_digests = {filename: file_sha256(evidence_dir / filename) for filename in document_names}
+    build, maven, pub, _, build_gradle, observed = [read_json(evidence_dir / name) for name in document_names]
+    require(build["mode"] == maven["mode"] == mode, "APK evidence is for a different variant")
+    require(build_gradle["gradle"] == metadata["gradle"], "Gradle evidence is for a different toolchain")
+    entries = apk_entries(args.apk)
+    if mode == "debug":
+        require(build["apkSha256BeforeSigning"] == report["apkSha256"], "Debug APK differs from the built output")
+    payload = {name: item for name, item in entries.items() if not signature_entry(name)}
+    require(payload == {name: item for name, item in build["entries"].items() if not signature_entry(name)},
+            "Signed APK content differs from the recorded build payload")
+    actual_native = {name: entry["sha256"] for name, entry in payload.items()
+                     if re.fullmatch(r"lib/[^/]+/[^/]+\.so", name)}
+    require(actual_native == report["libraries"], "APK native inventory differs from inspection")
+    require(all(entries[name]["sha256"] == digest for name, digest in report["legalAndFontAssets"].items()),
+            "APK font or notice bytes differ from inspection")
+    classes, apk_legal, flutter = archive_assets(args.apk, build, evidence_dir)
+    require(report["flutterNoticesSha256"] == sha256(flutter), "APK Flutter notices differ from inspection")
+    flutter_labels = flutter_sections(flutter.decode("utf-8"))
+    rows, support = rows_for_inputs(pub, maven, build, classes, flutter_labels)
+    support["APK"] = [*sorted(apk_legal.items()), (NOTICE_PATH + " (decompressed)", flutter)]
+    maven_payloads = defaultdict(list)
+    for artifact in maven["artifacts"]:
+        for inner in artifact["payloads"]:
+            maven_payloads[(PurePosixPath(inner["name"]).name, inner["sha256"])].append({
+                "ref": artifact["ref"], "artifact": artifact["filename"], "artifactSha256": artifact["sha256"],
+                "entry": inner["name"], "entrySha256": inner["sha256"],
+            })
+    origins = {name: native_origin(name, digest, build, maven_payloads) for name, digest in actual_native.items()}
+    origins.update({name: font_origin(name, entry["sha256"], build, metadata, maven_payloads)
+                    for name, entry in payload.items() if PurePosixPath(name).suffix.lower() in FONT_SUFFIXES})
+    for row in rows.values():
+        row["apkPaths"] = []
+    for name, origin in origins.items():
+        for ref in origin["componentRefs"]:
+            rows[ref]["apkPaths"].append(name)
+            if name.endswith("/libflutter.so"):
+                rows["flutter-engine"]["apkPaths"].append(name)
+    gaps = [f"缺少 APK 文件的字节级来源证明 `{name}`" for name, item in origins.items()
+            if item["kind"].startswith("unmatched-")]
+    links = native_links(report["nativeElf"], build["androidSystemLibraryStubs"])
+    gaps.extend(f"缺少 ELF 动态依赖来源 `{name}` → `{dependency}`"
+                for name, dependencies in links.items() for dependency, link in dependencies.items()
+                if link["kind"] == "unresolved")
+    flutter_refs = {ref for ref in rows if ref.startswith("pkg:maven/io.flutter/")}
+    require(flutter_refs and all(ref.endswith("-" + metadata["flutterEngineRevision"]) for ref in flutter_refs),
+            "Flutter Maven artifacts are inconsistent with the pinned engine revision")
+    if not rows["material-icons"]["apkPaths"]:
+        gaps.append("缺少 Material 字体实际入包的来源证明")
+    if not rows["flutter-engine"]["apkPaths"] or not rows["flutter-engine"]["notices"]:
+        gaps.append("缺少 Flutter 引擎原生工件或 sky_engine 许可原文的对应证据")
+    font_archive, font_gap = font_receipt(evidence_dir, metadata, build)
+    if font_gap:
+        gaps.append(font_gap)
+    stable = {
+        "mode": mode, "pubLock": metadata["pubLockSha256"], "mavenLock": metadata["mavenLockSha256"],
+        "flutterEngine": metadata["flutterEngineRevision"], "flutterFramework": metadata["flutterFrameworkRevision"],
+        "dartssh2Source": metadata["dartssh2SourceManifestSha256"],
+        "artifactManifest": [{key: item[key] for key in ("ref", "filename", "sha256")}
+                             for item in maven["artifacts"]],
+        "buildClasspath": build_gradle, "pubGraph": input_digests["pub-dependencies.json"],
+        "mavenGraph": maven["modules"], "notices": flutter_labels,
+        "apkLegal": {name: sha256(data) for name, data in apk_legal.items()},
+        "fontArchive": font_archive, "fontInputs": build["materialFontInputs"],
+        "androidSystemLibraryStubs": build["androidSystemLibraryStubs"],
+        "nativeAndFonts": {name: {"sha256": entries[name]["sha256"], "origin": item}
+                           for name, item in origins.items() if item["kind"] != "app-aot"},
+        "componentNotices": {ref: row["notices"] for ref, row in rows.items()},
+    }
+    closure_hash = canonical_hash(stable)
+    gaps = check_review(report, rows, origins, flutter_labels, closure_hash, gaps)
+    evidence = {"apkSha256": report["apkSha256"], "certificateSha256": report["certificateSha256"],
+                "signature": report["signature"], "commit": metadata["commit"], "mode": mode,
+                "closureSha256": closure_hash, "inputDigests": input_digests, "entries": entries,
+                "entryInventorySha256": canonical_hash(entries), "nativeAndFontOrigins": origins,
+                "nativeElf": report["nativeElf"], "nativeLinks": links, "flutterNoticeSections": flutter_labels,
+                "materialFontArchiveReceipt": font_archive,
+                "components": rows, "gaps": gaps, "status": "BLOCKED" if gaps else "REVIEWED"}
+    write_reports(output, report, observed, maven, rows, support, gaps, evidence)
+    print(f"APK closure {evidence['status']}: {len(entries)} files, {len(rows)} components, {len(gaps)} gaps")
+    if args.enforce and gaps:
+        raise SystemExit("APK distribution closure is incomplete; see sbom-summary.md and apk-closure.json")
+
+
+if __name__ == "__main__":
+    main()

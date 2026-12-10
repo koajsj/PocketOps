@@ -918,19 +918,22 @@ class _CandidateHomeState extends State<CandidateHome> {
         _target == profile ? Icons.check_circle_outline : Icons.dns_outlined,
       ),
       onTap: _locked ? null : () => _selectProfile(profile),
-      trailing: PopupMenuButton<String>(
-        enabled: !_locked,
-        tooltip: '${profile.name} 的本地配置操作',
-        onSelected: (action) => switch (action) {
-          'credential' => _saveCredential(profile),
-          'rename' => _rename(profile),
-          _ => _remove(profile),
-        },
-        itemBuilder: (_) => const [
-          PopupMenuItem(value: 'rename', child: Text('编辑名称与分组')),
-          PopupMenuItem(value: 'credential', child: Text('录入或更换凭据')),
-          PopupMenuItem(value: 'remove', child: Text('移除服务器和凭据')),
-        ],
+      trailing: Semantics(
+        identifier: 'profile-actions',
+        child: PopupMenuButton<String>(
+          enabled: !_locked,
+          tooltip: '${profile.name} 的本地配置操作',
+          onSelected: (action) => switch (action) {
+            'credential' => _saveCredential(profile),
+            'rename' => _rename(profile),
+            _ => _remove(profile),
+          },
+          itemBuilder: (_) => const [
+            PopupMenuItem(value: 'rename', child: Text('编辑名称与分组')),
+            PopupMenuItem(value: 'credential', child: Text('录入或更换凭据')),
+            PopupMenuItem(value: 'remove', child: Text('移除服务器和凭据')),
+          ],
+        ),
       ),
     );
   }

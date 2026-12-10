@@ -305,16 +305,19 @@ class _TerminalPageState extends State<TerminalPage> {
                 builder: (context, value, _) => Row(
                   children: [
                     Expanded(
-                      child: TextField(
-                        key: ValueKey(active.number),
-                        controller: active.draft,
-                        maxLength: 2048,
-                        decoration: const InputDecoration(
-                          labelText: '中文输入草稿',
-                          counterText: '',
+                      child: Semantics(
+                        identifier: 'terminal-draft',
+                        child: TextField(
+                          key: ValueKey(active.number),
+                          controller: active.draft,
+                          maxLength: 2048,
+                          decoration: const InputDecoration(
+                            labelText: '中文输入草稿',
+                            counterText: '',
+                          ),
+                          autocorrect: false,
+                          enableIMEPersonalizedLearning: false,
                         ),
-                        autocorrect: false,
-                        enableIMEPersonalizedLearning: false,
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -341,33 +344,36 @@ class _TerminalPageState extends State<TerminalPage> {
                         ),
                   child: Text(active.showDraft ? '收起草稿' : '中文草稿'),
                 ),
-                PopupMenuButton<String>(
-                  tooltip: '终端剪贴板与滚动操作',
-                  onSelected: (action) {
-                    switch (action) {
-                      case 'copy':
-                        unawaited(_copy(active));
-                      case 'paste':
-                        unawaited(_paste(active));
-                      case 'end':
-                        active.scrollToEnd();
-                      case 'clear':
-                        active.clearDisplay();
-                    }
-                  },
-                  itemBuilder: (_) => [
-                    const PopupMenuItem(value: 'copy', child: Text('复制选中输出')),
-                    PopupMenuItem(
-                      value: 'paste',
-                      enabled: !active.isClosed,
-                      child: const Text('粘贴到草稿'),
-                    ),
-                    const PopupMenuItem(value: 'end', child: Text('回到最新输出')),
-                    const PopupMenuItem(
-                      value: 'clear',
-                      child: Text('清除本地显示与滚动记录'),
-                    ),
-                  ],
+                Semantics(
+                  identifier: 'terminal-clipboard-actions',
+                  child: PopupMenuButton<String>(
+                    tooltip: '终端剪贴板与滚动操作',
+                    onSelected: (action) {
+                      switch (action) {
+                        case 'copy':
+                          unawaited(_copy(active));
+                        case 'paste':
+                          unawaited(_paste(active));
+                        case 'end':
+                          active.scrollToEnd();
+                        case 'clear':
+                          active.clearDisplay();
+                      }
+                    },
+                    itemBuilder: (_) => [
+                      const PopupMenuItem(value: 'copy', child: Text('复制选中输出')),
+                      PopupMenuItem(
+                        value: 'paste',
+                        enabled: !active.isClosed,
+                        child: const Text('粘贴到草稿'),
+                      ),
+                      const PopupMenuItem(value: 'end', child: Text('回到最新输出')),
+                      const PopupMenuItem(
+                        value: 'clear',
+                        child: Text('清除本地显示与滚动记录'),
+                      ),
+                    ],
+                  ),
                 ),
                 Semantics(
                   toggled: active.ctrl,

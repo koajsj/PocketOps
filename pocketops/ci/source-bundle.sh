@@ -1,18 +1,32 @@
 #!/usr/bin/env bash
-# Assemble a deterministic archive from committed source. Only hosted tag CI
-# assembles the corresponding source for Android artifacts.
+# Git snapshots and hosted corresponding source use the exact committed tree.
 set -euo pipefail
 mode=$1
 audit=$2
 destination=$3
 case "$mode" in
+  evidence)
+    : "${RUNNER_TEMP:?A GitHub-hosted runner is required}"
+    [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_OS:-}" == Linux ]]
+    [[ "$GITHUB_REF" == refs/heads/main || "$GITHUB_REF_TYPE" == tag ]]
+    exec python3 pocketops/ci/collect-source-evidence.py "$audit" "$destination"
+    ;;
   snapshot) root=pocketops-source-snapshot ;;
   release)
-    : "${RUNNER_TEMP:?}"
+    : "${RUNNER_TEMP:?A GitHub-hosted runner is required}"
+    : "${REVIEWED_COMMIT:?Exact commit approval is required}"
     [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_OS:-}" == Linux && "$GITHUB_REF_TYPE" == tag ]]
-    tag="refs/tags/$GITHUB_REF_NAME"
+    tag=refs/pocketops/reviewed-tag
     [[ "$(git cat-file -t "$tag")" == tag ]]
     [[ "$(git rev-parse "$tag^{commit}")" == "$(git rev-parse HEAD)" ]]
+    [[ "$REVIEWED_COMMIT" == "$(git rev-parse HEAD)" ]]
+    report=$4
+    apk="$audit/$(basename "$report" .json).apk"
+    [[ "$(jq -er '.commit' "$audit/build-metadata.json")" == "$REVIEWED_COMMIT" ]]
+    [[ "$(jq -er '.apkSha256' "$report")" == "$(sha256sum "$apk" | cut -d ' ' -f1)" ]]
+    audit=$(realpath "$audit")
+    report=$(realpath "$report")
+    release_evidence=$(dirname "$report")
     root=pocketops-corresponding-source
     ;;
   *) exit 2 ;;
@@ -25,6 +39,11 @@ revision=$(git rev-parse HEAD)
 python3 pocketops/ci/source-check.py
 git archive --format=tar --prefix="$root/" "$revision" | tar -xf - -C "$bundle"
 source_tree="$bundle/$root"
+if [[ "$mode" == release ]]; then
+  install -m 755 pocketops/android/gradlew "$source_tree/pocketops/android/gradlew"
+  install -m 644 pocketops/android/gradle/wrapper/gradle-wrapper.jar \
+    "$source_tree/pocketops/android/gradle/wrapper/gradle-wrapper.jar"
+fi
 (
   cd "$source_tree"
   cmp LICENSE pocketops/assets/legal/AGPL-3.0.txt
@@ -32,9 +51,12 @@ source_tree="$bundle/$root"
   if [[ "$mode" == release ]]; then
     cmp pocketops/pubspec.lock "$audit/pubspec.lock"
     cmp pocketops/android/app/gradle.lockfile "$audit/gradle.lockfile"
-    python3 pocketops/ci/review-release.py "$audit"
-    mkdir -p build-evidence
+    mkdir build-evidence
     cp "$audit/build-metadata.json" "$audit/pub-dependencies.json" build-evidence/
+    cp "$report" build-evidence/apk-report.json
+    cp "$release_evidence"/{apk-closure.json,sbom-apk.cdx.json} build-evidence/
+    printf '%s\n' "$GITHUB_REF_NAME" > build-evidence/release-tag.txt
+    PYTHONDONTWRITEBYTECODE=1 python3 pocketops/ci/review-release.py "$audit"
   fi
   printf '%s\n' "$revision" > SOURCE_REVISION
 )

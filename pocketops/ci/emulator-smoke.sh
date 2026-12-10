@@ -2,8 +2,10 @@
 set -euo pipefail
 : "${RUNNER_TEMP:?}"
 [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_OS:-}" == Linux ]]
+[[ $# == 2 || ( $# == 3 && "$3" == --device-acceptance ) ]]
 apk=$1
 report=$2
+device_acceptance=${3:-}
 package=dev.pocketops.candidate
 system_image='system-images;android-36;google_apis_ps16k;x86_64'
 emulator_ram_mb=4096
@@ -11,6 +13,7 @@ sdk_tools="$ANDROID_HOME/cmdline-tools/latest/bin"
 adb="$ANDROID_HOME/platform-tools/adb"
 emulator="$ANDROID_HOME/emulator/emulator"
 {
+  printf 'sourceCommit=%s\n' "$(git rev-parse HEAD)"
   printf 'apkSha256=%s\n' "$(sha256sum "$apk" | cut -d ' ' -f 1)"
   printf 'systemImage=%s\n' "$system_image"
   printf 'emulatorRamMb=%s\n' "$emulator_ram_mb"
@@ -145,4 +148,12 @@ foreground=$(timeout 10 "$adb" shell dumpsys activity activities 2>&1 \
   | awk '/topResumedActivity=/ { print }') || fail_startup 'could not query the foreground activity'
 printf 'foregroundActivity=%s\n' "$foreground" >> "$report"
 [[ "$foreground" == *" $activity "* ]] || fail_startup 'app activity was not in the foreground'
-printf '%s\n' 'status=EMULATOR_VERIFIED' 'scope=installation and startup only' >> "$report"
+printf '%s\n' 'startup=VERIFIED' >> "$report"
+if [[ "$device_acceptance" == --device-acceptance ]]; then
+  python3 "$(dirname "$0")/emulator-acceptance.py" "$adb" "$report" \
+    || fail_smoke 'device acceptance failed; see its last result in the report'
+  printf '%s\n' 'scope=installation, startup and observed hosted device acceptance checks; see coverage entries' >> "$report"
+else
+  printf '%s\n' 'scope=installation and startup only' >> "$report"
+fi
+printf '%s\n' 'status=EMULATOR_VERIFIED' >> "$report"

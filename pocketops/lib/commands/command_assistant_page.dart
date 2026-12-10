@@ -539,15 +539,18 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
           ),
           const SizedBox(height: 16),
         ],
-        TextField(
-          controller: _draft,
-          minLines: 2,
-          maxLines: 6,
-          maxLength: 4096,
-          decoration: const InputDecoration(
-            labelText: '命令草稿',
-            border: OutlineInputBorder(),
-            helperText: '按需查询 Bash 命令名或简单路径。相对路径取自 SSH 默认工作目录。',
+        Semantics(
+          identifier: 'command-draft',
+          child: TextField(
+            controller: _draft,
+            minLines: 2,
+            maxLines: 6,
+            maxLength: 4096,
+            decoration: const InputDecoration(
+              labelText: '命令草稿',
+              border: OutlineInputBorder(),
+              helperText: '按需查询 Bash 命令名或简单路径。相对路径取自 SSH 默认工作目录。',
+            ),
           ),
         ),
         const SizedBox(height: 8),

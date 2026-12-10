@@ -80,11 +80,17 @@ class _NewProfileDialogState extends State<_NewProfileDialog> {
     content: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        _field(_name, '名称', 100),
+        _field(_name, '名称', 100, identifier: 'profile-name'),
         _field(_group, '分组（可选）', 100),
-        _field(_host, '主机名或 IP', 255),
-        _field(_port, '端口', 5, keyboard: TextInputType.number),
-        _field(_user, 'SSH 账号', 128),
+        _field(_host, '主机名或 IP', 255, identifier: 'profile-host'),
+        _field(
+          _port,
+          '端口',
+          5,
+          keyboard: TextInputType.number,
+          identifier: 'profile-port',
+        ),
+        _field(_user, 'SSH 账号', 128, identifier: 'profile-account'),
         DropdownButtonFormField<CredentialKind>(
           initialValue: _kind,
           decoration: const InputDecoration(labelText: '认证方式'),
@@ -251,15 +257,18 @@ class _CredentialDialogState extends State<_CredentialDialog> {
               label: Text(_privateKey == null ? '从剪贴板读取私钥' : '已读取私钥 · 重新粘贴'),
             ),
           if (!useKey)
-            TextField(
-              controller: _secret,
-              maxLength: 4096,
-              maxLines: 1,
-              obscureText: true,
-              autocorrect: false,
-              enableSuggestions: false,
-              enableIMEPersonalizedLearning: false,
-              decoration: const InputDecoration(labelText: 'SSH 密码'),
+            Semantics(
+              identifier: 'credential-password',
+              child: TextField(
+                controller: _secret,
+                maxLength: 4096,
+                maxLines: 1,
+                obscureText: true,
+                autocorrect: false,
+                enableSuggestions: false,
+                enableIMEPersonalizedLearning: false,
+                decoration: const InputDecoration(labelText: 'SSH 密码'),
+              ),
             ),
           if (useKey)
             TextField(
@@ -333,7 +342,7 @@ class _TrustDialogState extends State<_TrustDialog> {
           const SizedBox(height: 12),
           const Text('通过云控制台、管理员或其他独立渠道取得该服务器的主机公钥，再粘贴 OpenSSH 公钥单行。'),
           const SizedBox(height: 12),
-          _field(_key, '独立取得的主机公钥', 10000),
+          _field(_key, '独立取得的主机公钥', 10000, identifier: 'host-public-key'),
           CheckboxListTile(
             contentPadding: EdgeInsets.zero,
             value: _confirmed,
@@ -363,14 +372,18 @@ Widget _field(
   String label,
   int max, {
   TextInputType? keyboard,
+  String? identifier,
 }) => Padding(
   padding: const EdgeInsets.only(bottom: 12),
-  child: TextField(
-    controller: controller,
-    maxLength: max,
-    keyboardType: keyboard,
-    autocorrect: false,
-    decoration: InputDecoration(labelText: label, counterText: ''),
+  child: Semantics(
+    identifier: identifier,
+    child: TextField(
+      controller: controller,
+      maxLength: max,
+      keyboardType: keyboard,
+      autocorrect: false,
+      decoration: InputDecoration(labelText: label, counterText: ''),
+    ),
   ),
 );
 

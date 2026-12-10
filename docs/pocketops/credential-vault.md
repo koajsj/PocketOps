@@ -15,3 +15,9 @@
 移除档案先将档案从本地连接列表撤掉，并在同一笔配置写入登记待清理 ID。随后删除该 ID 的私有密文和 Keystore alias。清理未完成的 ID 持久保留，下次读取配置或手动重试时继续。已完成清理后才从登记中移除该 ID。主机信任记录及便携导出格式按原契约保留。
 
 禁用备份，围绕凭据、配置和临时文件使用私有沙箱，终端与诊断不上报。独立安装与旧 Room、旧 Keystore alias 和旧应用数据分开。录入 PEM 需明确点击读取剪贴板，保留换行，页面只显示读取状态。原始剪贴板及键盘受 Android 和输入法控制，需要设备验收。
+
+## 托管模拟器验收
+
+GitHub Actions 使用候选 APK、API 36 的 16 KiB 模拟器和绑定在 runner 回环地址的临时 OpenSSH 服务。设备操作通过应用界面、Android 锁屏确认页和合成账号完成。验收报告按 APK 哈希记录配置和凭据保存、主机信任顺序、取消授权、进程重启、凭据轮换、设备锁移除并重新设置后旧凭据无法认证，以及凭据删除。界面错误无法独立区分密钥永久失效和其他读取错误，失效原因仍未验证。可检查模拟器私有数据时，报告另记两次保存观察到的随机 nonce、凭据密文的 UID 归属及 GCM 认证标签破坏后的阻断。可用只读 Keystore2 查询时，报告确认应用 UID 的别名归属、轮换及删除后的别名状态。无法读取私有密文或 Keystore2 时，这些项目显示 NOT_RUN 或 PARTIAL。运行过程结束只表示已执行检查通过，整体覆盖保持 PARTIAL。`hostedMandatory=VERIFIED` 要求 Debug 包上的设备检查、私有密文检查、Keystore2 别名检查及解密调用观察均通过。Release 包或设备缺少这些观察时标记 `REQUIRES_SAME_COMMIT_DEBUG`，必须核对同一提交的 Debug 托管验收报告，缺失则阻断发布。[Keystore2 数据库定义](https://android.googlesource.com/platform/system/security/+/refs/heads/master/keystore2/src/database.rs)
+
+Debug APK 的原生解密入口记录无数据的固定事件，验收按应用 PID 统计调用次数；非 Debug APK 仍通过真实 SSH 认证和系统授权检查，但没有该调用计数。验收还检查主导航、系统软键盘、终端光标编辑、粘贴审阅、ASCII 字节和 PTY 调整尺寸。中文组合输入与非 ASCII UTF-8、实体键盘、硬件保护级别证明、OEM 生命周期和实际系统备份或迁移需单独设备验收。
