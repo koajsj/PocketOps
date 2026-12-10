@@ -32,6 +32,7 @@ class _TerminalPageState extends State<TerminalPage> {
   int _serial = 0;
   int _inputEpoch = 0;
   bool _opening = false;
+  bool _readingClipboard = false;
   String? _message;
 
   @override
@@ -144,27 +145,53 @@ class _TerminalPageState extends State<TerminalPage> {
       identical(_tabs[_selected], tab);
 
   Future<void> _paste(_TerminalTab tab) async {
-    if (!_isSelected(tab) || tab.isClosed) return;
-    final value = tab.draft.value;
-    final epoch = _inputEpoch;
-    final data = await Clipboard.getData(Clipboard.kTextPlain);
-    final text = data?.text;
-    if (epoch != _inputEpoch ||
-        !_isSelected(tab) ||
-        tab.draft.value != value ||
-        text == null) {
+    if (!_isSelected(tab) || tab.isClosed || _readingClipboard) return;
+    if (tab.isComposing) {
+      setState(() => _message = '请先完成输入法选字，再粘贴。');
       return;
     }
-    _stagePaste(tab, text);
+    final revision = tab.draftRevision;
+    final epoch = _inputEpoch;
+    setState(() {
+      _readingClipboard = true;
+      _message = null;
+    });
+    String? text;
+    var unavailable = false;
+    try {
+      final data = await Clipboard.getData(
+        Clipboard.kTextPlain,
+      ).timeout(const Duration(seconds: 3));
+      text = data?.text;
+    } on PlatformException {
+      unavailable = true;
+    } on TimeoutException {
+      unavailable = true;
+    } finally {
+      if (mounted) setState(() => _readingClipboard = false);
+    }
+    if (!mounted || !widget.visible) return;
+    if (epoch != _inputEpoch || !_isSelected(tab) || tab.isClosed) {
+      setState(() => _message = '终端已切换或关闭，请重新粘贴。');
+    } else if (tab.draftRevision != revision) {
+      setState(() => _message = '草稿已修改，请重新粘贴。');
+    } else if (unavailable) {
+      setState(() => _message = '暂时无法读取剪贴板，请重试。');
+    } else if (text == null || text.isEmpty) {
+      setState(() => _message = '剪贴板中没有可粘贴的文本。');
+    } else {
+      _stagePaste(tab, text);
+    }
   }
 
   void _stagePaste(_TerminalTab tab, String text) {
     if (!_isSelected(tab) || tab.isClosed) return;
-    setState(
-      () => _message = tab.stagePaste(text)
-          ? '已放入中文草稿。检查后可发送文本。'
-          : '请先结束输入法选字。粘贴仅支持不含控制字符的单行文本，草稿上限 2,048 字符。',
-    );
+    final message = tab.isComposing
+        ? '请先完成输入法选字，再粘贴。'
+        : tab.stagePaste(text)
+        ? '已放入中文草稿。检查后可发送文本。'
+        : '粘贴只接受无控制字符的单行文本，草稿最多 2,048 个 UTF-16 代码单元。';
+    setState(() => _message = message);
   }
 
   Future<void> _copy(_TerminalTab tab) async {
@@ -203,7 +230,6 @@ class _TerminalPageState extends State<TerminalPage> {
                 primary: false,
                 child: Column(
                   children: [
-                    if (!compactInput) _tabStrip(context),
                     if (_message case final message?)
                       Padding(
                         padding: const EdgeInsets.symmetric(
@@ -211,10 +237,12 @@ class _TerminalPageState extends State<TerminalPage> {
                           vertical: 4,
                         ),
                         child: Semantics(
+                          identifier: 'terminal-feedback',
                           liveRegion: true,
                           child: Text(message),
                         ),
                       ),
+                    if (!compactInput) _tabStrip(context),
                     if (active?.status case final status?)
                       Padding(
                         padding: const EdgeInsets.all(8),
@@ -379,6 +407,12 @@ class _TerminalPageState extends State<TerminalPage> {
                   : () => setState(() => active.showDraft = !active.showDraft),
               child: Text(active.showDraft ? '收起草稿' : '中文草稿'),
             ),
+            TextButton(
+              onPressed: active.isClosed || _readingClipboard
+                  ? null
+                  : () => unawaited(_paste(active)),
+              child: Text(_readingClipboard ? '读取剪贴板中…' : '粘贴到草稿'),
+            ),
             Semantics(
               identifier: 'terminal-clipboard-actions',
               child: PopupMenuButton<String>(
@@ -388,8 +422,6 @@ class _TerminalPageState extends State<TerminalPage> {
                   switch (action) {
                     case 'copy':
                       unawaited(_copy(active));
-                    case 'paste':
-                      unawaited(_paste(active));
                     case 'end':
                       active.scrollToEnd();
                     case 'clear':
@@ -398,11 +430,6 @@ class _TerminalPageState extends State<TerminalPage> {
                 },
                 itemBuilder: (_) => [
                   const PopupMenuItem(value: 'copy', child: Text('复制选中输出')),
-                  PopupMenuItem(
-                    value: 'paste',
-                    enabled: !active.isClosed,
-                    child: const Text('粘贴到草稿'),
-                  ),
                   const PopupMenuItem(value: 'end', child: Text('回到最新输出')),
                   const PopupMenuItem(
                     value: 'clear',
@@ -463,6 +490,7 @@ bool _draftSendable(TextEditingValue value) =>
 /// Owns the emulator, PTY lease, input queue and composition widget state.
 class _TerminalTab {
   _TerminalTab(this.number, this.lease, this.acceptsInput, this.changed) {
+    draft.addListener(() => draftRevision++);
     terminal.addInputListener(_noteUserInput);
     terminal.onOutput = _send;
     terminal.onResize = (columns, rows, pixelWidth, pixelHeight) {
@@ -495,6 +523,7 @@ class _TerminalTab {
   final focus = FocusNode();
   final draft = TextEditingController();
   bool showDraft = false;
+  int draftRevision = 0;
   final Queue<Uint8List> _pending = Queue();
   late final StreamSubscription<String> _stdout;
   late final StreamSubscription<String> _stderr;
@@ -509,6 +538,8 @@ class _TerminalTab {
   String? status;
 
   bool get isClosed => _closed || !lease.isActive;
+  bool get isComposing =>
+      draft.value.isComposingRangeValid && !draft.value.composing.isCollapsed;
 
   void _noteUserInput(String _) => _nextOutputIsUserInput = true;
 
@@ -534,10 +565,7 @@ class _TerminalTab {
 
   bool stagePaste(String text) {
     final value = draft.value;
-    if (text.isEmpty ||
-        text.length > 2048 ||
-        value.isComposingRangeValid && !value.composing.isCollapsed)
-      return false;
+    if (text.isEmpty || text.length > 2048) return false;
     final selection = value.selection;
     final start = selection.isValid ? selection.start : value.text.length;
     final end = selection.isValid ? selection.end : start;

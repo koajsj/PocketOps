@@ -88,11 +88,19 @@ class Device:
     def tap(self, label):
         self.shell("input", "tap", *map(str, self.expect(label)))
 
+    def long_press(self, label):
+        x, y = map(str, self.expect(label))
+        self.shell("input", "swipe", x, y, x, y, "650")
+
+    def expect_draft(self, text, phase):
+        def matches():
+            return any(node.get("class") == "android.widget.EditText"
+                       and node.get("text") == text for node in self.nodes())
+        wait_for(matches, f"terminal draft differs at {phase}")
+        print(f"terminalDraft={phase}", file=self.report, flush=True)
+
     def keys(self, *keys):
         self.shell("input", "keyevent", *keys)
-
-    def shortcut(self, key):
-        self.shell("input", "keycombination", "113", key)
 
     def text(self, value):
         self.shell("input", "text", value.replace(" ", "%s"))
@@ -598,16 +606,40 @@ def terminal_acceptance(device, ssh, passed, report):
     device.ime(True)
     marker = "HostedClipboard7"
     device.text("HostedClipboar7")
+    device.expect_draft("HostedClipboar7", "initial-entry")
     device.keys("KEYCODE_DPAD_LEFT")
     device.text("d")
-    device.shortcut("29")  # Ctrl+A
-    device.shortcut("31")  # Ctrl+C
-    device.keys("KEYCODE_DEL")
+    device.expect_draft(marker, "cursor-edit")
+    device.long_press("terminal-draft")
+    device.tap("复制")
+    print("terminalClipboard=copy-action-invoked", file=report, flush=True)
+    device.keys("KEYCODE_MOVE_END", *(["KEYCODE_DEL"] * len(marker)))
     device.keys("KEYCODE_BACK")
     device.ime(False)
-    device.tap("terminal-clipboard-actions")
     device.tap("粘贴到草稿")
-    device.expect("已放入中文草稿。检查后可发送文本。")
+
+    outcomes = {
+        "已放入中文草稿。检查后可发送文本。": "staged",
+        "剪贴板中没有可粘贴的文本。": "empty",
+        "暂时无法读取剪贴板，请重试。": "unavailable",
+        "草稿已修改，请重新粘贴。": "draft-changed",
+        "终端已切换或关闭，请重新粘贴。": "terminal-changed",
+        "请先完成输入法选字，再粘贴。": "composing",
+        "粘贴只接受无控制字符的单行文本，草稿最多 2,048 个 UTF-16 代码单元。": "rejected",
+    }
+
+    def paste_outcome():
+        for node in device.nodes():
+            labels = (node.get("text", "") + "\n" + node.get("content-desc", "")).splitlines()
+            for text in labels:
+                if text.strip() in outcomes:
+                    return outcomes[text.strip()]
+        return None
+
+    outcome = wait_for(paste_outcome, "terminal clipboard action did not report a result")
+    print(f"terminalClipboard={outcome}", file=report, flush=True)
+    require(outcome == "staged", "terminal clipboard did not stage the text")
+    device.expect_draft(marker, "clipboard-readback")
     require(not ssh.received.exists() or not ssh.received.read_bytes(), "paste reached PTY before explicit send")
     device.tap("发送文本")
     wait_for(lambda: ssh.received.exists() and ssh.received.read_bytes() == marker.encode(),

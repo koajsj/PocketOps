@@ -109,7 +109,6 @@ jobs:
       actions: read
 
   dart:
-    if: github.event_name != 'workflow_dispatch' || !inputs.beta_rehearsal
     needs: source
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -181,7 +180,7 @@ jobs:
 
   android:
     if: github.ref_type == 'branch' && !(github.event_name == 'workflow_dispatch' && (inputs.device_preview || inputs.beta_rehearsal))
-    needs: source
+    needs: [source, dart]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -260,7 +259,7 @@ jobs:
 
   release-rehearsal:
     if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.beta_rehearsal && !inputs.device_preview
-    needs: source
+    needs: [source, dart]
     runs-on: ubuntu-24.04
     timeout-minutes: 85
     env:

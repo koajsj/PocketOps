@@ -411,8 +411,9 @@ class ProfileStore {
   }
 
   Future<List<Profile>?> chooseImport() async {
-    final data = await _channel.invokeMethod<Uint8List>('chooseImport');
-    if (data == null) return null;
+    final reply = await _channel.invokeMethod<Uint8List>('chooseImport');
+    if (reply == null) return null;
+    final data = Uint8List.fromList(reply);
     try {
       final root = jsonDecode(utf8.decode(data));
       if (root is! Map<String, dynamic> ||
