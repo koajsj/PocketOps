@@ -75,45 +75,74 @@ if ! timeout 90 "$adb" install "$apk" 2>&1 | tee -a "$report"; then
   fail_smoke 'APK installation failed'
 fi
 record_guest_memory 'Guest memory before launch:'
+
+activity="$package/.MainActivity"
 launch_log="$RUNNER_TEMP/pocketops-emulator-launch.txt"
-launch_exit=0
-timeout 30 "$adb" shell am start -W -n "$package/.MainActivity" > "$launch_log" 2>&1 || launch_exit=$?
-tee -a "$report" < "$launch_log"
-if (( launch_exit != 0 )) || ! grep -Fxq 'Status: ok' "$launch_log"; then
-  fail_smoke 'activity launch failed or timed out'
-fi
-
-sleep 3
-pid_exit=0
-app_pids=$(timeout 10 "$adb" shell pidof "$package" 2>&1) || pid_exit=$?
-printf 'pidQueryExit=%s\npidQueryOutput=%s\n' "$pid_exit" "$app_pids" >> "$report"
-
+exit_log="$RUNNER_TEMP/pocketops-emulator-exit-info.txt"
 crash_log="$RUNNER_TEMP/pocketops-emulator-crashes.txt"
-if ! timeout 10 "$adb" logcat -b crash -d -t 200 > "$crash_log" 2>&1; then
-  cat "$crash_log" >> "$report"
-  fail_smoke 'could not read the emulator crash buffer'
-fi
-if grep -F -m 3 -B 2 -A 20 "$package" "$crash_log" | tee -a "$report"; then
-  fail_smoke 'app crash recorded'
-fi
-if (( pid_exit != 0 )) || [[ -z "$app_pids" ]]; then
-  record_guest_memory 'Guest memory after process check:'
-  exit_log="$RUNNER_TEMP/pocketops-emulator-exit-info.txt"
+fail_startup() {
+  record_guest_memory 'Guest memory after launch failure:'
   printf '%s\n' 'App exit history:' >> "$report"
   timeout 10 "$adb" shell dumpsys activity exit-info "$package" 2>&1 \
     | sed -n '1,65p' > "$exit_log" || true
   cat "$exit_log" >> "$report"
-  printf '%s\n' 'Recent activity and low-memory messages:' >> "$report"
-  timeout 10 "$adb" logcat -b main -b system -b events -d -t 300 -v brief \
-    -s ActivityManager:I ActivityTaskManager:I lmkd:I lowmemorykiller:I \
-    am_proc_start:I am_proc_died:I am_kill:I 2>&1 \
-    | tail -n 65 >> "$report" || true
+  printf '%s\n' 'Recent activity, Flutter and low-memory messages:' >> "$report"
+  timeout 10 "$adb" logcat -b main -b system -b events -d -t 600 -v brief \
+    -s ActivityManager:I ActivityTaskManager:I AndroidRuntime:E flutter:I lmkd:I \
+    am_proc_start:I am_proc_died:I am_kill:I am_anr:I wm_activity_launch_time:I 2>&1 \
+    | tail -n 80 >> "$report" || true
   if grep -Fq "process=$package reason=3 (LOW_MEMORY)" "$exit_log"; then
     fail_smoke 'Android low-memory killer stopped the app after launch'
   fi
-  if (( pid_exit == 1 )) && [[ -z "$app_pids" ]]; then
-    fail_smoke 'app process was absent after launch'
-  fi
-  fail_smoke 'adb could not query the app process after launch'
+  fail_smoke "$1"
+}
+
+launch_exit=0
+timeout 30 "$adb" shell am start -W -n "$activity" > "$launch_log" 2>&1 || launch_exit=$?
+printf 'amStartExit=%s\n' "$launch_exit" >> "$report"
+tee -a "$report" < "$launch_log"
+
+# Android's internal -W deadline can expire before the first frame on a
+# busy VM. Observe the same launch, without restarting the Activity.
+drawn=''
+if (( launch_exit == 0 )) && grep -Eq '^Status: (ok|timeout)$' "$launch_log"; then
+  deadline=$((SECONDS + 45))
+  while (( SECONDS < deadline )); do
+    drawn=$(timeout 5 "$adb" logcat -b events -d -t 400 -v brief -s wm_activity_launch_time:I 2>/dev/null \
+      | awk -v component="$activity" 'index($0, "," component ",") { latest = $0 } END { print latest }') || drawn=''
+    if [[ -n "$drawn" ]]; then
+      printf 'firstFrame=%s\n' "$drawn" >> "$report"
+      sleep 3
+      break
+    fi
+    sleep 2
+  done
 fi
+
+pid_exit=0
+app_pids=$(timeout 10 "$adb" shell pidof "$package" 2>&1) || pid_exit=$?
+printf 'pidQueryExit=%s\npidQueryOutput=%s\n' "$pid_exit" "$app_pids" >> "$report"
+
+if ! timeout 10 "$adb" logcat -b crash -d -t 200 > "$crash_log" 2>&1; then
+  cat "$crash_log" >> "$report"
+  fail_startup 'could not read the emulator crash buffer'
+fi
+if grep -F -m 3 -B 2 -A 20 "$package" "$crash_log" | tee -a "$report"; then
+  fail_startup 'app crash recorded'
+fi
+if (( launch_exit != 0 )) || ! grep -Eq '^Status: (ok|timeout)$' "$launch_log"; then
+  fail_startup 'activity launch request failed'
+fi
+if (( pid_exit == 1 )) && [[ -z "$app_pids" ]]; then
+  fail_startup 'app process was absent after launch'
+fi
+if (( pid_exit != 0 )) || [[ ! "$app_pids" =~ ^[0-9]+$ ]]; then
+  fail_startup 'adb could not query the app process after launch'
+fi
+[[ -n "$drawn" ]] || fail_startup 'activity did not draw within the startup observation window'
+
+foreground=$(timeout 10 "$adb" shell dumpsys activity activities 2>&1 \
+  | awk '/topResumedActivity=/ { print }') || fail_startup 'could not query the foreground activity'
+printf 'foregroundActivity=%s\n' "$foreground" >> "$report"
+[[ "$foreground" == *" $activity "* ]] || fail_startup 'app activity was not in the foreground'
 printf '%s\n' 'status=EMULATOR_VERIFIED' 'scope=installation and startup only' >> "$report"

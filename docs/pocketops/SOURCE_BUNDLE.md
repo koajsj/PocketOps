@@ -6,7 +6,7 @@
 
 1. `main` 上的应用源码、构建配置或许可输入变更触发 GitHub 托管 CI。README 和一般文档变更跳过自动构建。发布标签要求同一提交在 `main` 已成功完成标准 Android CI，可由 push 触发，也可手动运行并保持 `device_preview` 关闭。源码检查仍以 Flutter 独立根为准，并满足 [合规门槛](PUBLICATION_STATUS.md)。 [GitHub Actions 工作流语法](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax)。
 2. 源码门槛校验 Git、嵌入 dartssh2 的逐文件 SHA-256、Android 安全声明和敏感内容。Dart 分析、格式检查和隔离 SSH 验证共用一个 runner 与 Flutter 环境，与 Android 构建并行。Android runner 在连续的 Gradle 调用间复用 daemon，并在一次调用中采集构建环境和实际制品证据。两个 job 使用仓库中的依赖锁。 [版本和 Android 工具链](toolchain.md)。
-3. 分支 CI 在 runner 内构建并核验 Debug APK，保留合并 Manifest、签名、两 ABI 和 16 KiB ELF/ZIP 报告、实际 Flutter 通知、SHA-256、Pub/Maven 图、AAR/JAR 摘要与可提取的许可原文、候选 SBOM 与源码快照。分支检查工件不含 APK。标准分支 CI 要求 16 KiB x86_64 模拟器实测同一 APK 的页大小、安装和启动。缺少模拟器或启动证据会使验证步骤失败。设备锁、Keystore 操作和中文输入仍按独立验收记录。候选 CycloneDX 标为 incomplete。缺少引擎、字体、动态/静态原生项和准确的 AAR 通知资料时，保持未完成。未引入真实 Rust 时，无 Cargo 元数据或 Rust 编译产物。 [Rust 接入前置条件](ANDROID_DEPENDENCY_CLOSURE.md)。
+3. 分支 CI 在 runner 内构建并核验 Debug APK，保留合并 Manifest、签名、两 ABI 和 16 KiB ELF/ZIP 报告、实际 Flutter 通知、SHA-256、Pub/Maven 图、AAR/JAR 摘要与可提取的许可原文、候选 SBOM 与源码快照。分支检查工件不含 APK。标准分支 CI 要求 16 KiB x86_64 模拟器实测同一 APK 的页大小、安装和启动。检查启动请求、系统首帧、存活进程、前台 Activity 和崩溃缓冲。缺少模拟器或启动证据会使验证步骤失败。设备锁、Keystore 操作和中文输入仍按独立验收记录。候选 CycloneDX 标为 incomplete。缺少引擎、字体、动态/静态原生项和准确的 AAR 通知资料时，保持未完成。未引入真实 Rust 时，无 Cargo 元数据或 Rust 编译产物。 [Rust 接入前置条件](ANDROID_DEPENDENCY_CLOSURE.md)。
 4. 首签和分发要求已经通过上一步的精确提交、隔离验收、锁和人工审核的对应源码、SBOM、通知。标签构建复用相同锁，签名环境与发布环境分别批准 `POCKETOPS_BETA_REVIEWED_COMMIT`。四个 `ANDROID_KEY*` 齐备才签 Release。部分配置会失败，全无时仅产生明确标识的 DEBUG-SIGNED 工件。标签流水线在只读 runner 内完成构建、对应源码、签名、实际 APK 的 16 KiB 冒烟和闭包核验。只有通过这些检查的 APK 才打包成审查工件。最终发布 job 拥有 `contents: write`，并复核注释标签指向和工件摘要。工作流没有 PR 或 pull_request_target 入口。配置和密钥只在授权阶段设置。
 
 ## 仓库维护者真机体验包

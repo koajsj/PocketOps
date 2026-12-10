@@ -27,7 +27,11 @@
 - 这些运行的凭据统计来自生产 Dart 注入边界及真实 OpenSSH 服务端计数。Android 原生 Keystore、模拟器与物理设备须报告其各自的执行证据。
 - `dd2b3b4` 的仓库维护者草稿包含临时签名的 Release APK。该 APK 通过合并 Manifest、签名、`arm64-v8a` / `x86_64` 和 16 KiB 对齐检查，并在 16 KiB x86_64 模拟器完成安装和启动。公开分发仍受上述合规门槛约束。 [托管构建与验收](https://github.com/koajsj/PocketOps/actions/runs/48484984045)
 - 同一源码的另一轮 Debug 运行在安装和 Activity 启动之后失败。旧报告未记录进程查询状态或退出原因。冒烟脚本现在分别保留进程查询结果、崩溃缓冲以及进程缺失时的系统退出历史。 [原失败日志](https://github.com/koajsj/PocketOps/actions/runs/48484965196)
-- `384c10f` 的 Debug 运行验证了 APK 并成功安装。系统退出历史记录了 `LOW_MEMORY`，PocketOps 被 Android 低内存终止器结束，记录的 RSS 为 403 MB。本地修订将模拟器 RAM 固定为 4096 MB，并在启动前停止构建用 Gradle daemon。新报告保留启动前后的可用内存与系统事件，低内存退出继续判失败。修订后的托管运行尚未执行。 [含退出历史的 CI 运行](https://github.com/koajsj/PocketOps/actions/runs/48486434231)
+- `384c10f` 的 Debug 运行验证了 APK 并成功安装。系统退出历史记录了 `LOW_MEMORY`，PocketOps 被 Android 低内存终止器结束，记录的 RSS 为 403 MB。后续修订将模拟器 RAM 固定为 4096 MB，并在启动前停止构建用 Gradle daemon。报告保留启动前后的可用内存与系统事件，低内存退出继续判失败。 [含退出历史的 CI 运行](https://github.com/koajsj/PocketOps/actions/runs/48486434231)
+
+- `cf25a29` 的 Debug 分支 APK 在 16 KiB 模拟器完成安装与冷启动。该次工作流只因 Dart 格式失败，已按 runner 产出的差异修正。 [首轮审查后的托管运行](https://github.com/koajsj/PocketOps/actions/runs/48490734994)
+- `e669b76` 的源码、Dart 分析、格式及 11 项隔离 SSH 验证通过。Android 通过构建、APK 静态核验和安装，但 `am start -W` 在 10.454 秒后返回系统等待超时。启动前可用内存约 2.5 GB，旧脚本提前结束，崩溃、退出原因和后续首帧均缺少证据。 [第二轮托管运行](https://github.com/koajsj/PocketOps/actions/runs/48491199514)
+- 冒烟现保留同一次启动的系统首帧事件，核对启动后的 PID 和前台 Activity。遇启动等待超时时继续有界观察，失败时收集退出历史与日志。 [AOSP 首帧事件](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/services/core/java/com/android/server/wm/ActivityMetricsLogger.java)
 
 ## 发布门槛
 
