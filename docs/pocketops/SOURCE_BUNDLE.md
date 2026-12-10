@@ -1,6 +1,6 @@
 # 源码归档与 GitHub-hosted 流程
 
-[Android workflow](../../.github/workflows/pocketops-android.yml) 针对 `koajsj/PocketOps` 的 `main` 和匹配的 `flutter-v*` 标签。实际远端运行证据见 [发布状态](PUBLICATION_STATUS.md)。
+[Android workflow](../../.github/workflows/pocketops-android.yml) 针对 `koajsj/PocketOps` 的 `main` 和匹配的 `flutter-v*` 标签。实际远端运行证据见 [发布状态](PUBLICATION_STATUS.md)。手动 Release 演练运行制品和来源检查，标准分支 CI 负责 Dart 分析、格式、隔离 SSH 及 Debug 验收。
 
 ## 后续 CI 的产出边界
 
@@ -17,7 +17,7 @@ APK、SHA-256 和同提交的源码快照放在只有仓库写权限账号可见
 
 ## 两跳 SSH 验证
 
-[安全 job](../../.github/workflows/pocketops-android.yml)在 GitHub 托管 Linux runner 创建仅启用回环网卡的网络命名空间，启动两个临时 OpenSSH。测试通过生产 `SshWorkspace` 与 `ProfileStore`，凭据提供和存储平台边界注入合成数据。四种未知或变更指纹场景分别对比凭据解锁请求数和各 hop 服务端接收的 userauth 包数，已信任和错误密码场景提供正对照。结果仅保留计数和状态。Android Keystore 的实际解密、设备锁与硬件支持需另行验收。签名和预发行 job 都依赖安全 job 通过。
+[安全 job](../../.github/workflows/pocketops-android.yml)在 GitHub 托管 Linux runner 创建仅启用回环网卡的网络命名空间，启动两个临时 OpenSSH。测试通过生产 `SshWorkspace` 与 `ProfileStore`，凭据提供和存储平台边界注入合成数据。四种未知或变更指纹场景分别对比凭据解锁请求数和各 hop 服务端接收的 userauth 包数，已信任和错误密码场景提供正对照。夹具也核对 SFTP 目录提前结束、结构化 exec 的 stdin EOF 和独立 PTY。结果仅保留计数和状态。Android Keystore 的实际解密、设备锁与硬件支持需另行验收。签名和预发行 job 都依赖安全 job 通过。
 
 ## 候选与对应源码
 

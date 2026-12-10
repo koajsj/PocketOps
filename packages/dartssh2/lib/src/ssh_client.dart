@@ -1964,6 +1964,7 @@ class SSHClient {
     _authAttempts++;
 
     final password = await onPasswordRequest!();
+    if (_transport.isClosed) return;
     if (password == null) {
       _tryNextAuthMethod();
       return;

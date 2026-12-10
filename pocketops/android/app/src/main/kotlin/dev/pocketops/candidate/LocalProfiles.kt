@@ -14,6 +14,7 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
+import java.nio.ByteBuffer
 import java.util.concurrent.Executors
 
 internal class LocalProfiles(private val activity: MainActivity) {
@@ -26,9 +27,17 @@ internal class LocalProfiles(private val activity: MainActivity) {
         try {
             when (call.method) {
                 "load" -> {
-                    val bytes = try { file.readFully() } catch (_: FileNotFoundException) { null }
+                    val bytes = try {
+                        file.readFully()
+                    } catch (error: FileNotFoundException) {
+                        if (file.baseFile.exists()) throw error
+                        null
+                    }
                     if (bytes != null && bytes.size > MAX_STATE) throw IOException()
-                    result.success(bytes?.toString(Charsets.UTF_8))
+                    val content = bytes?.let {
+                        Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(it)).toString()
+                    }
+                    result.success(content)
                 }
                 "save" -> {
                     val value = call.arguments<String>()?.toByteArray(Charsets.UTF_8) ?: throw IOException()

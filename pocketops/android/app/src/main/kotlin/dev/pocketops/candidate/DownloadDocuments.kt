@@ -42,6 +42,8 @@ internal class DownloadDocuments(private val activity: MainActivity) {
     private var appending = false
     private var publishing = false
 
+    private data class Publication(val status: String, val name: String? = null)
+
     init {
         activity.cacheDir.listFiles { _, name ->
             name.startsWith("pocketops-download-") && name.endsWith(".partial")
@@ -140,7 +142,7 @@ internal class DownloadDocuments(private val activity: MainActivity) {
                             }
                             publish(selectedTree, staged, safeName(name), total)
                         } catch (_: IOException) {
-                            if (cancelled.get()) "cancelled" else "failed"
+                            Publication(if (cancelled.get()) "cancelled" else "failed")
                         } finally {
                             staged.delete()
                         }
@@ -149,7 +151,7 @@ internal class DownloadDocuments(private val activity: MainActivity) {
                             tree = null
                             token = null
                             publishing = false
-                            result.success(status)
+                            result.success(mapOf("status" to status.status, "name" to status.name))
                         }
                     }
                 }
@@ -226,8 +228,9 @@ internal class DownloadDocuments(private val activity: MainActivity) {
         executor.shutdown()
     }
 
-    private fun publish(treeUri: Uri, file: File, name: String, size: Long): String {
+    private fun publish(treeUri: Uri, file: File, name: String, size: Long): Publication {
         var publicationStarted = false
+        var createdName: String? = null
         return try {
             val resolver = activity.contentResolver
             val treeId = DocumentsContract.getTreeDocumentId(treeUri)
@@ -250,6 +253,7 @@ internal class DownloadDocuments(private val activity: MainActivity) {
             if (!id.startsWith(prefix) || id.length == prefix.length || '/' in id.substring(prefix.length)) {
                 throw IOException()
             }
+            createdName = id.substring(prefix.length)
             val uri = DocumentsContract.buildDocumentUriUsingTree(treeUri, id)
             resolver.openFileDescriptor(uri, "wa")?.let { descriptor ->
                 ParcelFileDescriptor.AutoCloseOutputStream(descriptor).use { dest ->
@@ -284,15 +288,20 @@ internal class DownloadDocuments(private val activity: MainActivity) {
                 }
             } ?: throw IOException()
             if (read != size || !MessageDigest.isEqual(expectedDigest, digest.digest())) throw IOException()
-            "verified"
+            Publication("verified", createdName)
         } catch (_: SecurityException) {
-            if (publicationStarted) "unknown" else "permission"
+            if (publicationStarted) Publication("unknown", createdName) else Publication("permission")
         } catch (_: IOException) {
-            if (publicationStarted) "unknown" else if (cancelled.get()) "cancelled" else "failed"
+            if (publicationStarted) Publication("unknown", createdName)
+            else Publication(if (cancelled.get()) "cancelled" else "failed")
         } catch (_: android.system.ErrnoException) {
-            if (publicationStarted) "unknown" else "failed"
+            if (publicationStarted) Publication("unknown", createdName) else Publication("failed")
         } catch (_: IllegalArgumentException) {
-            if (publicationStarted) "unknown" else "failed"
+            if (publicationStarted) Publication("unknown", createdName) else Publication("failed")
+        } catch (_: IllegalStateException) {
+            // ExternalStorageProvider can throw this when exclusive creation
+            // loses a name race. Treat outcomes after creation as unknown.
+            if (publicationStarted) Publication("unknown", createdName) else Publication("failed")
         }
     }
 

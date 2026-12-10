@@ -28,6 +28,22 @@ class SystemSample {
     return value == null || value < 0 ? null : value;
   }
 
+  static final _bootIdPattern = RegExp(
+    r'^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$',
+  );
+
+  String? get _bootId {
+    final values = _fields['BOOT'];
+    if (values == null || values.length != 1) return null;
+    final id = values.single;
+    return _bootIdPattern.hasMatch(id) ? id : null;
+  }
+
+  bool sameBootAs(SystemSample previous) {
+    final id = _bootId;
+    return id != null && id == previous._bootId;
+  }
+
   int? get memoryKiB => _counter('MemTotal');
   int? get availableKiB => _counter('MemAvailable');
   int? get swapKiB => _counter('SwapTotal');
@@ -44,7 +60,10 @@ class SystemSample {
   String? get load => _fields['LOAD']?.join(' / ');
   int? get receivedBytes => _counter('NET');
   int? get sentBytes => _counter('NET', 1);
-  double? get diskUsage => _ratio(_counter('ROOT'), 100);
+  double? get diskUsage {
+    final percent = _counter('ROOT');
+    return percent == null ? null : percent / 100;
+  }
   double? get memoryUsage {
     final total = memoryKiB;
     final available = availableKiB;
@@ -63,6 +82,7 @@ class SystemSample {
   }
 
   double? cpuSince(SystemSample previous) {
+    if (!sameBootAs(previous)) return null;
     final current = _ticks;
     final prior = previous._ticks;
     if (current == null || prior == null) return null;

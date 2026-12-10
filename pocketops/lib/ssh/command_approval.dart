@@ -228,6 +228,9 @@ Future<({CommandResult result, _CaptureStop stop, String stderr})> _captureExec(
   final bytes = BytesBuilder(copy: false);
   final errors = BytesBuilder(copy: false);
   final session = lease.value;
+  // The approval surface supplies no stdin. Send EOF without closing the
+  // output side, so a command that reads stdin can finish.
+  session.stdin.close().ignore();
   const limit = 32 * 1024;
   var truncated = false;
   Future<void> drain(Stream<Uint8List> stream, BytesBuilder target) async {

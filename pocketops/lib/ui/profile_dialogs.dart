@@ -93,6 +93,7 @@ class _NewProfileDialogState extends State<_NewProfileDialog> {
         _field(_user, 'SSH 账号', 128, identifier: 'profile-account'),
         DropdownButtonFormField<CredentialKind>(
           initialValue: _kind,
+          isExpanded: true,
           decoration: const InputDecoration(labelText: '认证方式'),
           items: const [
             DropdownMenuItem(value: CredentialKind.password, child: Text('密码')),
@@ -102,7 +103,7 @@ class _NewProfileDialogState extends State<_NewProfileDialog> {
             ),
             DropdownMenuItem(
               value: CredentialKind.privateKey,
-              child: Text('OpenSSH 私钥（RSA / ECDSA / Ed25519）'),
+              child: Text('OpenSSH 通用私钥'),
             ),
           ],
           onChanged: (value) => setState(() => _kind = value!),
@@ -382,10 +383,14 @@ Widget _field(
       maxLength: max,
       keyboardType: keyboard,
       autocorrect: false,
+      enableSuggestions: false,
+      enableIMEPersonalizedLearning: false,
       decoration: InputDecoration(labelText: label, counterText: ''),
     ),
   ),
 );
 
-Widget _failure(BuildContext context, String text) =>
-    Text(text, style: TextStyle(color: Theme.of(context).colorScheme.error));
+Widget _failure(BuildContext context, String text) => Semantics(
+  liveRegion: true,
+  child: Text(text, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+);

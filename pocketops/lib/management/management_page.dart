@@ -88,7 +88,8 @@ class _ManagementPageState extends State<ManagementPage> {
 
   void _cancel() {
     final request = _request;
-    if (request != null && !request.isCompleted) request.complete();
+    if (request == null || request.isCompleted) return;
+    request.complete();
   }
 
   @override
@@ -133,24 +134,59 @@ class _ManagementPageState extends State<ManagementPage> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                DropdownButton<ManagementProbe>(
-                  isExpanded: true,
-                  value: _selected,
-                  onChanged: _request != null
-                      ? null
-                      : (value) {
-                          if (value != null) _select(value);
-                        },
-                  items: [
-                    for (final probe in ManagementProbe.values)
-                      DropdownMenuItem(
-                        value: probe,
-                        child: Text(
-                          probe.label,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                  ],
+                InputDecorator(
+                  decoration: const InputDecoration(labelText: '分类'),
+                  child: DropdownButtonHideUnderline(
+                    child: DropdownButton<ManagementArea>(
+                      isExpanded: true,
+                      value: _selected.area,
+                      onChanged: _request != null
+                          ? null
+                          : (area) {
+                              if (area != null && area != _selected.area) {
+                                _select(
+                                  ManagementProbe.values.firstWhere(
+                                    (probe) => probe.area == area,
+                                  ),
+                                );
+                              }
+                            },
+                      items: [
+                        for (final area in ManagementArea.values)
+                          DropdownMenuItem(
+                            value: area,
+                            child: Text(area.label),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                InputDecorator(
+                  decoration: const InputDecoration(labelText: '查询项目'),
+                  child: DropdownButtonHideUnderline(
+                    child: DropdownButton<ManagementProbe>(
+                      isExpanded: true,
+                      value: _selected,
+                      onChanged: _request != null
+                          ? null
+                          : (value) {
+                              if (value != null) _select(value);
+                            },
+                      items: [
+                        for (final probe in ManagementProbe.values)
+                          if (probe.area == _selected.area)
+                            DropdownMenuItem(
+                              value: probe,
+                              child: Text(
+                                probe.label,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                      ],
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 8),
                 if (_request == null)
@@ -161,9 +197,11 @@ class _ManagementPageState extends State<ManagementPage> {
                   )
                 else
                   OutlinedButton.icon(
-                    onPressed: _cancel,
+                    onPressed: _request!.isCompleted
+                        ? null
+                        : () => setState(_cancel),
                     icon: const Icon(Icons.close),
-                    label: const Text('取消查询'),
+                    label: Text(_request!.isCompleted ? '正在取消' : '取消查询'),
                   ),
               ],
             ),
@@ -171,13 +209,19 @@ class _ManagementPageState extends State<ManagementPage> {
         ),
         const SizedBox(height: 12),
         if (_request != null) ...[
-          const LinearProgressIndicator(semanticsLabel: '正在查询'),
+          LinearProgressIndicator(
+            semanticsLabel: _request!.isCompleted ? '正在取消' : '正在查询',
+          ),
           const SizedBox(height: 8),
         ],
         WorkspaceNotice(
           icon: stale ? Icons.history : Icons.info_outline,
           message: _request != null
-              ? (reading == null ? '正在读取服务器数据。' : '正在读取服务器数据，以下为上次快照。')
+              ? _request!.isCompleted
+                    ? '正在结束本地等待。'
+                    : reading == null
+                    ? '正在读取服务器数据。'
+                    : '正在读取服务器数据，以下为上次快照。'
               : switch (status) {
                   null => '选择项目后，点查询读取。',
                   ProbeStatus.ready => stale ? '已过期 · 以下为上次读取的数据。' : '当前快照',
@@ -196,7 +240,7 @@ class _ManagementPageState extends State<ManagementPage> {
                 },
           description: reading == null
               ? null
-              : '${stale ? '缓存时间' : '查询时间'} ${reading.at.toString().split('.').first}',
+              : '${stale ? '上次快照' : '查询时间'} ${reading.at.toString().split('.').first}',
         ),
         const SizedBox(height: 8),
         if (const {
@@ -236,9 +280,19 @@ class _ManagementPageState extends State<ManagementPage> {
           TextField(
             controller: _search,
             onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(
-              prefixIcon: Icon(Icons.search),
+            autocorrect: false,
+            enableSuggestions: false,
+            enableIMEPersonalizedLearning: false,
+            decoration: InputDecoration(
+              prefixIcon: const Icon(Icons.search),
               labelText: '筛选当前结果',
+              suffixIcon: _search.text.isEmpty
+                  ? null
+                  : IconButton(
+                      onPressed: () => setState(_search.clear),
+                      icon: const Icon(Icons.clear),
+                      tooltip: '清除筛选',
+                    ),
             ),
           ),
         ],
@@ -249,7 +303,11 @@ class _ManagementPageState extends State<ManagementPage> {
           else if (_selected == ManagementProbe.system)
             ExpansionTile(
               title: const Text('原始读数'),
-              children: [SelectableText(visible)],
+              children: [
+                SelectableText(
+                  visible.split('\n').where((line) => !line.startsWith('BOOT ')).join('\n'),
+                ),
+              ],
             )
           else
             SelectableText(visible),
@@ -278,7 +336,9 @@ class _SystemHistory extends StatelessWidget {
         samples[i].value.cpuSince(samples[i - 1].value),
     ];
     final previous = samples.length > 1 ? samples[samples.length - 2] : null;
-    final elapsed = previous == null ? 0 : samples.last.at - previous.at;
+    final elapsed = previous != null && last.sameBootAs(previous.value)
+        ? samples.last.at - previous.at
+        : 0;
     final received = previous?.value.receivedBytes;
     final sent = previous?.value.sentBytes;
     final receivedDelta = received == null || last.receivedBytes == null
@@ -391,7 +451,7 @@ class _SamplesPainter extends CustomPainter {
     if (width < 2) return;
     for (final (index, value) in points.indexed) {
       if (value == null) continue;
-      final height = 2 + (size.height - 2) * value;
+      final height = 2.0 + (size.height - 2.0) * value.clamp(0.0, 1.0);
       canvas.drawRect(
         Rect.fromLTWH(index * width, size.height - height, width - 1, height),
         paint,

@@ -58,7 +58,7 @@ CONFIG
   if [[ "$label" == jump ]]; then
     printf 'AllowTcpForwarding local\nPermitOpen 127.0.0.1:22702\n' >> "$fixture/$label.conf"
   else
-    printf 'DisableForwarding yes\n' >> "$fixture/$label.conf"
+    printf 'DisableForwarding yes\nSubsystem sftp internal-sftp\n' >> "$fixture/$label.conf"
   fi
   sudo /usr/sbin/sshd -t -f "$fixture/$label.conf"
 }

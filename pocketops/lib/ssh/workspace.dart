@@ -92,6 +92,7 @@ class SshWorkspace extends ChangeNotifier {
   VerifiedConnection? connection;
   _Attempt? _attempt;
   bool _savingTrust = false;
+  bool _disposed = false;
   int? get activeHopNumber => _attempt == null ? null : _attempt!.hopIndex + 1;
 
   Future<void> connect(List<Profile> route) async {
@@ -221,17 +222,13 @@ class SshWorkspace extends ChangeNotifier {
     Future<Uint8List?> unlock() async {
       // Re-check the full completed trust prefix and this hop immediately before
       // and after the platform unlock. No first-use or changed-key branch calls it.
-      if (!authorized ||
-          unlocking ||
-          !attempt.isActive ||
-          !attempt.trustCurrent(_store))
-        return null;
+      if (!authorized || unlocking || !attempt.canUseRoute(_store)) return null;
       // Distinct RSA algorithms can each request a signature after PK_OK.
       // Permit sequential unlocks within the client's bounded auth attempts.
       unlocking = true;
       try {
         final bytes = await _vault.openVerified(profile, attempt.generation);
-        if (!attempt.isActive || !attempt.trustCurrent(_store)) {
+        if (!attempt.canUseRoute(_store)) {
           bytes?.fillRange(0, bytes.length, 0);
           return null;
         }
@@ -333,8 +330,12 @@ class SshWorkspace extends ChangeNotifier {
     try {
       _state(ConnectionState.authenticating);
       attempt.ensureActive();
-      if (!attempt.trustCurrent(_store))
+      if (!attempt.transportsOpen) {
+        throw const _ConnectFailure(ConnectionError.network);
+      }
+      if (!attempt.trustCurrent(_store)) {
         throw const _ConnectFailure(ConnectionError.protocol);
+      }
       client.authenticate();
       await attempt.wait(
         client.authenticated.timeout(const Duration(seconds: 45)),
@@ -373,8 +374,10 @@ class SshWorkspace extends ChangeNotifier {
         key: key,
         expectedRevision: observed.previous?.revision,
       );
-      challenge = null;
-      _state(ConnectionState.idle);
+      if (!_disposed) {
+        challenge = null;
+        _state(ConnectionState.idle);
+      }
     } finally {
       _savingTrust = false;
     }
@@ -416,6 +419,7 @@ class SshWorkspace extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     final attempt = _attempt;
     if (attempt != null) _end(attempt);
     super.dispose();
@@ -452,6 +456,9 @@ class _Attempt {
   final _waiting = <VoidCallback>{};
   bool get isActive => !_closed.isCompleted;
   bool get transportsOpen => clients.every((client) => !client.isClosed);
+
+  bool canUseRoute(ProfileStore store) =>
+      isActive && transportsOpen && trustCurrent(store);
 
   void ensureActive() {
     if (!isActive) throw const _Cancelled();
@@ -598,10 +605,7 @@ class VerifiedConnection {
   CommandIntent? _pending;
   int _approvalRevision = 0;
 
-  bool get isActive =>
-      _attempt.isActive &&
-      _attempt.transportsOpen &&
-      _attempt.trustCurrent(_store);
+  bool get isActive => _attempt.canUseRoute(_store);
   Future<void> get closed => _attempt._closed.future;
   String get targetLabel => _attempt.route.last.targetLabel;
   int get terminalCount => _channels[_ChannelKind.shell] ?? 0;

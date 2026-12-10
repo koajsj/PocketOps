@@ -220,4 +220,39 @@ void main() {
     await connection.closed;
     expect(shells.every((lease) => !lease.isActive), isTrue);
   }, timeout: const Timeout(Duration(minutes: 2)));
+
+  test('SFTP early close and exec EOF preserve the verified transport and PTY', () async {
+    await fixture.trust(fixture.jump, 'jump');
+    await fixture.trust(fixture.target, 'target');
+    final workspace = ssh.SshWorkspace(
+      fixture.store,
+      ObservedVault(fixture.passwords, null),
+    );
+    addTearDown(workspace.dispose);
+    await workspace.connect(fixture.route);
+    final connection = workspace.connection!;
+    final pty = await connection.openShell();
+    final files = await connection.openFiles();
+    try {
+      final directory = await files.value.absolute('.');
+      var listed = false;
+      await for (final batch in files.value.readdir(directory)) {
+        expect(batch, isNotEmpty);
+        listed = true;
+        break;
+      }
+      expect(listed, isTrue);
+      expect((await files.value.stat(directory)).isDirectory, isTrue);
+    } finally {
+      files.close();
+    }
+
+    final command = connection.createIntent('cat', source: ssh.CommandSource.draft);
+    final result = await connection.executeApproved(command, impactConfirmed: true);
+    expect(result.outcome, ssh.CommandOutcome.succeeded);
+    expect(result.output, isEmpty);
+    expect(pty.isActive, isTrue);
+    workspace.disconnect();
+    await connection.closed;
+  }, timeout: const Timeout(Duration(minutes: 1)));
 }

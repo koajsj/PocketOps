@@ -60,12 +60,14 @@ class _FileBrowserPageState extends State<FileBrowserPage> {
   String? message;
   (FileEntry, String)? preview;
   String currentPath = '.';
+  String? failedPath;
   _FileActivity? activity;
   bool get busy => activity != null;
   bool showHidden = true;
   FileSort sort = FileSort.name;
   int operation = 0;
-  int copied = 0;
+  final copied = ValueNotifier<int>(0);
+  final scroll = ScrollController();
   int total = 0;
 
   @override
@@ -89,18 +91,21 @@ class _FileBrowserPageState extends State<FileBrowserPage> {
   @override
   void dispose() {
     files.cancel();
+    copied.dispose();
+    scroll.dispose();
     super.dispose();
   }
 
   Future<void> _load(String path) async {
     if (busy) return;
+    if (scroll.hasClients) scroll.jumpTo(0);
     final id = ++operation;
     widget.onDirectoryState(FileViewState.loading);
     setState(() {
       activity = _FileActivity.listing;
       message = null;
       total = 0;
-      currentPath = path;
+      failedPath = null;
       preview = null;
     });
     try {
@@ -121,7 +126,7 @@ class _FileBrowserPageState extends State<FileBrowserPage> {
             : FileViewState.failed,
       );
       setState(() {
-        directory = null;
+        failedPath = path;
         message = _error(error);
       });
     } finally {
@@ -135,6 +140,7 @@ class _FileBrowserPageState extends State<FileBrowserPage> {
     final id = ++operation;
     setState(() {
       activity = _FileActivity.previewing;
+      failedPath = null;
       message = null;
       total = 0;
     });
@@ -152,29 +158,31 @@ class _FileBrowserPageState extends State<FileBrowserPage> {
 
   Future<void> _download(FileEntry entry) async {
     if (busy || directory == null) return;
+    if (scroll.hasClients) scroll.jumpTo(0);
     final id = ++operation;
     widget.onDownloadState(FileViewState.choosing);
     setState(() {
       activity = _FileActivity.choosing;
+      failedPath = null;
       message = null;
-      copied = 0;
+      copied.value = 0;
       total = entry.size ?? 0;
     });
     try {
-      final status = await files.download(
+      final result = await files.download(
         directory!.path,
         entry,
         (count, size) {
-          if (mounted && id == operation) {
+          if (!mounted || id != operation || activity == _FileActivity.cancelling)
+            return;
+          if (activity != _FileActivity.transferring) {
             widget.onDownloadState(FileViewState.transferring);
             setState(() {
-              if (activity != _FileActivity.cancelling) {
-                activity = _FileActivity.transferring;
-              }
-              copied = count;
+              activity = _FileActivity.transferring;
               total = size;
             });
           }
+          copied.value = count;
         },
         () {
           if (!mounted || id != operation) return;
@@ -185,20 +193,23 @@ class _FileBrowserPageState extends State<FileBrowserPage> {
         },
       );
       if (!mounted || id != operation) return;
+      final (status: status, name: name) = result;
       widget.onDownloadState(switch (status) {
-        'verified' => FileViewState.verified,
-        'cancelled' => FileViewState.cancelled,
-        'unknown' => FileViewState.unknown,
+        DownloadStatus.verified => FileViewState.verified,
+        DownloadStatus.cancelled => FileViewState.cancelled,
+        DownloadStatus.unknown => FileViewState.unknown,
         _ => FileViewState.failed,
       });
       setState(
         () => message = switch (status) {
-          'verified' => '下载完成，本地文件大小和 SHA-256 回读一致。',
-          'cancelled' => '下载已取消。',
-          'timeout' => '下载超时，目标目录未开始写入。',
-          'permission' => '本机目录拒绝访问。',
-          'unknown' => '发布结果未知，请检查目标目录是否有未完成的新文件。',
-          _ => '下载失败，请检查连接、存储空间和目录权限。',
+          DownloadStatus.verified => '已保存${name == null ? '' : '「$name」'}，本地大小和 SHA-256 回读一致。',
+          DownloadStatus.cancelled => '下载已取消。',
+          DownloadStatus.timeout => '下载超时，目标目录未开始写入。',
+          DownloadStatus.permission => '本机目录拒绝访问。',
+          DownloadStatus.unknown => name == null
+              ? '保存结果未知，请检查目标目录是否有未完成的新文件。'
+              : '保存结果未知，请检查目标目录中的「$name」。',
+          DownloadStatus.failed => '下载失败，请检查存储空间和目录权限。',
         },
       );
     } catch (error) {
@@ -217,6 +228,7 @@ class _FileBrowserPageState extends State<FileBrowserPage> {
 
   String _error(Object error) {
     if (error is FileOperationCancelled) return '操作已取消或连接已失效。';
+    if (error is FileChannelBusy) return '上一次文件通道仍在关闭，请稍后重试。';
     if (error is FilePreviewUnsupported) return '仅可预览 128 KiB 以内的 UTF-8 文本。';
     if (error is FileSourceChanged) return '文件发生变化或类型无法确认，请刷新目录。';
     if (error is TimeoutException) return '操作超时，请重试。';
@@ -228,6 +240,10 @@ class _FileBrowserPageState extends State<FileBrowserPage> {
       return '本机目录拒绝访问。';
     if (error is PlatformException && error.code == 'cancelled')
       return '下载已取消。';
+    if (error is PlatformException && error.code == 'space')
+      return '本机暂存空间不足。请释放空间后重试。';
+    if (error is PlatformException && error.code == 'busy')
+      return '上一次本机下载或文件选择仍在结束，请稍后重试。';
     if (error is PlatformException && error.code == 'provider')
       return '请选择设备本地存储目录。';
     return '操作失败，请检查连接、路径和目录权限。';
@@ -311,192 +327,208 @@ class _FileBrowserPageState extends State<FileBrowserPage> {
       };
       return order != 0 ? order : a.name.compareTo(b.name);
     });
-    return Column(
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsetsDirectional.only(start: 16),
-                child: Semantics(
-                  header: true,
-                  child: Text(
-                    result == null
-                        ? '远端目录'
-                        : result.path == '/'
-                        ? '根目录'
-                        : result.path.split('/').last,
-                    style: Theme.of(context).textTheme.titleMedium,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
+    return CustomScrollView(
+      controller: scroll,
+      slivers: [
+        SliverToBoxAdapter(
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsetsDirectional.only(start: 16),
+                      child: Semantics(
+                        header: true,
+                        child: Text(
+                          result == null
+                              ? '远端目录'
+                              : result.path == '/'
+                              ? '根目录'
+                              : result.path.split('/').last,
+                          style: Theme.of(context).textTheme.titleMedium,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: '刷新目录',
+                    onPressed: busy || !widget.connection.isActive
+                        ? null
+                        : () => _load(currentPath),
+                    icon: const Icon(Icons.refresh),
+                  ),
+                  IconButton(
+                    tooltip: showHidden ? '隐藏隐藏文件' : '显示隐藏文件',
+                    onPressed: busy
+                        ? null
+                        : () => setState(() => showHidden = !showHidden),
+                    icon: Icon(showHidden ? Icons.visibility : Icons.visibility_off),
+                  ),
+                  PopupMenuButton<FileSort>(
+                    tooltip: '排序方式',
+                    enabled: !busy && result != null,
+                    initialValue: sort,
+                    onSelected: (value) => setState(() => sort = value),
+                    itemBuilder: (context) => const [
+                      PopupMenuItem(value: FileSort.name, child: Text('按名称')),
+                      PopupMenuItem(value: FileSort.size, child: Text('按大小')),
+                      PopupMenuItem(value: FileSort.modified, child: Text('按修改时间')),
+                    ],
+                  ),
+                ],
+              ),
+              if (result != null)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    reverse: true,
+                    scrollDirection: Axis.horizontal,
+                    child: Row(children: _breadcrumbs(result.path)),
                   ),
                 ),
-              ),
-            ),
-            IconButton(
-              tooltip: '刷新目录',
-              onPressed: busy || !widget.connection.isActive
-                  ? null
-                  : () => _load(currentPath),
-              icon: const Icon(Icons.refresh),
-            ),
-            IconButton(
-              tooltip: showHidden ? '隐藏隐藏文件' : '显示隐藏文件',
-              onPressed: busy
-                  ? null
-                  : () => setState(() => showHidden = !showHidden),
-              icon: Icon(showHidden ? Icons.visibility : Icons.visibility_off),
-            ),
-            PopupMenuButton<FileSort>(
-              tooltip: '排序方式',
-              enabled: !busy && result != null,
-              initialValue: sort,
-              onSelected: (value) => setState(() => sort = value),
-              itemBuilder: (context) => const [
-                PopupMenuItem(value: FileSort.name, child: Text('按名称')),
-                PopupMenuItem(value: FileSort.size, child: Text('按大小')),
-                PopupMenuItem(value: FileSort.modified, child: Text('按修改时间')),
-              ],
-            ),
-          ],
-        ),
-        if (result != null)
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              scrollDirection: Axis.horizontal,
-              child: Row(children: _breadcrumbs(result.path)),
-            ),
-          ),
-        const Divider(height: 1),
-        if (activity case final current?) ...[
-          LinearProgressIndicator(
-            value: current == _FileActivity.transferring && total > 0
-                ? copied / total
-                : null,
-            semanticsLabel: current.label,
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+              const Divider(height: 1),
+              if (activity case final current?) ...[
+                if (current == _FileActivity.transferring && total > 0)
+                  ValueListenableBuilder<int>(
+                    valueListenable: copied,
+                    builder: (context, count, _) => LinearProgressIndicator(
+                      value: count / total,
+                      semanticsLabel: current.label,
+                    ),
+                  )
+                else
+                  LinearProgressIndicator(semanticsLabel: current.label),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                  child: Row(
                     children: [
-                      Semantics(liveRegion: true, child: Text(current.label)),
-                      if (current == _FileActivity.transferring)
-                        Text('${_fileSize(copied)} / ${_fileSize(total)}'),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Semantics(liveRegion: true, child: Text(current.label)),
+                            if (current == _FileActivity.transferring)
+                              ValueListenableBuilder<int>(
+                                valueListenable: copied,
+                                builder: (context, count, _) =>
+                                    Text('${_fileSize(count)} / ${_fileSize(total)}'),
+                              ),
+                          ],
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: current == _FileActivity.cancelling
+                            ? null
+                            : _cancel,
+                        child: const Text('取消'),
+                      ),
                     ],
                   ),
                 ),
-                TextButton(
-                  onPressed: current == _FileActivity.cancelling
-                      ? null
-                      : _cancel,
-                  child: const Text('取消'),
-                ),
               ],
-            ),
+              if (message case final text?)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  child: WorkspaceNotice(
+                    icon: Icons.info_outline,
+                    message: text,
+                    description: failedPath != null && result != null
+                        ? '以下为上次打开的目录。'
+                        : null,
+                    action: failedPath != null && !busy && widget.connection.isActive
+                        ? TextButton(
+                            onPressed: () => _load(failedPath!),
+                            child: const Text('重新读取目录'),
+                          )
+                        : null,
+                  ),
+                ),
+              if (result?.truncated == true)
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  child: WorkspaceNotice(
+                    icon: Icons.info_outline,
+                    message: '目录已截断',
+                    description: '仅显示前 1,000 项。',
+                  ),
+                ),
+            ],
           ),
-        ],
-        if (message case final text?)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: WorkspaceNotice(
-              icon: Icons.info_outline,
-              message: text,
-              action: result == null && !busy && widget.connection.isActive
+        ),
+        if (result != null && visible.isEmpty)
+          SliverToBoxAdapter(
+            child: WorkspaceEmptyState(
+              icon: Icons.folder_open,
+              title: !showHidden && result.entries.isNotEmpty
+                  ? '没有可见文件'
+                  : '目录为空',
+              action: !showHidden && result.entries.isNotEmpty
                   ? TextButton(
-                      onPressed: () => _load(currentPath),
-                      child: const Text('重新读取目录'),
+                      onPressed: busy
+                          ? null
+                          : () => setState(() => showHidden = true),
+                      child: const Text('显示隐藏文件'),
                     )
                   : null,
             ),
           ),
-        if (result?.truncated == true)
-          const Padding(
-            padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
-            child: WorkspaceNotice(
-              icon: Icons.info_outline,
-              message: '目录已截断',
-              description: '仅显示前 1,000 项。',
-            ),
-          ),
-        Expanded(
-          child: result == null
-              ? const SizedBox.shrink()
-              : visible.isEmpty
-              ? SingleChildScrollView(
-                  child: WorkspaceEmptyState(
-                    icon: Icons.folder_open,
-                    title: !showHidden && result.entries.isNotEmpty
-                        ? '没有可见文件'
-                        : '目录为空',
-                    action: !showHidden && result.entries.isNotEmpty
-                        ? TextButton(
-                            onPressed: busy
-                                ? null
-                                : () => setState(() => showHidden = true),
-                            child: const Text('显示隐藏文件'),
-                          )
-                        : null,
-                  ),
-                )
-              : ListView.builder(
-                  itemCount: visible.length,
-                  itemBuilder: (context, index) {
-                    final entry = visible[index];
-                    final mode = entry.mode == null
-                        ? '权限未知'
-                        : '权限 ${(entry.mode! & 4095).toRadixString(8).padLeft(4, '0')}';
-                    final time = entry.modified == null
-                        ? '时间未知'
-                        : DateTime.fromMillisecondsSinceEpoch(
-                            entry.modified! * 1000,
-                          ).toLocal().toString();
-                    final allowed = entry.canRead(maxDownloadBytes);
-                    final canPreview = entry.canRead(maxPreviewBytes);
-                    final detail = entry.regularFile && !allowed
-                        ? (entry.size != null && entry.size! > maxDownloadBytes
-                              ? ' · 超过 32 MiB'
-                              : ' · 缺少下载校验所需信息')
-                        : '';
-                    return ListTile(
-                      leading: Icon(
-                        entry.symlink
-                            ? Icons.link
-                            : entry.directory
-                            ? Icons.folder_outlined
-                            : Icons.insert_drive_file_outlined,
-                      ),
-                      title: Text(
-                        entry.name,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      subtitle: Text(
-                        '${entry.size == null ? '大小未知' : _fileSize(entry.size!)} · $mode\n$time$detail',
-                      ),
-                      onTap: !busy && entry.directory && !entry.symlink
-                          ? () => _load(
-                              ReadOnlyFiles.join(result.path, entry.name),
-                            )
-                          : !busy && canPreview
-                          ? () => _preview(entry)
-                          : null,
-                      trailing: allowed
-                          ? IconButton(
-                              tooltip: '下载 ${entry.name}',
-                              onPressed: busy ? null : () => _download(entry),
-                              icon: const Icon(Icons.download_outlined),
-                            )
-                          : null,
-                    );
-                  },
+        if (result != null && visible.isNotEmpty)
+          SliverList.builder(
+            itemCount: visible.length,
+            itemBuilder: (context, index) {
+              final entry = visible[index];
+              final mode = entry.mode == null
+                  ? '权限未知'
+                  : '权限 ${(entry.mode! & 4095).toRadixString(8).padLeft(4, '0')}';
+              final time = entry.modified == null
+                  ? '时间未知'
+                  : DateTime.fromMillisecondsSinceEpoch(
+                      entry.modified! * 1000,
+                    ).toLocal().toString();
+              final allowed = entry.canRead(maxDownloadBytes);
+              final canPreview = entry.canRead(maxPreviewBytes);
+              final detail = entry.regularFile && !allowed
+                  ? (entry.size != null && entry.size! > maxDownloadBytes
+                        ? ' · 超过 32 MiB'
+                        : ' · 缺少下载校验所需信息')
+                  : '';
+              return ListTile(
+                leading: Icon(
+                  entry.symlink
+                      ? Icons.link
+                      : entry.directory
+                      ? Icons.folder_outlined
+                      : Icons.insert_drive_file_outlined,
                 ),
-        ),
+                title: Text(
+                  entry.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                subtitle: Text(
+                  '${entry.size == null ? '大小未知' : _fileSize(entry.size!)} · $mode\n$time$detail',
+                ),
+                onTap: !busy && entry.directory && !entry.symlink
+                    ? () => _load(
+                        ReadOnlyFiles.join(result.path, entry.name),
+                      )
+                    : !busy && canPreview
+                    ? () => _preview(entry)
+                    : null,
+                trailing: allowed
+                    ? IconButton(
+                        tooltip: '下载 ${entry.name}',
+                        onPressed: busy ? null : () => _download(entry),
+                        icon: const Icon(Icons.download_outlined),
+                      )
+                    : null,
+              );
+            },
+          ),
       ],
     );
   }

@@ -15,10 +15,10 @@
 
 上游根文件仅原样保留 `LICENSE`，无上游应用源码文件在此处改写。候选应用的终端使用 ServerBox 同一版本的 xterm_plus，系统摘要使用同类 procfs 字段。保留候选 Kotlin 迁移所得原生平台集成及离线命令目录，未复制旧 Kotlin 工作树和未提交修改。使用 PocketOps 图标及名称，ServerBox 名称只作来源归属。
 
-发布快照从候选导出后更新了 README、文档、GitHub 工作流、`pocketops/ci/` 中的历史/源码/制品核验及归档流程。应用层变更限 Android/PocketOps 显示名称、中文关于入口、AGPL 与 bcrypt 通知注册。上述差异对应独立根提交。后续发布冲刺的 SSH 变更记录于 [SSH 信任与凭据](ssh-trust.md)，第三方嵌入源码仍保持原始字节。 [许可和通知](LICENSE_COMPLIANCE.md)。
+发布快照从候选导出后更新了 README、文档、GitHub 工作流、`pocketops/ci/` 中的历史/源码/制品核验及归档流程。应用层变更限 Android/PocketOps 显示名称、中文关于入口、AGPL 与 bcrypt 通知注册。上述差异对应独立根提交。后续发布冲刺的 SSH 变更记录于 [SSH 信任与凭据](ssh-trust.md)。嵌入依赖的本地修改见下节。 [许可和通知](LICENSE_COMPLIANCE.md)。
 
 ## Gitlink 迁移
 
-候选的全部 11 个固定引用和去向见 [子模块清单](submodule-manifest.tsv)。唯一导入的是 [dartssh2 固定提交](https://github.com/LollipopKit/dartssh2/tree/57603cc503dcaf28b9bcf9b1dd8ea8c4803b400d) 的 `lib/`、`pubspec.yaml`、`LICENSE`，导出为 91 个普通源文件。该提交没有递归 Gitlink。PocketOps 于 2026-12-10 对其中四个文件应用本地 MIT 许可修改，严格绑定 RSA/ECDSA 协商验签、在发送 exec 前复核审批、接收早到退出状态并等待通道关闭确认。其余 87 个文件维持上游字节。 [逐文件 SHA-256](dartssh2-source.sha256) 和 [第三方通知](../../THIRD-PARTY-NOTICES.txt) 随项目交付。排除其媒体、RFC、测试夹具、示例、开发与 CI 配置。发布树无 Git 子模块初始化步骤。
+候选的全部 11 个固定引用和去向见 [子模块清单](submodule-manifest.tsv)。唯一导入的是 [dartssh2 固定提交](https://github.com/LollipopKit/dartssh2/tree/57603cc503dcaf28b9bcf9b1dd8ea8c4803b400d) 的 `lib/`、`pubspec.yaml`、`LICENSE`，导出为 91 个普通源文件。该提交没有递归 Gitlink。PocketOps 于 2026-12-10 对其中五个文件应用本地 MIT 许可修改，严格绑定 RSA/ECDSA 协商验签、在发送 exec 前复核审批、接收早到退出状态、丢弃断线后返回的密码回调、等待通道关闭确认，并让 SFTP 在读目录提前结束和通道终止时回收句柄、结束握手及等待请求。其余 86 个文件维持上游字节。 [逐文件 SHA-256](dartssh2-source.sha256) 和 [第三方通知](../../THIRD-PARTY-NOTICES.txt) 随项目交付。排除其媒体、RFC、测试夹具、示例、开发与 CI 配置。发布树无 Git 子模块初始化步骤。
 
 未初始化的 `fl_build`、其余 9 个 Gitlink 对应源、两枚 [PRoot ELF](BINARY_PROVENANCE.md) 和历史 Git 对象均排除。依赖来源与声明见 [Android 闭包](ANDROID_DEPENDENCY_CLOSURE.md)，固定工具链与验证状态见 [源归档](SOURCE_BUNDLE.md)。

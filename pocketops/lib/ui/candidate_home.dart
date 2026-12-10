@@ -480,20 +480,56 @@ class _CandidateHomeState extends State<CandidateHome> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PopScope<void>(
+    canPop: _selected == 0,
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop && _selected != 0) _switch(0);
+    },
+    child: _workspaceView(context),
+  );
+
+  Widget _workspaceView(BuildContext context) {
     final connection = _connection;
     final size = MediaQuery.sizeOf(context);
     final keyboardHeight = MediaQuery.viewInsetsOf(context).bottom;
     final useRail = size.width >= 760 && keyboardHeight == 0;
+    final endpoint =
+        _selected != 0 && (keyboardHeight == 0 || size.height >= 500)
+        ? connection?.targetLabel
+        : null;
     return Scaffold(
       appBar: AppBar(
-        title: Text(switch (_selected) {
-          1 => '远程终端',
-          2 => '只读文件',
-          3 => '命令助手',
-          4 => '系统与容器',
-          _ => 'PocketOps',
-        }),
+        toolbarHeight: endpoint == null
+            ? null
+            : MediaQuery.textScalerOf(context).scale(40) + 16,
+        title: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              switch (_selected) {
+                1 => '远程终端',
+                2 => '只读文件',
+                3 => '命令助手',
+                4 => '系统与容器',
+                _ => 'PocketOps',
+              },
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            if (endpoint != null)
+              Tooltip(
+                message: endpoint,
+                excludeFromSemantics: true,
+                child: Text(
+                  endpoint,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelMedium,
+                ),
+              ),
+          ],
+        ),
         actions: [
           if (_selected == 0)
             IconButton(
@@ -891,8 +927,8 @@ class _CandidateHomeState extends State<CandidateHome> {
 
   void _selectProfile(Profile profile) {
     FocusManager.instance.primaryFocus?.unfocus();
+    if (_target?.id != profile.id) _workspace.disconnect();
     setState(() {
-      if (_target?.endpoint != profile.endpoint) _workspace.disconnect();
       _target = profile;
       _jumpHosts.removeWhere((hop) => hop.endpoint == profile.endpoint);
       _message = null;

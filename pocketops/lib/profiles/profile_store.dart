@@ -234,7 +234,7 @@ class ProfileStore {
   List<Profile> _profiles = const [];
   Map<Endpoint, HostTrust> _trust = const {};
   Set<String> _pendingCredentialDeletes = const {};
-  bool _saving = false;
+  bool _updating = false;
   bool _requiresReload = false;
   bool get requiresReload => _requiresReload;
   List<Profile> get profiles => _profiles;
@@ -244,43 +244,49 @@ class ProfileStore {
       !_requiresReload && _profiles.contains(profile);
 
   Future<void> load() async {
-    if (_saving) throw StateError('Local update in progress');
-    final input = await _channel.invokeMethod<String>('load');
-    if (input == null) {
-      _profiles = const [];
-      _trust = const {};
-      _pendingCredentialDeletes = const {};
+    if (_updating) throw PlatformException(code: 'storage_busy');
+    _updating = true;
+    _requiresReload = true;
+    try {
+      final input = await _channel.invokeMethod<String>('load');
+      if (input == null) {
+        _profiles = const [];
+        _trust = const {};
+        _pendingCredentialDeletes = const {};
+        _requiresReload = false;
+        return;
+      }
+      final object = jsonDecode(input) as Map<String, dynamic>;
+      if (object['version'] != 1) throw const FormatException();
+      final profiles = (object['profiles'] as List)
+          .cast<Map<String, dynamic>>()
+          .map(Profile.fromJson)
+          .toList();
+      final pins = (object['trust'] as List)
+          .cast<Map<String, dynamic>>()
+          .map(HostTrust.fromJson)
+          .toList();
+      final pending = (object['pendingCredentialDeletes'] as List? ?? const [])
+          .cast<String>()
+          .toSet();
+      final ids = profiles.map((profile) => profile.id).toSet();
+      if (profiles.length > 200 ||
+          ids.length != profiles.length ||
+          profiles.map((profile) => profile.targetLabel).toSet().length !=
+              profiles.length ||
+          pins.length > 200 ||
+          pins.map((pin) => pin.endpoint).toSet().length != pins.length ||
+          pending.length > 200 ||
+          pending.any((id) => !_idPattern.hasMatch(id) || ids.contains(id))) {
+        throw const FormatException();
+      }
+      _profiles = List.unmodifiable(profiles);
+      _trust = Map.unmodifiable({for (final pin in pins) pin.endpoint: pin});
+      _pendingCredentialDeletes = Set.unmodifiable(pending);
       _requiresReload = false;
-      return;
+    } finally {
+      _updating = false;
     }
-    final object = jsonDecode(input) as Map<String, dynamic>;
-    if (object['version'] != 1) throw const FormatException();
-    final profiles = (object['profiles'] as List)
-        .cast<Map<String, dynamic>>()
-        .map(Profile.fromJson)
-        .toList();
-    final pins = (object['trust'] as List)
-        .cast<Map<String, dynamic>>()
-        .map(HostTrust.fromJson)
-        .toList();
-    final pending = (object['pendingCredentialDeletes'] as List? ?? const [])
-        .cast<String>()
-        .toSet();
-    final ids = profiles.map((profile) => profile.id).toSet();
-    if (profiles.length > 200 ||
-        ids.length != profiles.length ||
-        profiles.map((profile) => profile.targetLabel).toSet().length !=
-            profiles.length ||
-        pins.length > 200 ||
-        pins.map((pin) => pin.endpoint).toSet().length != pins.length ||
-        pending.length > 200 ||
-        pending.any((id) => !_idPattern.hasMatch(id) || ids.contains(id))) {
-      throw const FormatException();
-    }
-    _profiles = List.unmodifiable(profiles);
-    _trust = Map.unmodifiable({for (final pin in pins) pin.endpoint: pin});
-    _pendingCredentialDeletes = Set.unmodifiable(pending);
-    _requiresReload = false;
   }
 
   Future<void> _save(
@@ -289,9 +295,9 @@ class ProfileStore {
     Set<String>? pendingCredentialDeletes,
   }) async {
     if (_requiresReload) throw PlatformException(code: 'storage_unconfirmed');
-    if (_saving) throw StateError('Local update in progress');
+    if (_updating) throw StateError('Local update in progress');
     final pending = pendingCredentialDeletes ?? _pendingCredentialDeletes;
-    _saving = true;
+    _updating = true;
     try {
       final input = jsonEncode({
         'version': 1,
@@ -307,7 +313,7 @@ class ProfileStore {
       if (failure.code == 'storage_unconfirmed') _requiresReload = true;
       rethrow;
     } finally {
-      _saving = false;
+      _updating = false;
     }
   }
 

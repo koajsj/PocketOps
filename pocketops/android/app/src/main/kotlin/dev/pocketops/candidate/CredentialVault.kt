@@ -2,11 +2,11 @@ package dev.pocketops.candidate
 
 import android.app.Activity
 import android.app.KeyguardManager
-import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
@@ -40,7 +40,8 @@ internal class CredentialVault(private val activity: MainActivity) {
         activity.endSystemDialogGrace()
     }
 
-    val showingPrompt: Boolean get() = pending != null && promptOutstanding
+    val showingPrompt: Boolean
+        get() = promptOutstanding && pending?.isExpired == false
 
     private data class Identity(val id: String, val binding: String)
 
@@ -57,7 +58,10 @@ internal class CredentialVault(private val activity: MainActivity) {
         val plaintext: ByteArray?,
         val publicKey: String?,
         val result: MethodChannel.Result,
-    )
+        val deadline: Long = SystemClock.elapsedRealtime() + PROMPT_TIMEOUT_MS,
+    ) {
+        val isExpired: Boolean get() = SystemClock.elapsedRealtime() >= deadline
+    }
 
     private class WriteUnconfirmed : IOException()
 
@@ -144,7 +148,7 @@ internal class CredentialVault(private val activity: MainActivity) {
         }
         pending = request
         promptOutstanding = true
-        handler.postDelayed(expire, 35_000)
+        handler.postDelayed(expire, PROMPT_TIMEOUT_MS)
         try {
             activity.startActivityForResult(intent, CONFIRM_CREDENTIAL)
         } catch (_: android.content.ActivityNotFoundException) {
@@ -168,6 +172,10 @@ internal class CredentialVault(private val activity: MainActivity) {
     fun onResumed() {
         val request = pending ?: return
         if (promptOutstanding) return
+        if (request.isExpired) {
+            cancelPending()
+            return
+        }
         pending = null
         handler.removeCallbacks(expire)
         try {
@@ -343,6 +351,7 @@ internal class CredentialVault(private val activity: MainActivity) {
 
     private companion object {
         const val CONFIRM_CREDENTIAL = 7292
+        const val PROMPT_TIMEOUT_MS = 35_000L
         const val MAX_SECRET = 64 * 1024
         const val MAX_ROW = 96 * 1024
         const val ALIAS_PREFIX = "pocketops.candidate.ssh.v1."

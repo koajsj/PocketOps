@@ -22,6 +22,24 @@
 | APP-02 | P2 | 收藏或历史保存失败后页面可能继续显示持久化状态。现立即更新失败提示，写入仍只包含内置 ID 和时间。 | [命令库](../../pocketops/lib/commands/command_library.dart) |
 | MGMT-01 | P2 | `df` 失败曾被管道和后续命令掩盖。根目录占用只从成功查询解析，缺失时指标显示不可用。 | [固定查询](../../pocketops/lib/ssh/management_probe.dart) · [管理页](../../pocketops/lib/management/management_page.dart) |
 
+## 本轮续审
+
+基线为 `1066aec0550bd5e33183259496736075f07c4175`。全表共 189 个 Git 文件，覆盖 20 个第一方应用 Dart 文件和 5 个 Android Kotlin 文件。CI、配置、锁、文档与第三方按覆盖矩阵所列方法核对。静态复核和设备执行记录各以对应证据为准。
+
+| 编号 | 优先级 | 源码修复 | 证据 |
+|---|---|---|---|
+| SSH-06 | P1 | 打开每跳凭据前后和进入鉴权前检查整条路由，丢弃关闭传输上的迟到密码。信任保存回包跳过已销毁的工作区。 | [工作区](../../pocketops/lib/ssh/workspace.dart) · [密码回调](../../packages/dartssh2/lib/src/ssh_client.dart) |
+| VAULT-01 | P1 | Android 锁屏授权回包按包含设备休眠的单调时钟检查 35 秒截止时间。 | [凭据保管](../../pocketops/android/app/src/main/kotlin/dev/pocketops/candidate/CredentialVault.kt) |
+| DATA-03 | P1 | 配置读写互斥，已存在但无法读取的文件及非法 UTF-8 会阻止旧快照继续用于连接或写入。 | [配置状态](../../pocketops/lib/profiles/profile_store.dart) · [原生读取](../../pocketops/android/app/src/main/kotlin/dev/pocketops/candidate/LocalProfiles.kt) |
+| FILE-03 | P2 | 目录提前结束时关闭句柄，SFTP 握手和请求随通道结束终止，租约所有者可以等待对端关闭。 | [SFTP 协议](../../packages/dartssh2/lib/src/sftp/sftp_client.dart) |
+| SSH-07 | P2 | 结构化 exec 发送 stdin EOF 后继续收集输出和退出状态。 | [审批执行](../../pocketops/lib/ssh/command_approval.dart) |
+| FILE-04 | P2 | 保留取消语义和上次成功目录，复核规范路径并显示 SAF 新文档名称及未知结果。 | [文件服务](../../pocketops/lib/files/read_only_files.dart) · [SAF](../../pocketops/android/app/src/main/kotlin/dev/pocketops/candidate/DownloadDocuments.kt) |
+| MGMT-02 | P1 | Podman 项目查询直接走本地引擎，避免外部 Compose 提供方继承其他端点。 | [固定只读查询](../../pocketops/lib/ssh/management_probe.dart) |
+| MGMT-03 | P2 | CPU 和网络只在远端同一次开机中计算差分，保留真实根盘占用并限制图形高度。 | [采样](../../pocketops/lib/management/system_sample.dart) · [管理页](../../pocketops/lib/management/management_page.dart) |
+| APP-04 | P2 | 相同原文重新选模板也撤销审批；仅记录实际选中的模板，按实际执行结果显示状态。离线补词只改草稿。 | [命令助手](../../pocketops/lib/commands/command_assistant_page.dart) |
+| APP-05 | P2 | 审核后的草稿逐字发送，避免修饰键改写。终端控件在键盘调起时有高度上限。 | [终端](../../pocketops/lib/terminal/terminal_page.dart) |
+| APP-06 | P1 | 同一端点切换不同档案时丢弃旧账号连接。 | [工作区导航](../../pocketops/lib/ui/candidate_home.dart) |
+
 ## 验证及发行限制
 
 本地以 Git、源代码、解析和依赖边界检查为准。GitHub Actions [运行 48499305017](https://github.com/koajsj/PocketOps/actions/runs/48499305017) 在提交 `9e2c1bf18229a64674c3b046624435565c46a6d9` 完成 source、Dart 和 Android 任务，包含 Dart 分析、格式、隔离 OpenSSH、Debug APK 和 16 KiB 模拟器启动。该证据不覆盖后续提交，最新结果见 [发布状态](PUBLICATION_STATUS.md)。历史体验包属于旧提交。

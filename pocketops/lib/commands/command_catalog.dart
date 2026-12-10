@@ -341,3 +341,34 @@ const commandTemplates = <CommandTemplate>[
 final templatesById = <String, CommandTemplate>{
   for (final template in commandTemplates) template.id: template,
 };
+
+// Literal examples only. No shell, path expansion, or server capability claims.
+List<String> catalogCompletions(
+  List<String> preceding,
+  String prefix,
+  String token,
+) {
+  final literal = RegExp(r'^[a-zA-Z0-9_.+=/-]*$');
+  if (!literal.hasMatch(token)) return const [];
+  final matches = <String>{};
+  for (final example in [
+    ...commandTemplates.map((template) => template.command),
+    'git status --short',
+    'git log --oneline',
+    'git diff --stat',
+  ]) {
+    final words = example.split(' ');
+    if (preceding.length >= words.length) continue;
+    var index = 0;
+    while (index < preceding.length && words[index] == preceding[index]) {
+      index++;
+    }
+    if (index != preceding.length) continue;
+    final next = words[index];
+    if (next != token && next.startsWith(prefix) && literal.hasMatch(next)) {
+      matches.add(next);
+    }
+  }
+  final sorted = matches.toList()..sort();
+  return sorted.take(32).toList();
+}

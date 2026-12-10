@@ -39,6 +39,8 @@ class CommandLibrary {
           if (row is Map &&
               row['id'] is String &&
               row['timestamp'] is int &&
+              (row['timestamp'] as int) >= 0 &&
+              (row['timestamp'] as int) <= 8640000000000000 &&
               templatesById.containsKey(row['id'])) {
             history.add(
               CommandHistoryEntry(row['id'] as String, row['timestamp'] as int),

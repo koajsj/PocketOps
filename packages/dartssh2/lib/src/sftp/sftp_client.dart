@@ -36,46 +36,13 @@ class SftpClient {
   final SSHPrintHandler? printTrace;
 
   SftpClient(this._channel, {this.printDebug, this.printTrace}) {
-    // Nothing can await `_done`: it is private and has no accessor, so an
-    // error completed onto it is unhandled by construction and goes to the
-    // zone. That is how a server answering the sftp subsystem with plain text
-    // became an uncaught error in the host application rather than a failed
-    // listing — the failure is delivered to the handshake and to every pending
-    // request as well, which is where somebody is actually waiting.
-    //
-    // Marks it handled without hiding it: a later listener still receives the
-    // error, so adding a public `done` would work.
-    _done.future.ignore();
+    // Some callers listen only when they send their first request.
+    _handshake.future.ignore();
     _startHandshake();
     _channel.stream.listen(
       _handleData,
-      onError: (Object e, _) {
-        assert(() {
-          print('[SFTP] stream onError: $e');
-          return true;
-        }());
-        for (var waiter in _replyWaiters.values) {
-          waiter.completeError(e);
-        }
-        _replyWaiters.clear();
-        try {
-          _done.completeError(e);
-        } on StateError {
-          // Ignore duplicate completion.
-        }
-      },
-      onDone: () {
-        final error = SftpError('Stream closed');
-        for (var waiter in _replyWaiters.values) {
-          waiter.completeError(error);
-        }
-        _replyWaiters.clear();
-        try {
-          _done.complete();
-        } on StateError {
-          // Ignore duplicate completion.
-        }
-      },
+      onError: _closeError,
+      onDone: () => _closeError(SftpAbortError('Channel ended')),
     );
   }
 
@@ -83,7 +50,8 @@ class SftpClient {
 
   final _handshake = Completer<SftpHandsake>();
 
-  final _done = Completer<void>();
+  bool _closed = false;
+  Future<void>? _channelClose;
 
   final _requestId = SftpRequestId();
 
@@ -155,12 +123,15 @@ class SftpClient {
   /// of items.
   Stream<List<SftpName>> readdir(String path) async* {
     final dir = await _opendir(path);
-    while (true) {
-      final names = await _readdir(dir);
-      if (names == null) break;
-      yield names;
+    try {
+      while (true) {
+        final names = await _readdir(dir);
+        if (names == null) break;
+        yield names;
+      }
+    } finally {
+      if (!_closed) await _close(dir);
     }
-    await _close(dir);
   }
 
   /// List the items of a directory. This is a convenience method wrapping
@@ -285,42 +256,30 @@ class SftpClient {
   /// a fresh session channel, so an application that opens an sftp session per
   /// operation would accumulate open channels on the connection until the
   /// server refuses further `CHANNEL_OPEN`s.
-  Future<void> close() async {
-    if (_done.isCompleted) return;
-    final error = SftpAbortError("Connection closed");
-    for (var waiter in _replyWaiters.values) {
-      waiter.completeError(error);
-    }
-    _replyWaiters.clear();
-    if (!_handshake.isCompleted) {
-      _handshake.completeError(error, StackTrace.current);
-    }
-    _done.complete();
-    await _channel.close();
+  Future<void> close() {
+    _finish(SftpAbortError('Connection closed'));
+    return _closeChannel();
   }
 
-  void _closeError(Object error, [StackTrace? stackTrace]) {
-    stackTrace ??= StackTrace.current;
-    for (var waiter in _replyWaiters.values) {
+  Future<void> _closeChannel() =>
+      _channelClose ??= Future.sync(_channel.close);
+
+  void _finish(Object error, [StackTrace? stackTrace]) {
+    if (_closed) return;
+    _closed = true;
+    _buffer.clear();
+    if (!_handshake.isCompleted) _handshake.completeError(error, stackTrace);
+    for (final waiter in _replyWaiters.values) {
       waiter.completeError(error, stackTrace);
     }
     _replyWaiters.clear();
-    _buffer.clear();
-    if (!_handshake.isCompleted) {
-      _handshake.completeError(error, stackTrace);
-    }
-    if (!_done.isCompleted) {
-      _done.completeError(error, stackTrace);
-    }
-    // The channel goes with it. It is useless after a fatal protocol error,
-    // and `close()` returns early once `_done` is completed — so without this
-    // nothing ever closes it, not even the owner disposing this client. What
-    // is left running on the far side is an `sftp-server`, or whatever
-    // answered in its place, for the life of the SSH connection.
-    //
-    // Idempotent on the channel's side, which is what makes it safe here:
-    // `_closeError` can be reached twice for one failure.
-    unawaited(_channel.close());
+  }
+
+  void _closeError(Object error, [StackTrace? stackTrace]) {
+    if (_closed) return;
+    _finish(error, stackTrace);
+    // The owner can still await the peer's CLOSE through close().
+    _closeChannel().ignore();
   }
 
   void _startHandshake() {
@@ -362,9 +321,15 @@ class SftpClient {
 
   Future<SftpResponsePacket> _sendRequest(SftpRequestPacket request) async {
     await handshake;
+    if (_closed) throw SftpAbortError('Connection closed');
     final reply = _waitReply(request.requestId);
-    _sendPacket(request);
-    return await reply;
+    try {
+      _sendPacket(request);
+    } catch (_) {
+      _replyWaiters.remove(request.requestId);
+      rethrow;
+    }
+    return reply;
   }
 
   Future<SftpResponsePacket> _sendOpen(
@@ -522,6 +487,8 @@ class SftpClient {
   }
 
   void _handleData(SSHChannelData data) {
+    // SSH extended data (including stderr) is not an SFTP packet stream.
+    if (_closed || data.isExtendedData) return;
     try {
       _buffer.add(data.bytes);
       _handlePackets();
@@ -599,7 +566,6 @@ class SftpClient {
     }
 
     final error = SftpError('Version mismatch: ${packet.version}');
-    _handshake.completeError(error, StackTrace.current);
     _closeError(error);
   }
 

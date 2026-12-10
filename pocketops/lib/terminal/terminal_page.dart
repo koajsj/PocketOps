@@ -168,6 +168,7 @@ class _TerminalPageState extends State<TerminalPage> {
   }
 
   Future<void> _copy(_TerminalTab tab) async {
+    if (!_isSelected(tab)) return;
     final selection = tab.controller.selection;
     if (selection == null) {
       setState(() => _message = '请先长按选取要复制的输出。');
@@ -189,231 +190,272 @@ class _TerminalPageState extends State<TerminalPage> {
   @override
   Widget build(BuildContext context) {
     final active = _tabs.isEmpty ? null : _tabs[_selected];
-    return Column(
-      children: [
-        Material(
-          color: Theme.of(context).colorScheme.surfaceContainerLow,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Row(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final height = constraints.maxHeight;
+        final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
+        final compactInput = active != null && height < 220 && keyboardVisible;
+        return Column(
+          children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: height * 0.33),
+              child: SingleChildScrollView(
+                primary: false,
+                child: Column(
+                  children: [
+                    if (!compactInput) _tabStrip(context),
+                    if (_message case final message?)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 4,
+                        ),
+                        child: Semantics(
+                          liveRegion: true,
+                          child: Text(message),
+                        ),
+                      ),
+                    if (active?.status case final status?)
+                      Padding(
+                        padding: const EdgeInsets.all(8),
+                        child: Semantics(liveRegion: true, child: Text(status)),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            if (active == null)
+              Expanded(
+                child: SingleChildScrollView(
+                  child: WorkspaceEmptyState(
+                    icon: Icons.terminal,
+                    title: _opening ? '正在打开终端' : '没有打开的终端',
+                    action: _opening || !widget.connection.isActive
+                        ? null
+                        : FilledButton.icon(
+                            onPressed: _open,
+                            icon: const Icon(Icons.add),
+                            label: const Text('新建终端'),
+                          ),
+                  ),
+                ),
+              )
+            else ...[
+              Expanded(
+                child: IndexedStack(
+                  index: _selected,
+                  children: [
+                    for (final tab in _tabs)
+                      Semantics(
+                        key: ValueKey(tab.number),
+                        label: '终端 ${tab.number}',
+                        child: ExcludeFocus(
+                          excluding: !_isSelected(tab),
+                          child: TerminalView(
+                            tab.terminal,
+                            key: ValueKey(tab.number),
+                            controller: tab.controller,
+                            scrollController: tab.scroll,
+                            focusNode: tab.focus,
+                            keyboardType: TextInputType.text,
+                            deleteDetection: true,
+                            enableSuggestions: false,
+                            showToolbar: false,
+                            onPaste: () => unawaited(_paste(tab)),
+                            onPasteText: (text) => _stagePaste(tab, text),
+                            readOnly: tab.isClosed || !_isSelected(tab),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: height * 0.5),
+                child: SingleChildScrollView(
+                  primary: false,
+                  child: _inputControls(active),
+                ),
+              ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _tabStrip(BuildContext context) => Material(
+    color: Theme.of(context).colorScheme.surfaceContainerLow,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (final (index, tab) in _tabs.indexed) ...[
+                    ChoiceChip(
+                      label: Text(
+                        '终端 ${tab.number}${tab.isClosed ? ' · 已关闭' : ''}',
+                      ),
+                      showCheckmark: false,
+                      selected: index == _selected,
+                      onSelected: (_) => _select(index),
+                    ),
+                    IconButton(
+                      tooltip: '关闭终端 ${tab.number}',
+                      onPressed: () => _close(index),
+                      icon: const Icon(Icons.close),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: _tabs.length >= _limit ? '最多同时打开三个终端' : '新建终端',
+            onPressed: _opening || !widget.connection.isActive
+                ? null
+                : _open,
+            icon: _opening
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      semanticsLabel: '正在打开终端',
+                    ),
+                  )
+                : const Icon(Icons.add),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _inputControls(_TerminalTab active) => Column(
+    children: [
+      if (active.showDraft && !active.isClosed)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          child: ValueListenableBuilder<TextEditingValue>(
+            valueListenable: active.draft,
+            builder: (context, value, _) => Row(
               children: [
                 Expanded(
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        for (final (index, tab) in _tabs.indexed) ...[
-                          ChoiceChip(
-                            label: Text(
-                              '终端 ${tab.number}${tab.isClosed ? ' · 已关闭' : ''}',
-                            ),
-                            showCheckmark: false,
-                            selected: index == _selected,
-                            onSelected: (_) => _select(index),
-                          ),
-                          IconButton(
-                            tooltip: '关闭终端 ${tab.number}',
-                            onPressed: () => _close(index),
-                            icon: const Icon(Icons.close),
-                          ),
-                        ],
-                      ],
+                  child: Semantics(
+                    identifier: 'terminal-draft',
+                    child: TextField(
+                      key: ValueKey(active.number),
+                      controller: active.draft,
+                      maxLength: 2048,
+                      decoration: const InputDecoration(
+                        labelText: '中文输入草稿',
+                        counterText: '',
+                      ),
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      enableIMEPersonalizedLearning: false,
                     ),
                   ),
                 ),
-                IconButton(
-                  tooltip: _tabs.length >= _limit ? '最多同时打开三个终端' : '新建终端',
-                  onPressed: _opening || !widget.connection.isActive
+                const SizedBox(width: 8),
+                TextButton(
+                  onPressed: !_draftSendable(value)
                       ? null
-                      : _open,
-                  icon: _opening
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            semanticsLabel: '正在打开终端',
-                          ),
-                        )
-                      : const Icon(Icons.add),
+                      : active.sendDraft,
+                  child: const Text('发送文本'),
                 ),
               ],
             ),
           ),
         ),
-        if (_message case final message?)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-            child: Semantics(liveRegion: true, child: Text(message)),
-          ),
-        if (active == null)
-          Expanded(
-            child: SingleChildScrollView(
-              child: WorkspaceEmptyState(
-                icon: Icons.terminal,
-                title: _opening ? '正在打开终端' : '没有打开的终端',
-                action: _opening || !widget.connection.isActive
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: Row(
+          children: [
+            TextButton(
+              onPressed: active.isClosed
+                  ? null
+                  : () => setState(
+                      () => active.showDraft = !active.showDraft,
+                    ),
+              child: Text(active.showDraft ? '收起草稿' : '中文草稿'),
+            ),
+            Semantics(
+              identifier: 'terminal-clipboard-actions',
+              child: PopupMenuButton<String>(
+                tooltip: '终端剪贴板与滚动操作',
+                onSelected: (action) {
+                  if (!_isSelected(active)) return;
+                  switch (action) {
+                    case 'copy':
+                      unawaited(_copy(active));
+                    case 'paste':
+                      unawaited(_paste(active));
+                    case 'end':
+                      active.scrollToEnd();
+                    case 'clear':
+                      active.clearDisplay();
+                  }
+                },
+                itemBuilder: (_) => [
+                  const PopupMenuItem(value: 'copy', child: Text('复制选中输出')),
+                  PopupMenuItem(
+                    value: 'paste',
+                    enabled: !active.isClosed,
+                    child: const Text('粘贴到草稿'),
+                  ),
+                  const PopupMenuItem(value: 'end', child: Text('回到最新输出')),
+                  const PopupMenuItem(
+                    value: 'clear',
+                    child: Text('清除本地显示与滚动记录'),
+                  ),
+                ],
+              ),
+            ),
+            Semantics(
+              toggled: active.ctrl,
+              child: TextButton(
+                onPressed: active.isClosed
                     ? null
-                    : FilledButton.icon(
-                        onPressed: _open,
-                        icon: const Icon(Icons.add),
-                        label: const Text('新建终端'),
-                      ),
+                    : () => setState(() => active.ctrl = !active.ctrl),
+                child: Text(active.ctrl ? 'Ctrl ✓' : 'Ctrl'),
               ),
             ),
-          )
-        else ...[
-          if (active.status != null)
-            Padding(
-              padding: const EdgeInsets.all(8),
-              child: Text(active.status!),
-            ),
-          Expanded(
-            child: IndexedStack(
-              index: _selected,
-              children: [
-                for (final tab in _tabs)
-                  Semantics(
-                    key: ValueKey(tab.number),
-                    label: '终端 ${tab.number}',
-                    child: ExcludeFocus(
-                      excluding: !_isSelected(tab),
-                      child: TerminalView(
-                        tab.terminal,
-                        key: ValueKey(tab.number),
-                        controller: tab.controller,
-                        scrollController: tab.scroll,
-                        focusNode: tab.focus,
-                        keyboardType: TextInputType.text,
-                        deleteDetection: true,
-                        enableSuggestions: true,
-                        showToolbar: false,
-                        onPaste: () => unawaited(_paste(tab)),
-                        onPasteText: (text) => _stagePaste(tab, text),
-                        readOnly: tab.isClosed || !_isSelected(tab),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          if (active.showDraft && !active.isClosed)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-              child: ValueListenableBuilder<TextEditingValue>(
-                valueListenable: active.draft,
-                builder: (context, value, _) => Row(
-                  children: [
-                    Expanded(
-                      child: Semantics(
-                        identifier: 'terminal-draft',
-                        child: TextField(
-                          key: ValueKey(active.number),
-                          controller: active.draft,
-                          maxLength: 2048,
-                          decoration: const InputDecoration(
-                            labelText: '中文输入草稿',
-                            counterText: '',
-                          ),
-                          autocorrect: false,
-                          enableIMEPersonalizedLearning: false,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    TextButton(
-                      onPressed: !_draftSendable(value)
-                          ? null
-                          : active.sendDraft,
-                      child: const Text('发送文本'),
-                    ),
-                  ],
-                ),
+            Semantics(
+              toggled: active.alt,
+              child: TextButton(
+                onPressed: active.isClosed
+                    ? null
+                    : () => setState(() => active.alt = !active.alt),
+                child: Text(active.alt ? 'Alt ✓' : 'Alt'),
               ),
             ),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Row(
-              children: [
-                TextButton(
-                  onPressed: active.isClosed
-                      ? null
-                      : () => setState(
-                          () => active.showDraft = !active.showDraft,
-                        ),
-                  child: Text(active.showDraft ? '收起草稿' : '中文草稿'),
-                ),
-                Semantics(
-                  identifier: 'terminal-clipboard-actions',
-                  child: PopupMenuButton<String>(
-                    tooltip: '终端剪贴板与滚动操作',
-                    onSelected: (action) {
-                      switch (action) {
-                        case 'copy':
-                          unawaited(_copy(active));
-                        case 'paste':
-                          unawaited(_paste(active));
-                        case 'end':
-                          active.scrollToEnd();
-                        case 'clear':
-                          active.clearDisplay();
-                      }
-                    },
-                    itemBuilder: (_) => [
-                      const PopupMenuItem(value: 'copy', child: Text('复制选中输出')),
-                      PopupMenuItem(
-                        value: 'paste',
-                        enabled: !active.isClosed,
-                        child: const Text('粘贴到草稿'),
-                      ),
-                      const PopupMenuItem(value: 'end', child: Text('回到最新输出')),
-                      const PopupMenuItem(
-                        value: 'clear',
-                        child: Text('清除本地显示与滚动记录'),
-                      ),
-                    ],
-                  ),
-                ),
-                Semantics(
-                  toggled: active.ctrl,
-                  child: TextButton(
-                    onPressed: active.isClosed
-                        ? null
-                        : () => setState(() => active.ctrl = !active.ctrl),
-                    child: Text(active.ctrl ? 'Ctrl ✓' : 'Ctrl'),
-                  ),
-                ),
-                Semantics(
-                  toggled: active.alt,
-                  child: TextButton(
-                    onPressed: active.isClosed
-                        ? null
-                        : () => setState(() => active.alt = !active.alt),
-                    child: Text(active.alt ? 'Alt ✓' : 'Alt'),
-                  ),
-                ),
-                for (final key in const [
-                  (label: 'Esc', key: TerminalKey.escape),
-                  (label: 'Tab', key: TerminalKey.tab),
-                  (label: '上箭头', key: TerminalKey.arrowUp),
-                  (label: '下箭头', key: TerminalKey.arrowDown),
-                  (label: '左箭头', key: TerminalKey.arrowLeft),
-                  (label: '右箭头', key: TerminalKey.arrowRight),
-                ])
-                  TextButton(
-                    onPressed: active.isClosed
-                        ? null
-                        : () => active.key(key.key),
-                    child: Text(key.label),
-                  ),
-              ],
-            ),
-          ),
-        ],
-      ],
-    );
-  }
+            for (final key in const [
+              (label: 'Esc', key: TerminalKey.escape),
+              (label: 'Tab', key: TerminalKey.tab),
+              (label: '上箭头', key: TerminalKey.arrowUp),
+              (label: '下箭头', key: TerminalKey.arrowDown),
+              (label: '左箭头', key: TerminalKey.arrowLeft),
+              (label: '右箭头', key: TerminalKey.arrowRight),
+              (label: '退格', key: TerminalKey.backspace),
+              (label: 'Delete', key: TerminalKey.delete),
+            ])
+              TextButton(
+                onPressed: active.isClosed
+                    ? null
+                    : () => active.key(key.key),
+                child: Text(key.label),
+              ),
+          ],
+        ),
+      ),
+    ],
+  );
 }
 
 final _terminalDraftControls = RegExp(
@@ -489,8 +531,12 @@ class _TerminalTab {
 
   void sendDraft() {
     if (isClosed || !acceptsInput() || !_draftSendable(draft.value)) return;
-    terminal.textInput(draft.text);
+    // Draft text is reviewed verbatim. Modifiers apply to direct terminal input.
+    if (!_enqueueOutput(draft.text)) return;
     draft.clear();
+    ctrl = false;
+    alt = false;
+    changed();
     focus.requestFocus();
   }
 
@@ -551,14 +597,19 @@ class _TerminalTab {
       alt = false;
       changed();
     }
+    _enqueueOutput(data);
+  }
+
+  bool _enqueueOutput(String data) {
     final bytes = Uint8List.fromList(utf8.encode(data));
     if (bytes.length + _pendingBytes > _maxPendingBytes) {
       stop('输入队列已满，终端已关闭');
-      return;
+      return false;
     }
     _pending.add(bytes);
     _pendingBytes += bytes.length;
     if (!_sending) unawaited(_drain());
+    return true;
   }
 
   Future<void> _drain() async {
