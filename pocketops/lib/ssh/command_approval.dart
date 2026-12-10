@@ -95,8 +95,11 @@ Future<CommandResult> _executeCommand(VerifiedConnection connection, CommandInte
 }
 
 Future<({CommandResult result, _CaptureStop stop, String stderr})> _captureExec(
-  VerifiedConnection connection, String command, {Future<void>? cancel, bool separateStderr = false},
-) async {
+  VerifiedConnection connection,
+  String command, {
+  Future<void>? cancel,
+  bool separateStderr = false,
+}) async {
   const notSubmitted = CommandResult(CommandOutcome.notSubmitted);
   const unknown = CommandResult(CommandOutcome.submittedUnknown);
   var cancelled = false;

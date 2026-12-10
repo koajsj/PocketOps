@@ -118,9 +118,10 @@ jobs:
         working-directory: pocketops
         run: |
           set -euo pipefail
-          dart format lib
+          format_status=0
+          dart format lib || format_status=$?
           git diff --binary -- lib > "$RUNNER_TEMP/pocketops-format.patch"
-          test ! -s "$RUNNER_TEMP/pocketops-format.patch"
+          [[ "$format_status" == 0 && ! -s "$RUNNER_TEMP/pocketops-format.patch" ]]
       - name: Keep format changes for source review
         if: failure()
         run: |
@@ -161,17 +162,18 @@ jobs:
           cp "$RUNNER_TEMP/pocketops-pub-audit/"* "$POCKETOPS_OUTPUT/"
           cp "$POCKETOPS_OUTPUT/pubspec.lock" pocketops/pubspec.lock
           (cd pocketops && flutter pub get --enforce-lockfile)
+          gradle=(./gradlew --no-daemon --console=plain -Ptarget-platform=android-arm64,android-x64)
           if ! git ls-files --error-unmatch pocketops/android/app/gradle.lockfile >/dev/null 2>&1; then
             [[ "$GITHUB_REF_TYPE" == branch ]]
-            (cd pocketops/android && ./gradlew --no-daemon --console=plain \
+            (cd pocketops/android && "${gradle[@]}" \
               :app:dependencies --write-locks) > "$RUNNER_TEMP/pocketops-gradle-bootstrap.txt"
           fi
           cp pocketops/android/app/gradle.lockfile "$POCKETOPS_OUTPUT/gradle.lockfile"
           for mode in debug release; do
-            (cd pocketops/android && ./gradlew --no-daemon --console=plain \
+            (cd pocketops/android && "${gradle[@]}" \
               :app:dependencies --configuration "${mode}RuntimeClasspath") > "$POCKETOPS_OUTPUT/$mode-runtime-classpath.txt"
           done
-          (cd pocketops/android && ./gradlew --no-daemon --console=plain :app:buildEnvironment) \
+          (cd pocketops/android && "${gradle[@]}" :app:buildEnvironment) \
             > "$POCKETOPS_OUTPUT/gradle-build-environment.txt"
           python3 pocketops/ci/inventory.py "$POCKETOPS_OUTPUT"
           bash pocketops/ci/build-android.sh debug
