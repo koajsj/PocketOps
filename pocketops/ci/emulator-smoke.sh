@@ -13,6 +13,12 @@ emulator="$ANDROID_HOME/emulator/emulator"
   printf 'apkSha256=%s\n' "$(sha256sum "$apk" | cut -d ' ' -f 1)"
   printf 'systemImage=%s\n' "$system_image"
 } > "$report"
+
+fail_smoke() {
+  printf 'status=FAILED\nreason=%s\n' "$1" | tee -a "$report" >&2
+  exit 1
+}
+
 if [[ ! -c /dev/kvm ]]; then
   printf '%s\n' 'status=NOT_RUN' 'reason=/dev/kvm unavailable' >> "$report"
   exit 0
@@ -41,22 +47,46 @@ trap cleanup EXIT
 
 booted=''
 for ((attempt = 0; attempt < 90; ++attempt)); do
-  kill -0 "$emulator_pid"
+  if ! kill -0 "$emulator_pid"; then
+    tail -n 30 "$RUNNER_TEMP/pocketops-emulator.log" >> "$report"
+    fail_smoke 'emulator exited before boot'
+  fi
   booted=$(timeout 4 "$adb" shell getprop sys.boot_completed 2>/dev/null || true)
   [[ "$booted" == 1 ]] && break
   sleep 2
 done
-[[ "$booted" == 1 ]]
-page_size=$(timeout 10 "$adb" shell getconf PAGE_SIZE)
-[[ "$page_size" == 16384 ]]
+[[ "$booted" == 1 ]] || fail_smoke 'emulator boot timed out'
+page_size=$(timeout 10 "$adb" shell getconf PAGE_SIZE) || fail_smoke 'could not read emulator page size'
 printf 'pageSize=%s\n' "$page_size" >> "$report"
-timeout 90 "$adb" install "$apk"
-timeout 30 "$adb" shell am start -W -n "$package/.MainActivity" | tee -a "$report" | grep -Fx 'Status: ok'
+[[ "$page_size" == 16384 ]] || fail_smoke 'expected a 16 KiB emulator page size'
+if ! timeout 90 "$adb" install "$apk" 2>&1 | tee -a "$report"; then
+  fail_smoke 'APK installation failed'
+fi
+launch_log="$RUNNER_TEMP/pocketops-emulator-launch.txt"
+launch_exit=0
+timeout 30 "$adb" shell am start -W -n "$package/.MainActivity" > "$launch_log" 2>&1 || launch_exit=$?
+tee -a "$report" < "$launch_log"
+if (( launch_exit != 0 )) || ! grep -Fxq 'Status: ok' "$launch_log"; then
+  fail_smoke 'activity launch failed or timed out'
+fi
+
 sleep 3
-timeout 10 "$adb" shell pidof "$package" >/dev/null
-timeout 10 "$adb" logcat -b crash -d > "$RUNNER_TEMP/pocketops-emulator-crashes.txt"
-if grep -F "$package" "$RUNNER_TEMP/pocketops-emulator-crashes.txt"; then
-  printf '%s\n' 'status=FAILED' 'reason=app crash recorded' >> "$report"
-  exit 1
+pid_exit=0
+app_pids=$(timeout 10 "$adb" shell pidof "$package" 2>&1) || pid_exit=$?
+printf 'pidQueryExit=%s\npidQueryOutput=%s\n' "$pid_exit" "$app_pids" >> "$report"
+
+crash_log="$RUNNER_TEMP/pocketops-emulator-crashes.txt"
+if ! timeout 10 "$adb" logcat -b crash -d -t 200 > "$crash_log" 2>&1; then
+  cat "$crash_log" >> "$report"
+  fail_smoke 'could not read the emulator crash buffer'
+fi
+if grep -F -m 3 -B 2 -A 20 "$package" "$crash_log" | tee -a "$report"; then
+  fail_smoke 'app crash recorded'
+fi
+if (( pid_exit != 0 )) || [[ -z "$app_pids" ]]; then
+  printf '%s\n' 'App exit history:' >> "$report"
+  timeout 10 "$adb" shell dumpsys activity exit-info "$package" 2>&1 \
+    | sed -n '1,65p' >> "$report" || true
+  fail_smoke 'app process was absent or could not be queried after launch'
 fi
 printf '%s\n' 'status=EMULATOR_VERIFIED' 'scope=installation and startup only' >> "$report"
