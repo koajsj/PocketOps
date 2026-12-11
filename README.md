@@ -41,7 +41,7 @@ SFTP 上传与编辑、服务和容器变更、后台监控、自动重连和命
 - [`pocketops/`](pocketops/) 保存 Flutter 应用、Android Kotlin 平台代码及依赖锁。
 - [`packages/dartssh2/`](packages/dartssh2/) 保存固定版本的 SSH 库源码及其许可。
 - [`docs/pocketops/`](docs/pocketops/) 收录架构、安全、验收及发布文档。
-- [`PocketOps Android`](.github/workflows/pocketops-android.yml) 在 GitHub 托管 runner 上进行依赖核验、Dart 分析、Android 构建与隔离 SSH 验证。`main` 的应用源码、构建配置或许可输入变更会自动触发流程，README 和常规文档变更跳过自动构建。维护者可手动选择 `beta_rehearsal`，查看 Release 安装、设备验收、SBOM、许可矩阵和源码证据。维护者真机预览使用单独的加密 Actions 工件。缺项列在对应运行的 `sbom-summary.md`。 [固定工具链](docs/pocketops/toolchain.md) · [CI 与源码归档](docs/pocketops/SOURCE_BUNDLE.md)
+- [`PocketOps Android`](.github/workflows/pocketops-android.yml) 在 GitHub 构建并核验 Debug 和 Release。应用源码、构建或许可输入变更会触发，README 和常规文档变更跳过。分支工件保留构建核验与合规报告，设备由维护者按手工矩阵核对。
 
 提交问题时可提供版本、Android 版本、复现步骤、预期与实际结果。构建问题附上 Actions 运行链接和失败步骤。请先遮盖地址、账号、指纹、凭据及远端输出中的敏感信息。 [GitHub Issues](https://github.com/koajsj/PocketOps/issues)
 

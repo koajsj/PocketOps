@@ -10,7 +10,12 @@
 | Android 声明范围 | PARTIAL | 原有安全和主要产品调用链的源码保留。当前是 Flutter + Dart SSH + Kotlin 平台桥。Pub 与 Maven 运行时已用 GitHub 托管解析结果锁定。与最终 APK 对应的完整 Android 许可闭包仍需复核。详见 [Android 闭包](ANDROID_DEPENDENCY_CLOSURE.md) |
 | Rust / FRB | EXCLUDED | Android 功能沿 Flutter/Dart SSH 与 Kotlin 平台桥实现。生产入口与构建声明没有 Rust/FRB 调用链。 |
 | 第三方许可与对应源码 | PARTIAL / BLOCKED | 本地固定许可、原文和归属已提供，dartssh2 已逐文件嵌入。缺实际解析的完整第三方来源、审核通知、SBOM 与对应源码记录。详见 [许可](LICENSE_COMPLIANCE.md) |
-| 远端工作流 | PARTIAL | 已有源码、Dart、隔离 SSH、Android 安装与冷启动证据。完整设备验收和公开制品资格见本页最新运行记录。 [远端流程](SOURCE_BUNDLE.md) |
+| 远端工作流 | PARTIAL | 标准流水线改为编译 Debug、Release 与静态制品检查，历史运行只适用于原 SHA。当前设备行为待人工核对。 [远端流程](SOURCE_BUNDLE.md) |
+
+## 当前审查
+
+- `2f2f3c8` 的分支运行在工作区图标的 Flutter Material 弃用导入和主题文件格式检查处失败，Android job 被前置失败跳过。已改用 Widgets 导入并调整主题格式。 [基线运行](https://github.com/koajsj/PocketOps/actions/runs/48695928609)
+- `8ee75b2` 的 Release 演练已完成编译、临时签名、APK 和加密交接核验。后置设备验收在输入法显示时找不到「服务器」。根据新验收政策，当前工作流删除自动化运行步骤。启动、Keystore、SSH、终端和 SFTP 的人工复核仍是发布门槛。 [历史 Release 演练](https://github.com/koajsj/PocketOps/actions/runs/48524860161)
 
 ## 原项目保护
 
@@ -33,7 +38,7 @@
 - `e669b76` 的源码、Dart 分析、格式及 11 项隔离 SSH 验证通过。Android 通过构建、APK 静态核验和安装，但 `am start -W` 在 10.454 秒后返回系统等待超时。启动前可用内存约 2.5 GB，旧脚本提前结束，崩溃、退出原因和后续首帧均缺少证据。 [第二轮托管运行](https://github.com/koajsj/PocketOps/actions/runs/48491199514)
 - 冒烟现保留同一次启动的系统首帧事件，核对启动后的 PID 和前台 Activity。遇启动等待超时时继续有界观察，失败时收集退出历史与日志。 [AOSP 首帧事件](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/services/core/java/com/android/server/wm/ActivityMetricsLogger.java)
 
-## 本轮托管证据
+## 历史托管证据
 
 - `1066aec` 的 Release 演练生成并核验了临时签名的 AOT APK，API 36 的 16 KiB 模拟器首帧为 2.570 秒，进程保持存活。后续设备授权检查超时，完整设备验收失败。APK SHA-256 为 `ce670330219a8d2726113a0f577a9e17529166915a279b951d7127245ed9deac`，演练只保留审查材料。 [Release 演练](https://github.com/koajsj/PocketOps/actions/runs/48502988035)
 - 同一演练取得 65 个 APK ZIP 文件、4 个原生库、34 个 Pub 运行时可达依赖、48 个 Maven 解析组件和 108 个 Flutter 通知标签的证据。引擎、Dart、Skia、ICU、BoringSSL 和字体的固定来源已观察。仍缺完整的 91 个组件审查记录，当前 CycloneDX 的闭包状态为 incomplete。 [依赖和许可](LICENSE_COMPLIANCE.md)
@@ -49,7 +54,6 @@
 
 - `5051e38` 的源码、Dart 分析、格式和隔离 SSH 已通过。分支 Android 被后续提交的同组运行取消。 [交接与界面修订](https://github.com/koajsj/PocketOps/commit/5051e3838cb837e82960a1847f6965a5658f9ec0)
 - `8ee75b2` 将剪贴板验收的长按位置移入输入文本区域，并在清空源草稿前重新确认输入焦点。分支验证与 Release 演练的源码、Dart 分析、格式及 12 项隔离 SSH 均已通过。截至交接，Debug 和 Release 的完整设备结果及 Release 加密往返结果待运行报告确认。 [分支 CI](https://github.com/koajsj/PocketOps/actions/runs/48524819029) · [Release 演练](https://github.com/koajsj/PocketOps/actions/runs/48524860161)
-- 后续反馈显示 Android 在凭据解密成功后找不到「服务器」。发送草稿会将焦点交回 PTY，固定 xterm 会重新显示输入法，窄屏工作区因此收起底栏。夹具现先确认输入法显示，再通过 Android 返回键关闭输入法，确认仍在终端且可从同一「服务器」入口返回。新增阶段日志只记录焦点等待、键盘关闭和返回状态。托管重跑结果待确认。 [验收脚本](../../pocketops/ci/emulator-acceptance.py) · [固定 xterm 源归档](https://pub.dev/api/archives/xterm_plus-4.1.0.tar.gz)
 
 - Guava 的构建提交 `b62d529` 定义了 `listenablefuture:1.0` 和其 `26.0-android` 父 POM。根 COPYING 的 SHA-256 为 `cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30`，模块唯一 Java 文件含 Guava Authors（2007）及 Apache-2.0 声明，文件 SHA-256 为 `25e03c1f9be77fe9e7d324c80acca5579f3d3c318dfd04dc7cb6b94f7bf91808`。Maven 源 JAR 的唯一 Java 文件已与该提交逐字节匹配，最终分发处置待审核。 [模块 POM](https://github.com/google/guava/blob/b62d52926b904a8def90fd427acad53d79fa0e9f/futures/listenablefuture1/pom.xml) · [根 COPYING](https://github.com/google/guava/blob/b62d52926b904a8def90fd427acad53d79fa0e9f/COPYING) · [源码版权声明](https://github.com/google/guava/blob/b62d52926b904a8def90fd427acad53d79fa0e9f/futures/listenablefuture1/src/com/google/common/util/concurrent/ListenableFuture.java)
 
@@ -64,22 +68,19 @@
 
 `ac185dc` 的临时签名 Release 曾记录 108 个通知标签、1,708 组标签与正文摘要、65 个 ZIP 条目和 91 条组件记录。现有生成器可单列已核实的许可、查到的 Android 引擎依赖和 APK 路径。正式审阅需用实际签名变体产生的新报告。该轮的聚合通知和 Maven 例外已有逐项来源记录。最终 APK 的字节、组件分发处置和对应源码仍须核对。 [发布流水线](SOURCE_BUNDLE.md)
 
-## 最终 Beta 预检
+## 历史 Beta 预检
 
-本地和 GitHub `main` 实查均指向 `8ee75b24ac76ea2c5b04f4e85892b08e32c0ba36`。该提交的分支 Android 和临时签名 Release 演练均未通过设备验收。演练报告 ZIP 的 SHA-256 `0ba14fffaeaf62f8b86399c1ead3d7e646447e4232402de50f9e04fe6dc795b8` 与 GitHub 的工件摘要一致。 [分支 CI](https://github.com/koajsj/PocketOps/actions/runs/48524819029) · [Release 演练](https://github.com/koajsj/PocketOps/actions/runs/48524860161)
+历史预检针对 `8ee75b24ac76ea2c5b04f4e85892b08e32c0ba36`。该提交的分支 Android 和临时签名 Release 演练均未通过设备验收。演练报告 ZIP 的 SHA-256 `0ba14fffaeaf62f8b86399c1ead3d7e646447e4232402de50f9e04fe6dc795b8` 与 GitHub 的工件摘要一致。 [分支 CI](https://github.com/koajsj/PocketOps/actions/runs/48524819029) · [Release 演练](https://github.com/koajsj/PocketOps/actions/runs/48524860161)
 
 | 门槛 | 状态 | `8ee75b2` 历史证据与当前缺口 |
 |---|---|---|
 | 正式签名 APK | BLOCKED | 临时签名 Release AOT 的包 ID `dev.pocketops.candidate`、版本 `0.1.0-beta.1`（代码 1）、API 28 起、`arm64-v8a` 与 `x86_64`、16 KiB ELF 和 ZIP 对齐均有历史报告。该 APK 摘要 `9a0c84bfd180d5cdac4ad0064ac5b1cd42855f0f4232f5a7e8943c1b01dd01ff`，临时证书摘要 `8ec2bdf12387be79b1798f7d363a4b0a5cc83a0d869da99c0f5111a2f3c90f2e`。公开 Beta 需要正式签名。 |
-| 同提交设备验收 | BLOCKED | Release 首帧 1.755 秒，Keystore 重启读取、合成 SSH 认证、终端草稿粘贴和 PTY 字节已观察。失败时应用在前台，`credentialImeShown=true` 且「服务器」不可见。关闭输入法后再通过实际入口的夹具修正仍待托管验证。物理设备 Keystore 与中文选字均为 `NOT_RUN`。 |
+| 同提交设备验收 | BLOCKED | Release 首帧 1.755 秒，Keystore 重启读取、合成 SSH 认证、终端草稿粘贴和 PTY 字节已观察。失败时应用在前台，`credentialImeShown=true` 且「服务器」不可见。当前提交的设备行为需人工复核。物理设备 Keystore 与中文选字均为 `NOT_RUN`。 |
 | Flutter 聚合许可 | 历史来源 1,708/1,708 | 108 个标签。1,655 组有固定源码文本证据，37 组对到包内或框架许可，16 组有固定上游归属记录。ICU 480/480。Fuchsia 15 组对到 Flutter 固定 SDK 许可快照和原始来源记录，保留在许可清单中，独立审核仍须确认实际 Android 分发范围。 [逐正文证据](flutter-notice-source-evidence.tsv) |
 | Material Icons | 源码已替换 · 设备验收 NOT_RUN | 使用固定 Apache-2.0 SVG，保留默认和选中样式、下拉箭头、菜单与返回按钮。发布审查核对 SVG、生成的 Dart 路径、APK 许可、SBOM 及对应源码。 [源清单](../../pocketops/third_party/material_icons/sources.json) |
 | CycloneDX 与对应源码 | BLOCKED | 历史候选报告含 91 项组件记录，其中 Pub 图 40 项、运行时可达 34 项，Maven 解析 48 项，原生文件 4 项。对应源码、正式 SBOM、验证报告和校验值须与实际正式签名 APK 对账。目前三份正式审阅输入仍缺失。 |
 | 独立审批与正式签名 | BLOCKED | 上次 GitHub 环境核对记录为空。维护者须配置两个受保护环境、禁止自审，提供正式签名材料和交接机密，并由独立审核人在输入与同 SHA CI 齐备后批准精确提交。 [环境设置](https://github.com/koajsj/PocketOps/settings/environments) |
 
-## 发布门槛
+## 当前发布门槛
 
-- 历史提交 `9e2c1bf` 的源码、Dart 分析和格式、11 项隔离 SSH 验收以及 Debug APK 的安装与冷启动通过。该次模拟器记录首帧 7.412 秒，APK SHA-256 为 `22b7e4f57c07c29bdff0a247b47118b8a792d9f1a0290607a5f06b2f61575f4e`。 [运行与报告](https://github.com/koajsj/PocketOps/actions/runs/48499305017)
-- 维护者可在 `main` 手动勾选 `beta_rehearsal`。该流程生成与 Beta 使用同一版本规则的 Release AOT 包，以临时 Android Debug 证书签名，核对签名、合并 Manifest、ELF 和实际 APK 的许可输入，并保留逐项审查材料。报告中的缺口必须逐项处理。
-- 正式标签要求准确提交已通过分支 CI，审核人批准同一 SHA，Release 的许可和对应源码可复核。最终发布 job 检查标签、制品交接、所有 Release 资产的字节数与 SHA-256。物理设备结果单独列于[验收矩阵](acceptance-matrix.md)。
-- 2026-12-10 通过 GitHub 环境 API 核对，仓库尚无签名和公开发布环境。仓库管理员需在两个环境配置独立审核人与禁止自审。许可、对应源码与设备验收完成后，由审核人登记准确的提交 SHA。正式签名与跨环境交接所需机密见[发布流程](SOURCE_BUNDLE.md)。 [仓库部署环境设置](https://github.com/koajsj/PocketOps/settings/environments)
+`main` 的最终审阅 SHA 须完成 Debug 和 Release 构建及 APK 静态核验，并提供同一 APK 负载的人工安全证据、完整 SBOM、逐组件通知和对应源码。正式 APK 还须使用维护者配置的签名，随后经独立审批才可公开。签名、独立审批和真机验收不得用编译记录代替。 [配置和审阅说明](SOURCE_BUNDLE.md) · [手工验收](acceptance-matrix.md)

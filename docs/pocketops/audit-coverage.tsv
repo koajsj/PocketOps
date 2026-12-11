@@ -1,196 +1,250 @@
 文件	类别	职责	审查状态	发现	修复状态	核验方式
-.gitattributes	构建或平台配置	嵌入源字节与换行属性	FULLY_REVIEWED	—	无	源码及调用链或配置交叉复核
-.github/workflows/pocketops-android.yml	工作流	GitHub 验证与发行	FULLY_REVIEWED	CI-01、CI-02、CI-05、REL-01、REL-03	源码已修	静态调用链、差异及托管证据按发布状态登记
-.gitignore	构建或平台配置	构建和私有文件排除	FULLY_REVIEWED	—	无	源码及调用链或配置交叉复核
-LICENSE	许可和归属	项目或第三方许可原文与通知	MECHANICALLY_CHECKED	—	无	归属记录、文件清单及固定文本比对
-README.md	文档	用法、架构、验收或发布约定 README.md	FULLY_REVIEWED	—	无	目录、链接及与实现的对应关系
-THIRD-PARTY-NOTICES.txt	许可和归属	项目或第三方许可原文与通知	MECHANICALLY_CHECKED	—	无	归属记录、文件清单及固定文本比对
-docs/pocketops/ANDROID_DEPENDENCY_CLOSURE.md	文档	用法、架构、验收或发布约定 ANDROID_DEPENDENCY_CLOSURE.md	FULLY_REVIEWED	—	无	目录、链接及与实现的对应关系
-docs/pocketops/BINARY_PROVENANCE.md	文档	用法、架构、验收或发布约定 BINARY_PROVENANCE.md	FULLY_REVIEWED	—	无	目录、链接及与实现的对应关系
-docs/pocketops/LICENSE_COMPLIANCE.md	文档	用法、架构、验收或发布约定 LICENSE_COMPLIANCE.md	FULLY_REVIEWED	—	无	目录、链接及与实现的对应关系
-docs/pocketops/PUBLICATION_STATUS.md	文档	用法、架构、验收或发布约定 PUBLICATION_STATUS.md	FULLY_REVIEWED	—	更新	目录、链接及与实现的对应关系
-docs/pocketops/README.md	文档	用法、架构、验收或发布约定 README.md	FULLY_REVIEWED	—	更新	目录、链接及与实现的对应关系
-docs/pocketops/SOURCE_BUNDLE.md	文档	用法、架构、验收或发布约定 SOURCE_BUNDLE.md	FULLY_REVIEWED	—	更新	目录、链接及与实现的对应关系
-docs/pocketops/UPSTREAM_PROVENANCE.md	文档	用法、架构、验收或发布约定 UPSTREAM_PROVENANCE.md	FULLY_REVIEWED	—	更新	目录、链接及与实现的对应关系
-docs/pocketops/acceptance-matrix.md	文档	用法、架构、验收或发布约定 acceptance-matrix.md	FULLY_REVIEWED	—	更新	目录、链接及与实现的对应关系
-docs/pocketops/architecture.md	文档	用法、架构、验收或发布约定 architecture.md	FULLY_REVIEWED	—	更新	目录、链接及与实现的对应关系
-docs/pocketops/audit-coverage.tsv	清单或锁	依赖、许可或审查索引 audit-coverage.tsv	MECHANICALLY_CHECKED	—	更新	路径、行数、版本、摘要或字段交叉复核
-docs/pocketops/beta-release-notes.md	文档	用法、架构、验收或发布约定 beta-release-notes.md	FULLY_REVIEWED	—	无	目录、链接及与实现的对应关系
-docs/pocketops/command-assistant.md	文档	用法、架构、验收或发布约定 command-assistant.md	FULLY_REVIEWED	—	更新	目录、链接及与实现的对应关系
-docs/pocketops/credential-vault.md	文档	用法、架构、验收或发布约定 credential-vault.md	FULLY_REVIEWED	—	更新	目录、链接及与实现的对应关系
-docs/pocketops/dartssh2-source.sha256	清单或锁	依赖、许可或审查索引 dartssh2-source.sha256	MECHANICALLY_CHECKED	—	更新	路径、行数、版本、摘要或字段交叉复核
-docs/pocketops/flutter-notice-source-evidence.tsv	清单或锁	历史 APK 通知正文与固定原文来源及待核对项	MECHANICALLY_CHECKED	发布前许可闭包	证据已登记	工件摘要、正文键、源档指纹及文字范围交叉复核
-docs/pocketops/dependency-license-inventory.tsv	清单或锁	依赖、许可或审查索引 dependency-license-inventory.tsv	MECHANICALLY_CHECKED	—	更新	路径、行数、版本、摘要或字段交叉复核
-docs/pocketops/implementation-status.md	文档	用法、架构、验收或发布约定 implementation-status.md	FULLY_REVIEWED	—	无	目录、链接及与实现的对应关系
-docs/pocketops/legacy-license-dispositions.csv	清单或锁	依赖、许可或审查索引 legacy-license-dispositions.csv	MECHANICALLY_CHECKED	—	无	路径、行数、版本、摘要或字段交叉复核
-docs/pocketops/linux-docker.md	文档	用法、架构、验收或发布约定 linux-docker.md	FULLY_REVIEWED	—	无	目录、链接及与实现的对应关系
-docs/pocketops/local-static-audit.md	文档	用法、架构、验收或发布约定 local-static-audit.md	FULLY_REVIEWED	—	无	目录、链接及与实现的对应关系
-docs/pocketops/maven-source-license-evidence.tsv	清单或锁	Release Maven 源 JAR 摘要和待审许可记录	MECHANICALLY_CHECKED	—	新增	43 项坐标和摘要与托管报告对账
-docs/pocketops/migration-decisions.md	文档	用法、架构、验收或发布约定 migration-decisions.md	FULLY_REVIEWED	—	无	目录、链接及与实现的对应关系
-docs/pocketops/notices/crypto-3.0.8.BSD-3-Clause.txt	许可和归属	项目或第三方许可原文与通知	MECHANICALLY_CHECKED	—	无	归属记录、文件清单及固定文本比对
-docs/pocketops/notices/flutter-3.50.1.BSD-3-Clause.txt	许可和归属	项目或第三方许可原文与通知	MECHANICALLY_CHECKED	—	无	归属记录、文件清单及固定文本比对
-docs/pocketops/notices/kotlin-stdlib-2.4.10-gwt.APACHE-2.0.txt	许可和归属	Kotlin stdlib 采用的 GWT 原始许可	MECHANICALLY_CHECKED	—	原文已纳入	固定上游字节及 SHA-256 对账
-docs/pocketops/notices/kotlin-stdlib-2.4.10-threetenbp.BSD-3-Clause.txt	许可和归属	Kotlin stdlib 采用的 ThreeTenBP 原始许可	MECHANICALLY_CHECKED	—	原文已纳入	固定上游字节及 SHA-256 对账
-docs/pocketops/notices/xterm_plus-4.1.0.MIT.txt	许可和归属	项目或第三方许可原文与通知	MECHANICALLY_CHECKED	—	无	归属记录、文件清单及固定文本比对
-docs/pocketops/pub-license-evidence.json	清单或锁	Pub 包根许可摘要与人工结论	MECHANICALLY_CHECKED	历史提交的来源证据，最终 APK 闭包待复核	未宣称完整	结构、提交标识及源文件对应关系
-docs/pocketops/security-model.md	文档	用法、架构、验收或发布约定 security-model.md	FULLY_REVIEWED	—	无	目录、链接及与实现的对应关系
-docs/pocketops/sftp.md	文档	用法、架构、验收或发布约定 sftp.md	FULLY_REVIEWED	—	无	目录、链接及与实现的对应关系
-docs/pocketops/ssh-trust.md	文档	用法、架构、验收或发布约定 ssh-trust.md	FULLY_REVIEWED	—	更新	目录、链接及与实现的对应关系
-docs/pocketops/submodule-manifest.tsv	清单或锁	依赖、许可或审查索引 submodule-manifest.tsv	MECHANICALLY_CHECKED	—	无	路径、行数、版本、摘要或字段交叉复核
-docs/pocketops/toolchain.md	文档	用法、架构、验收或发布约定 toolchain.md	FULLY_REVIEWED	—	无	目录、链接及与实现的对应关系
-packages/dartssh2/LICENSE	第三方源码	嵌入依赖 LICENSE	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/dartssh2.dart	第三方源码	嵌入依赖 dartssh2.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/algorithm/ssh_cipher_type.dart	第三方源码	嵌入依赖 ssh_cipher_type.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/algorithm/ssh_crypto_backend.dart	第三方源码	嵌入依赖 ssh_crypto_backend.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/algorithm/ssh_hostkey_type.dart	第三方源码	SSH/SFTP 依赖边界 ssh_hostkey_type.dart	THIRD_PARTY_REVIEWED	—	无	PocketOps 相关调用边或协议边界及字节摘要
-packages/dartssh2/lib/src/algorithm/ssh_kex_type.dart	第三方源码	嵌入依赖 ssh_kex_type.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/algorithm/ssh_mac_type.dart	第三方源码	嵌入依赖 ssh_mac_type.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/algorithm/ssh_pubkey_type.dart	第三方源码	SSH/SFTP 依赖边界 ssh_pubkey_type.dart	THIRD_PARTY_REVIEWED	—	无	PocketOps 相关调用边或协议边界及字节摘要
-packages/dartssh2/lib/src/dynamic_forward.dart	第三方源码	嵌入依赖 dynamic_forward.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/dynamic_forward_io.dart	第三方源码	嵌入依赖 dynamic_forward_io.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/dynamic_forward_stub.dart	第三方源码	嵌入依赖 dynamic_forward_stub.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/hostkey/hostkey_cert.dart	第三方源码	嵌入依赖 hostkey_cert.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/hostkey/hostkey_ecdsa.dart	第三方源码	SSH/SFTP 依赖边界 hostkey_ecdsa.dart	THIRD_PARTY_REVIEWED	—	无	PocketOps 相关调用边或协议边界及字节摘要
-packages/dartssh2/lib/src/hostkey/hostkey_ed25519.dart	第三方源码	嵌入依赖 hostkey_ed25519.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/hostkey/hostkey_mldsa44_ed25519.dart	第三方源码	嵌入依赖 hostkey_mldsa44_ed25519.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/hostkey/hostkey_rsa.dart	第三方源码	SSH/SFTP 依赖边界 hostkey_rsa.dart	THIRD_PARTY_REVIEWED	—	无	PocketOps 相关调用边或协议边界及字节摘要
-packages/dartssh2/lib/src/http/http_client.dart	第三方源码	嵌入依赖 http_client.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/http/http_content_type.dart	第三方源码	嵌入依赖 http_content_type.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/http/http_date.dart	第三方源码	嵌入依赖 http_date.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/http/http_exception.dart	第三方源码	嵌入依赖 http_exception.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/http/http_headers.dart	第三方源码	嵌入依赖 http_headers.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/http/line_decoder.dart	第三方源码	嵌入依赖 line_decoder.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/kex/kex_dh.dart	第三方源码	嵌入依赖 kex_dh.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/kex/kex_mlkem768_x25519.dart	第三方源码	嵌入依赖 kex_mlkem768_x25519.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/kex/kex_mlkem_nist.dart	第三方源码	嵌入依赖 kex_mlkem_nist.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/kex/kex_nist.dart	第三方源码	嵌入依赖 kex_nist.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/kex/kex_sntrup761_x25519.dart	第三方源码	嵌入依赖 kex_sntrup761_x25519.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/kex/kex_x25519.dart	第三方源码	嵌入依赖 kex_x25519.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/message/base.dart	第三方源码	SSH/SFTP 依赖边界 base.dart	THIRD_PARTY_REVIEWED	—	无	PocketOps 相关调用边或协议边界及字节摘要
-packages/dartssh2/lib/src/message/msg_channel.dart	第三方源码	嵌入依赖 msg_channel.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/message/msg_debug.dart	第三方源码	嵌入依赖 msg_debug.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/message/msg_disconnect.dart	第三方源码	嵌入依赖 msg_disconnect.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/message/msg_ignore.dart	第三方源码	嵌入依赖 msg_ignore.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/message/msg_kex.dart	第三方源码	嵌入依赖 msg_kex.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/message/msg_kex_dh.dart	第三方源码	嵌入依赖 msg_kex_dh.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/message/msg_kex_ecdh.dart	第三方源码	嵌入依赖 msg_kex_ecdh.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/message/msg_request.dart	第三方源码	嵌入依赖 msg_request.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/message/msg_service.dart	第三方源码	嵌入依赖 msg_service.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/message/msg_userauth.dart	第三方源码	嵌入依赖 msg_userauth.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/sftp/sftp_client.dart	第三方源码	SSH/SFTP 依赖边界 sftp_client.dart	THIRD_PARTY_REVIEWED	FILE-03 目录关闭、握手与通道回收	源码已修，运行结果见对应提交的 CI / 设备证据	PocketOps 相关调用边或协议边界及字节摘要
-packages/dartssh2/lib/src/sftp/sftp_errors.dart	第三方源码	嵌入依赖 sftp_errors.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/sftp/sftp_file_attrs.dart	第三方源码	SSH/SFTP 依赖边界 sftp_file_attrs.dart	THIRD_PARTY_REVIEWED	—	无	PocketOps 相关调用边或协议边界及字节摘要
-packages/dartssh2/lib/src/sftp/sftp_file_open_mode.dart	第三方源码	SSH/SFTP 依赖边界 sftp_file_open_mode.dart	THIRD_PARTY_REVIEWED	—	无	PocketOps 相关调用边或协议边界及字节摘要
-packages/dartssh2/lib/src/sftp/sftp_name.dart	第三方源码	嵌入依赖 sftp_name.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/sftp/sftp_packet.dart	第三方源码	嵌入依赖 sftp_packet.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/sftp/sftp_packet_ext.dart	第三方源码	嵌入依赖 sftp_packet_ext.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/sftp/sftp_request_id.dart	第三方源码	嵌入依赖 sftp_request_id.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/sftp/sftp_status_code.dart	第三方源码	SSH/SFTP 依赖边界 sftp_status_code.dart	THIRD_PARTY_REVIEWED	—	无	PocketOps 相关调用边或协议边界及字节摘要
-packages/dartssh2/lib/src/sftp/sftp_statvfs.dart	第三方源码	嵌入依赖 sftp_statvfs.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/sftp/sftp_stream_io.dart	第三方源码	嵌入依赖 sftp_stream_io.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/socket/ssh_socket.dart	第三方源码	嵌入依赖 ssh_socket.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/socket/ssh_socket_io.dart	第三方源码	SSH/SFTP 依赖边界 ssh_socket_io.dart	THIRD_PARTY_REVIEWED	—	无	PocketOps 相关调用边或协议边界及字节摘要
-packages/dartssh2/lib/src/socket/ssh_socket_js.dart	第三方源码	嵌入依赖 ssh_socket_js.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/ssh_agent.dart	第三方源码	嵌入依赖 ssh_agent.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/ssh_agent_client.dart	第三方源码	嵌入依赖 ssh_agent_client.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/ssh_algorithm.dart	第三方源码	SSH/SFTP 依赖边界 ssh_algorithm.dart	THIRD_PARTY_REVIEWED	—	无	PocketOps 相关调用边或协议边界及字节摘要
-packages/dartssh2/lib/src/ssh_channel.dart	第三方源码	SSH/SFTP 依赖边界 ssh_channel.dart	THIRD_PARTY_REVIEWED	SSH-03 通道 EOF 与关闭确认	源码已修，运行随 CI / 设备证据	PocketOps 相关调用边或协议边界及字节摘要
-packages/dartssh2/lib/src/ssh_channel_id.dart	第三方源码	嵌入依赖 ssh_channel_id.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/ssh_client.dart	第三方源码	SSH/SFTP 依赖边界 ssh_client.dart	THIRD_PARTY_REVIEWED	SSH-02、SSH-03 发送审批和通道回收；SSH-06 关闭后丢弃密码回包	源码已修，运行结果见对应提交的 CI / 设备证据	PocketOps 相关调用边或协议边界及字节摘要
-packages/dartssh2/lib/src/ssh_client_testing.dart	第三方源码	嵌入依赖 ssh_client_testing.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/ssh_errors.dart	第三方源码	SSH/SFTP 依赖边界 ssh_errors.dart	THIRD_PARTY_REVIEWED	SSH-03 通道关闭状态传递	源码已修，运行随 CI / 设备证据	PocketOps 相关调用边或协议边界及字节摘要
-packages/dartssh2/lib/src/ssh_forward.dart	第三方源码	SSH/SFTP 依赖边界 ssh_forward.dart	THIRD_PARTY_REVIEWED	—	无	PocketOps 相关调用边或协议边界及字节摘要
-packages/dartssh2/lib/src/ssh_hostkey.dart	第三方源码	SSH/SFTP 依赖边界 ssh_hostkey.dart	THIRD_PARTY_REVIEWED	—	无	PocketOps 相关调用边或协议边界及字节摘要
-packages/dartssh2/lib/src/ssh_keepalive.dart	第三方源码	嵌入依赖 ssh_keepalive.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/ssh_kex.dart	第三方源码	SSH/SFTP 依赖边界 ssh_kex.dart	THIRD_PARTY_REVIEWED	—	无	PocketOps 相关调用边或协议边界及字节摘要
-packages/dartssh2/lib/src/ssh_kex_utils.dart	第三方源码	SSH/SFTP 依赖边界 ssh_kex_utils.dart	THIRD_PARTY_REVIEWED	—	无	PocketOps 相关调用边或协议边界及字节摘要
-packages/dartssh2/lib/src/ssh_key_pair.dart	第三方源码	SSH/SFTP 依赖边界 ssh_key_pair.dart	THIRD_PARTY_REVIEWED	—	无	PocketOps 相关调用边或协议边界及字节摘要
-packages/dartssh2/lib/src/ssh_packet.dart	第三方源码	嵌入依赖 ssh_packet.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/ssh_pem.dart	第三方源码	嵌入依赖 ssh_pem.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/ssh_session.dart	第三方源码	SSH/SFTP 依赖边界 ssh_session.dart	THIRD_PARTY_REVIEWED	—	无	PocketOps 相关调用边或协议边界及字节摘要
-packages/dartssh2/lib/src/ssh_signal.dart	第三方源码	嵌入依赖 ssh_signal.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/ssh_signer.dart	第三方源码	SSH/SFTP 依赖边界 ssh_signer.dart	THIRD_PARTY_REVIEWED	—	无	PocketOps 相关调用边或协议边界及字节摘要
-packages/dartssh2/lib/src/ssh_transport.dart	第三方源码	SSH/SFTP 依赖边界 ssh_transport.dart	THIRD_PARTY_REVIEWED	SSH-01 协商算法、签名类型和主机公钥约束	源码已修，运行随 CI / 设备证据	PocketOps 相关调用边或协议边界及字节摘要
-packages/dartssh2/lib/src/ssh_transport_testing.dart	第三方源码	嵌入依赖 ssh_transport_testing.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/ssh_userauth.dart	第三方源码	SSH/SFTP 依赖边界 ssh_userauth.dart	THIRD_PARTY_REVIEWED	—	无	PocketOps 相关调用边或协议边界及字节摘要
-packages/dartssh2/lib/src/utils/async_queue.dart	第三方源码	SSH/SFTP 依赖边界 async_queue.dart	THIRD_PARTY_REVIEWED	—	无	PocketOps 相关调用边或协议边界及字节摘要
-packages/dartssh2/lib/src/utils/bcrypt.dart	第三方源码	嵌入依赖 bcrypt.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/utils/bigint.dart	第三方源码	嵌入依赖 bigint.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/utils/chacha.dart	第三方源码	嵌入依赖 chacha.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/utils/chunk_buffer.dart	第三方源码	嵌入依赖 chunk_buffer.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/utils/cipher_ext.dart	第三方源码	嵌入依赖 cipher_ext.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/utils/compute.dart	第三方源码	嵌入依赖 compute.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/utils/compute_io.dart	第三方源码	嵌入依赖 compute_io.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/utils/compute_stub.dart	第三方源码	嵌入依赖 compute_stub.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/utils/int.dart	第三方源码	嵌入依赖 int.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/utils/list.dart	第三方源码	嵌入依赖 list.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/utils/stream.dart	第三方源码	嵌入依赖 stream.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/utils/string.dart	第三方源码	嵌入依赖 string.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/utils/truncated_hmac.dart	第三方源码	嵌入依赖 truncated_hmac.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/lib/src/utils/utf8.dart	第三方源码	嵌入依赖 utf8.dart	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-packages/dartssh2/pubspec.yaml	第三方源码	嵌入依赖 pubspec.yaml	MECHANICALLY_CHECKED	—	无	文件清单、选定上游来源及逐文件 SHA-256
-pocketops/.gitignore	构建或平台配置	构建和私有文件排除	FULLY_REVIEWED	—	无	源码及调用链或配置交叉复核
-pocketops/android/app/build.gradle	构建或平台配置	Gradle 构建声明	FULLY_REVIEWED	—	无	源码及调用链或配置交叉复核
-pocketops/android/app/gradle.lockfile	清单或锁	Gradle 运行图锁	MECHANICALLY_CHECKED	—	无	路径、行数、版本、摘要或字段交叉复核
-pocketops/android/app/src/main/AndroidManifest.xml	构建或平台配置	组件、权限和分发标识	FULLY_REVIEWED	—	无	源码及调用链或配置交叉复核
-pocketops/android/app/src/main/kotlin/dev/pocketops/candidate/CommandLibraryStore.kt	Android 原生	受限命令历史持久化	FULLY_REVIEWED	—	无	源码及调用链或配置交叉复核
-pocketops/android/app/src/main/kotlin/dev/pocketops/candidate/CredentialVault.kt	Android 原生	设备锁、Keystore 与密文持久化	FULLY_REVIEWED	DATA-02 凭据轮换回读和密钥回收；VAULT-01 授权过期使用单调时钟	源码已修，运行结果见对应提交的 CI / 设备证据	源码及调用链或配置交叉复核
-pocketops/android/app/src/main/kotlin/dev/pocketops/candidate/DownloadDocuments.kt	Android 原生	私有暂存与 SAF 新建发布	FULLY_REVIEWED	FILE-01 分块写入与同步阻塞主线程；FILE-04 本地发布回执	源码已修，运行结果见对应提交的 CI / 设备证据	源码及调用链或配置交叉复核
-pocketops/android/app/src/main/kotlin/dev/pocketops/candidate/LocalProfiles.kt	Android 原生	原子配置及 SAF 交换	FULLY_REVIEWED	DATA-01 回读不确定状态；DATA-03 损坏文件和非法编码	源码已修，运行结果见对应提交的 CI / 设备证据	源码及调用链或配置交叉复核
-pocketops/android/app/src/main/kotlin/dev/pocketops/candidate/MainActivity.kt	Android 原生	平台通道与生命周期	FULLY_REVIEWED	—	无	源码及调用链或配置交叉复核
-pocketops/android/app/src/main/res/drawable/ic_pocketops.xml	构建或平台配置	Android 启动图标	FULLY_REVIEWED	—	无	源码及调用链或配置交叉复核
-pocketops/android/app/src/main/res/values/styles.xml	构建或平台配置	Android 启动主题	FULLY_REVIEWED	—	无	源码及调用链或配置交叉复核
-pocketops/android/app/src/main/res/xml/data_extraction_rules.xml	构建或平台配置	云端及设备传输备份边界	FULLY_REVIEWED	—	无	源码及调用链或配置交叉复核
-pocketops/android/build.gradle	构建或平台配置	Gradle 构建声明	FULLY_REVIEWED	—	无	源码及调用链或配置交叉复核
-pocketops/android/gradle.properties	构建或平台配置	Android、Kotlin 与运行参数	FULLY_REVIEWED	—	无	源码及调用链或配置交叉复核
-pocketops/android/gradle/wrapper/gradle-wrapper.properties	构建或平台配置	Gradle 分发版本与摘要	FULLY_REVIEWED	—	无	源码及调用链或配置交叉复核
-pocketops/android/settings.gradle	构建或平台配置	Gradle 插件及依赖仓库	FULLY_REVIEWED	—	无	源码及调用链或配置交叉复核
-pocketops/assets/legal/AGPL-3.0.txt	许可和归属	项目或第三方许可原文与通知	MECHANICALLY_CHECKED	—	无	归属记录、文件清单及固定文本比对
-pocketops/assets/legal/material-icons-svg.APACHE-2.0.txt	许可和归属	固定 SVG 的 Apache-2.0 原文	MECHANICALLY_CHECKED	—	已纳入应用许可证页	固定上游字节及 SHA-256 对账
-pocketops/assets/legal/dartssh2-bcrypt-NOTICES.txt	许可和归属	项目或第三方许可原文与通知	MECHANICALLY_CHECKED	—	无	归属记录、文件清单及固定文本比对
-pocketops/ci/apk_evidence.py	CI 脚本及夹具	APK 条目、Pub 锁和许可字节摘要	FULLY_REVIEWED	归档路径与重复条目检查	运行待 CI	核对 ZIP 路径、重复条目、锁字段和摘要接口
-pocketops/ci/archive-source.py	CI 脚本及夹具	确定性源码归档和清单	FULLY_REVIEWED	—	无	源码及调用链或配置交叉复核
-pocketops/ci/build-android.sh	CI 脚本及夹具	托管 Android 构建入口	FULLY_REVIEWED	CI-04 依赖 HTTP 与传输失败有界重试	源码已修	静态调用链、差异及托管证据按发布状态登记
-pocketops/ci/collect-source-evidence.py	CI 脚本及夹具	收集锁定 Pub、Maven 和 Flutter 上游源码与许可证据	FULLY_REVIEWED	来源与通知待最终闭包核验	运行待 CI	对照锁、Pub/Maven 图、Flutter DEPS、字体归档和记录输出
-pocketops/ci/emulator-acceptance.py	CI 脚本及夹具	托管模拟器 UI、Keystore 与隔离 SSH 验收	FULLY_REVIEWED	CI-03、CI-06 真实 PIN 与终端复制粘贴边界	源码已修	静态调用链、差异及托管证据按发布状态登记
-pocketops/ci/emulator-smoke.sh	CI 脚本及夹具	16 KiB 安装、启动和退出证据	FULLY_REVIEWED	CI-01、CI-06 首帧与阶段诊断	源码已修	静态调用链、差异及托管证据按发布状态登记
-pocketops/ci/fetch-publication-history.sh	CI 脚本及夹具	固定来源历史读取	FULLY_REVIEWED	—	无	源码及调用链或配置交叉复核
-pocketops/ci/gradle-runtime-evidence.gradle	CI 脚本及夹具	Maven 实际解析证据	FULLY_REVIEWED	—	无	源码及调用链或配置交叉复核
-pocketops/ci/inventory.py	CI 脚本及夹具	实际 Pub/Maven 观测清单	FULLY_REVIEWED	—	无	源码及调用链或配置交叉复核
-pocketops/ci/legacy-exclusions.py	CI 脚本及夹具	对照 APK、源码快照和清单核对 48 条历史排除记录	FULLY_REVIEWED	外部源材料与原生来源须另审	运行待 CI	核对 48 个记录、ZIP 文件名、源码归档及包类型
-pocketops/ci/prepare-sshd.sh	CI 脚本及夹具	托管 runner 准备隔离回环 SSH 服务	FULLY_REVIEWED	环境与系统服务边界	运行待 CI	核对托管限定及默认监听服务的停止和遮蔽
-pocketops/ci/protect-artifact.sh	CI 脚本	加密及验证保护环境间的制品交接	FULLY_REVIEWED	REL-03 公开 Actions 工件明文风险	源码已修	Bash 语法、同一审核制品 SHA-256 和托管演练记录
-pocketops/ci/publish-beta.py	CI 脚本及夹具	按提交、标签和摘要核验 Beta 发行资产	FULLY_REVIEWED	远端发布与资产摘要尚待实际运行核实	运行待 CI	追踪标签、工件清单、冻结草稿、发布及资产回读
-pocketops/ci/record-apk-inputs.py	CI 脚本及夹具	记录 APK 构建变体、字体、原生库和资产输入	FULLY_REVIEWED	生成内容须与实际发行 APK 对照	运行待 CI	追踪 APK ZIP、Gradle 中间件、字体和 ELF 摘要
-pocketops/ci/review-apk-closure.py	CI 脚本及夹具	APK 真实文件闭包	FULLY_REVIEWED	—	无	源码及调用链或配置交叉复核
-pocketops/ci/review-release.py	CI 脚本及夹具	对应源码、许可和实际构建输入门槛	FULLY_REVIEWED	REL-01 审核未绑定实际组件摘要	源码已修，运行随 CI / 设备证据	源码及调用链或配置交叉复核
-pocketops/ci/security-fixture.sh	CI 脚本及夹具	托管回环 OpenSSH 夹具	FULLY_REVIEWED	—	无	源码及调用链或配置交叉复核
-pocketops/ci/sign-android.sh	CI 脚本及夹具	预览与正式签名边界	FULLY_REVIEWED	REL-03 发布标签需有完整正式签名材料	源码已修	静态调用链、差异及托管证据按发布状态登记
-pocketops/ci/source-bundle.sh	CI 脚本及夹具	快照与对应源码组装	FULLY_REVIEWED	—	无	源码及调用链或配置交叉复核
-pocketops/ci/source-check.py	CI 脚本及夹具	独立 Git、敏感信息和嵌入源码政策	FULLY_REVIEWED	—	无	源码及调用链或配置交叉复核
-pocketops/ci/source_acquisition.py	CI 脚本及夹具	源码下载、锁定校验和归档成员检查	FULLY_REVIEWED	对应源码和许可闭包仍需实际材料证明	运行待 CI	核对 HTTPS 下载限制、DEPS 解析及选定成员归档
-pocketops/ci/ssh_security_test.dart	CI 脚本及夹具	既有两跳信任、审批和通道验证	FULLY_REVIEWED	FILE-03、SSH-07 增补托管合成验收	源码已修，运行结果见对应提交的 CI / 设备证据	源码及调用链或配置交叉复核
-pocketops/ci/toolchain.sh	CI 脚本及夹具	固定 SDK、Gradle 和 runner	FULLY_REVIEWED	—	无	源码及调用链或配置交叉复核
-pocketops/ci/verify-apk.py	CI 脚本及夹具	APK 签名、权限、ABI 和对齐	FULLY_REVIEWED	—	无	源码及调用链或配置交叉复核
-pocketops/lib/commands/command_assistant_page.dart	应用源码	模板、草稿、补全和审批界面	FULLY_REVIEWED	APP-01、APP-04、APP-10 审批与退出码显示	源码已修	静态调用链、差异及托管证据按发布状态登记
-pocketops/lib/commands/command_catalog.dart	应用源码	离线模板	FULLY_REVIEWED	—	无	源码及调用链或配置交叉复核
-pocketops/lib/commands/command_library.dart	应用源码	内置历史与收藏	FULLY_REVIEWED	APP-02 持久化失败未刷新页面	源码已修，运行随 CI / 设备证据	源码及调用链或配置交叉复核
-pocketops/lib/files/file_browser_page.dart	应用源码	目录、文件和下载界面	FULLY_REVIEWED	APP-08 系统返回先退出预览	源码已修	静态调用链、差异及托管证据按发布状态登记
-pocketops/lib/files/read_only_files.dart	应用源码	文件项限额、传输和取消	FULLY_REVIEWED	FILE-02 重入和取消清理结果；FILE-04 目录身份、取消和下载回执	源码已修，运行结果见对应提交的 CI / 设备证据	源码及调用链或配置交叉复核
-pocketops/lib/main.dart	应用源码	应用初始化与本地化	FULLY_REVIEWED	—	无	源码及调用链或配置交叉复核
-pocketops/lib/management/management_page.dart	应用源码	Linux、容器与监控面板	FULLY_REVIEWED	MGMT-03、MGMT-04 远端采样时钟和旧快照	源码已修	静态调用链、差异及托管证据按发布状态登记
-pocketops/lib/management/system_sample.dart	应用源码	快照数值和差分	FULLY_REVIEWED	MGMT-03 保留远端时间精度	源码已修	静态调用链、差异及托管证据按发布状态登记
-pocketops/lib/platform/credential_vault.dart	应用源码	凭据平台桥	FULLY_REVIEWED	DATA-02 凭据轮换及按 ID 清理	源码已修，运行随 CI / 设备证据	源码及调用链或配置交叉复核
-pocketops/lib/profiles/profile_store.dart	应用源码	主机、信任、事务和配置交换	FULLY_REVIEWED	DATA-04、DATA-05 只读导入回包和信任容量	源码已修	静态调用链、差异及托管证据按发布状态登记
-pocketops/lib/ssh/bash_completion.dart	应用源码	固定脚本、stdin 协议和时效	FULLY_REVIEWED	SSH-02 已取消补全不得迟发	源码已修，运行随 CI / 设备证据	源码及调用链或配置交叉复核
-pocketops/lib/ssh/command_approval.dart	应用源码	冻结意图、审批和结果	FULLY_REVIEWED	SSH-02 审批在实际发送前失效；SSH-07 结构化执行空 stdin	源码已修，运行结果见对应提交的 CI / 设备证据	源码及调用链或配置交叉复核
-pocketops/lib/ssh/management_probe.dart	应用源码	固定只读管理查询	FULLY_REVIEWED	MGMT-03 网络计数与远端单调时钟相邻取样	源码已修	静态调用链、差异及托管证据按发布状态登记
-pocketops/lib/ssh/read_only_sftp.dart	应用源码	SFTP 文件类型、协议及读取	FULLY_REVIEWED	—	无	源码及调用链或配置交叉复核
-pocketops/lib/ssh/workspace.dart	应用源码	逐跳鉴权、连接代际、通道所有权	FULLY_REVIEWED	SSH-02、SSH-03、SSH-04、SSH-05 审批、通道、代际与套件；SSH-06 逐跳解密前后复核完整路由	源码已修，运行结果见对应提交的 CI / 设备证据	源码及调用链或配置交叉复核
-pocketops/lib/terminal/terminal_page.dart	应用源码	PTY、焦点、输入和渲染	FULLY_REVIEWED	APP-03、APP-05、APP-07 粘贴反馈和草稿隔离	源码已修	静态调用链、差异及托管证据按发布状态登记
-pocketops/lib/ui/candidate_home.dart	应用源码	连接、导航、诊断和本地操作入口	FULLY_REVIEWED	APP-06、APP-08、DATA-05 导航与未使用信任	源码已修	静态调用链、差异及托管证据按发布状态登记
-pocketops/lib/ui/profile_dialogs.dart	应用源码	编辑、导入导出和主机信任界面	FULLY_REVIEWED	APP-09 私钥粘贴结果和并发门槛	源码已修	静态调用链、差异及托管证据按发布状态登记
-pocketops/lib/ui/workspace_components.dart	应用源码	通用面板、提示和空状态组件	FULLY_REVIEWED	布局、动态提示和语义标识	界面及辅助功能待设备验收	逐项核对共享面板、状态语义及调用入口
-pocketops/lib/ui/workspace_theme.dart	应用源码	明暗配色、导航和输入框主题	FULLY_REVIEWED	字体放大和对比度待设备验证	界面待设备验收	核对 Material 3 配色、触控目标、输入主题和明暗模式
-pocketops/pubspec.lock	清单或锁	固定 Pub 依赖	MECHANICALLY_CHECKED	—	无	路径、行数、版本、摘要或字段交叉复核
-pocketops/pubspec.yaml	构建或平台配置	依赖、版本和资产声明	FULLY_REVIEWED	—	无	源码及调用链或配置交叉复核
+.gitattributes	构建或平台配置	嵌入源字节与换行属性	MECHANICALLY_CHECKED	—	—	路径、内容格式和相邻声明
+.github/workflows/pocketops-android.yml	工作流	GitHub 验证与发行	FULLY_REVIEWED	BUILD-02、CI-08	已修	工作流入口、权限、依赖、静态工件和发布交接
+.gitignore	构建或平台配置	构建和私有文件排除	MECHANICALLY_CHECKED	—	—	路径、内容格式和相邻声明
+LICENSE	许可与归属	项目或第三方许可原文与通知	MECHANICALLY_CHECKED	—	—	原始通知路径、发布核验入口和归属范围
+README.md	文档	用法、架构、验收或发布约定 README.md	MECHANICALLY_CHECKED	—	—	文档职责、相对链接及与当前源码、工作流边界核对
+THIRD-PARTY-NOTICES.txt	许可与归属	项目或第三方许可原文与通知	MECHANICALLY_CHECKED	—	—	原始通知路径、发布核验入口和归属范围
+docs/pocketops/ANDROID_DEPENDENCY_CLOSURE.md	文档	用法、架构、验收或发布约定 ANDROID_DEPENDENCY_CLOSURE.md	MECHANICALLY_CHECKED	—	—	文档职责、相对链接及与当前源码、工作流边界核对
+docs/pocketops/BINARY_PROVENANCE.md	文档	用法、架构、验收或发布约定 BINARY_PROVENANCE.md	MECHANICALLY_CHECKED	—	—	文档职责、相对链接及与当前源码、工作流边界核对
+docs/pocketops/LICENSE_COMPLIANCE.md	文档	用法、架构、验收或发布约定 LICENSE_COMPLIANCE.md	MECHANICALLY_CHECKED	—	—	文档职责、相对链接及与当前源码、工作流边界核对
+docs/pocketops/PUBLICATION_STATUS.md	文档	用法、架构、验收或发布约定 PUBLICATION_STATUS.md	MECHANICALLY_CHECKED	—	—	文档职责、相对链接及与当前源码、工作流边界核对
+docs/pocketops/README.md	文档	用法、架构、验收或发布约定 README.md	MECHANICALLY_CHECKED	—	—	文档职责、相对链接及与当前源码、工作流边界核对
+docs/pocketops/SOURCE_BUNDLE.md	文档	用法、架构、验收或发布约定 SOURCE_BUNDLE.md	MECHANICALLY_CHECKED	—	—	文档职责、相对链接及与当前源码、工作流边界核对
+docs/pocketops/UPSTREAM_PROVENANCE.md	文档	用法、架构、验收或发布约定 UPSTREAM_PROVENANCE.md	MECHANICALLY_CHECKED	—	—	文档职责、相对链接及与当前源码、工作流边界核对
+docs/pocketops/acceptance-matrix.md	文档	用法、架构、验收或发布约定 acceptance-matrix.md	MECHANICALLY_CHECKED	—	—	文档职责、相对链接及与当前源码、工作流边界核对
+docs/pocketops/architecture.md	文档	用法、架构、验收或发布约定 architecture.md	MECHANICALLY_CHECKED	—	—	文档职责、相对链接及与当前源码、工作流边界核对
+docs/pocketops/audit-coverage.tsv	证据台账或依赖锁	依赖、许可或审查索引 audit-coverage.tsv	MECHANICALLY_CHECKED	—	—	文件结构、用途、固定来源声明或变更范围
+docs/pocketops/beta-release-notes.md	文档	用法、架构、验收或发布约定 beta-release-notes.md	MECHANICALLY_CHECKED	—	—	文档职责、相对链接及与当前源码、工作流边界核对
+docs/pocketops/command-assistant.md	文档	用法、架构、验收或发布约定 command-assistant.md	MECHANICALLY_CHECKED	—	—	文档职责、相对链接及与当前源码、工作流边界核对
+docs/pocketops/credential-vault.md	文档	用法、架构、验收或发布约定 credential-vault.md	MECHANICALLY_CHECKED	—	—	文档职责、相对链接及与当前源码、工作流边界核对
+docs/pocketops/dartssh2-source.sha256	证据台账或依赖锁	依赖、许可或审查索引 dartssh2-source.sha256	MECHANICALLY_CHECKED	—	—	文件结构、用途、固定来源声明或变更范围
+docs/pocketops/dependency-license-inventory.tsv	证据台账或依赖锁	依赖、许可或审查索引 dependency-license-inventory.tsv	MECHANICALLY_CHECKED	—	—	文件结构、用途、固定来源声明或变更范围
+docs/pocketops/flutter-notice-source-evidence.tsv	证据台账或依赖锁	历史 APK 通知正文与固定原文来源及待核对项	MECHANICALLY_CHECKED	—	—	文件结构、用途、固定来源声明或变更范围
+docs/pocketops/implementation-status.md	文档	用法、架构、验收或发布约定 implementation-status.md	MECHANICALLY_CHECKED	—	—	文档职责、相对链接及与当前源码、工作流边界核对
+docs/pocketops/legacy-license-dispositions.csv	证据台账或依赖锁	依赖、许可或审查索引 legacy-license-dispositions.csv	MECHANICALLY_CHECKED	—	—	文件结构、用途、固定来源声明或变更范围
+docs/pocketops/linux-docker.md	文档	用法、架构、验收或发布约定 linux-docker.md	MECHANICALLY_CHECKED	—	—	文档职责、相对链接及与当前源码、工作流边界核对
+docs/pocketops/local-static-audit.md	文档	用法、架构、验收或发布约定 local-static-audit.md	MECHANICALLY_CHECKED	—	—	文档职责、相对链接及与当前源码、工作流边界核对
+docs/pocketops/maven-source-license-evidence.tsv	证据台账或依赖锁	Release Maven 源 JAR 摘要和待审许可记录	MECHANICALLY_CHECKED	—	—	文件结构、用途、固定来源声明或变更范围
+docs/pocketops/migration-decisions.md	文档	用法、架构、验收或发布约定 migration-decisions.md	MECHANICALLY_CHECKED	—	—	文档职责、相对链接及与当前源码、工作流边界核对
+docs/pocketops/notices/crypto-3.0.8.BSD-3-Clause.txt	许可与归属	项目或第三方许可原文与通知	MECHANICALLY_CHECKED	—	—	原始通知路径、发布核验入口和归属范围
+docs/pocketops/notices/flutter-3.50.1.BSD-3-Clause.txt	许可与归属	项目或第三方许可原文与通知	MECHANICALLY_CHECKED	—	—	原始通知路径、发布核验入口和归属范围
+docs/pocketops/notices/kotlin-stdlib-2.4.10-gwt.APACHE-2.0.txt	许可与归属	Kotlin stdlib 采用的 GWT 原始许可	MECHANICALLY_CHECKED	—	—	原始通知路径、发布核验入口和归属范围
+docs/pocketops/notices/kotlin-stdlib-2.4.10-threetenbp.BSD-3-Clause.txt	许可与归属	Kotlin stdlib 采用的 ThreeTenBP 原始许可	MECHANICALLY_CHECKED	—	—	原始通知路径、发布核验入口和归属范围
+docs/pocketops/notices/xterm_plus-4.1.0.MIT.txt	许可与归属	项目或第三方许可原文与通知	MECHANICALLY_CHECKED	—	—	原始通知路径、发布核验入口和归属范围
+docs/pocketops/pub-license-evidence.json	证据台账或依赖锁	Pub 包根许可摘要与人工结论	MECHANICALLY_CHECKED	—	—	文件结构、用途、固定来源声明或变更范围
+docs/pocketops/security-model.md	文档	用法、架构、验收或发布约定 security-model.md	MECHANICALLY_CHECKED	—	—	文档职责、相对链接及与当前源码、工作流边界核对
+docs/pocketops/sftp.md	文档	用法、架构、验收或发布约定 sftp.md	MECHANICALLY_CHECKED	—	—	文档职责、相对链接及与当前源码、工作流边界核对
+docs/pocketops/ssh-trust.md	文档	用法、架构、验收或发布约定 ssh-trust.md	MECHANICALLY_CHECKED	—	—	文档职责、相对链接及与当前源码、工作流边界核对
+docs/pocketops/submodule-manifest.tsv	证据台账或依赖锁	依赖、许可或审查索引 submodule-manifest.tsv	MECHANICALLY_CHECKED	—	—	文件结构、用途、固定来源声明或变更范围
+docs/pocketops/toolchain.md	文档	用法、架构、验收或发布约定 toolchain.md	MECHANICALLY_CHECKED	—	—	文档职责、相对链接及与当前源码、工作流边界核对
+packages/dartssh2/LICENSE	第三方固定源码	嵌入依赖 LICENSE	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/dartssh2.dart	第三方固定源码	嵌入依赖 dartssh2.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/algorithm/ssh_cipher_type.dart	第三方固定源码	嵌入依赖 ssh_cipher_type.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/algorithm/ssh_crypto_backend.dart	第三方固定源码	嵌入依赖 ssh_crypto_backend.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/algorithm/ssh_hostkey_type.dart	第三方固定源码	SSH/SFTP 依赖边界 ssh_hostkey_type.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/algorithm/ssh_kex_type.dart	第三方固定源码	嵌入依赖 ssh_kex_type.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/algorithm/ssh_mac_type.dart	第三方固定源码	嵌入依赖 ssh_mac_type.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/algorithm/ssh_pubkey_type.dart	第三方固定源码	SSH/SFTP 依赖边界 ssh_pubkey_type.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/dynamic_forward.dart	第三方固定源码	嵌入依赖 dynamic_forward.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/dynamic_forward_io.dart	第三方固定源码	嵌入依赖 dynamic_forward_io.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/dynamic_forward_stub.dart	第三方固定源码	嵌入依赖 dynamic_forward_stub.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/hostkey/hostkey_cert.dart	第三方固定源码	嵌入依赖 hostkey_cert.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/hostkey/hostkey_ecdsa.dart	第三方固定源码	SSH/SFTP 依赖边界 hostkey_ecdsa.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/hostkey/hostkey_ed25519.dart	第三方固定源码	嵌入依赖 hostkey_ed25519.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/hostkey/hostkey_mldsa44_ed25519.dart	第三方固定源码	嵌入依赖 hostkey_mldsa44_ed25519.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/hostkey/hostkey_rsa.dart	第三方固定源码	SSH/SFTP 依赖边界 hostkey_rsa.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/http/http_client.dart	第三方固定源码	嵌入依赖 http_client.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/http/http_content_type.dart	第三方固定源码	嵌入依赖 http_content_type.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/http/http_date.dart	第三方固定源码	嵌入依赖 http_date.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/http/http_exception.dart	第三方固定源码	嵌入依赖 http_exception.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/http/http_headers.dart	第三方固定源码	嵌入依赖 http_headers.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/http/line_decoder.dart	第三方固定源码	嵌入依赖 line_decoder.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/kex/kex_dh.dart	第三方固定源码	嵌入依赖 kex_dh.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/kex/kex_mlkem768_x25519.dart	第三方固定源码	嵌入依赖 kex_mlkem768_x25519.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/kex/kex_mlkem_nist.dart	第三方固定源码	嵌入依赖 kex_mlkem_nist.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/kex/kex_nist.dart	第三方固定源码	嵌入依赖 kex_nist.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/kex/kex_sntrup761_x25519.dart	第三方固定源码	嵌入依赖 kex_sntrup761_x25519.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/kex/kex_x25519.dart	第三方固定源码	嵌入依赖 kex_x25519.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/message/base.dart	第三方固定源码	SSH/SFTP 依赖边界 base.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/message/msg_channel.dart	第三方固定源码	嵌入依赖 msg_channel.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/message/msg_debug.dart	第三方固定源码	嵌入依赖 msg_debug.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/message/msg_disconnect.dart	第三方固定源码	嵌入依赖 msg_disconnect.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/message/msg_ignore.dart	第三方固定源码	嵌入依赖 msg_ignore.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/message/msg_kex.dart	第三方固定源码	嵌入依赖 msg_kex.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/message/msg_kex_dh.dart	第三方固定源码	嵌入依赖 msg_kex_dh.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/message/msg_kex_ecdh.dart	第三方固定源码	嵌入依赖 msg_kex_ecdh.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/message/msg_request.dart	第三方固定源码	嵌入依赖 msg_request.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/message/msg_service.dart	第三方固定源码	嵌入依赖 msg_service.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/message/msg_userauth.dart	第三方固定源码	嵌入依赖 msg_userauth.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/sftp/sftp_client.dart	第三方固定源码	SSH/SFTP 依赖边界 sftp_client.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/sftp/sftp_errors.dart	第三方固定源码	嵌入依赖 sftp_errors.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/sftp/sftp_file_attrs.dart	第三方固定源码	SSH/SFTP 依赖边界 sftp_file_attrs.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/sftp/sftp_file_open_mode.dart	第三方固定源码	SSH/SFTP 依赖边界 sftp_file_open_mode.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/sftp/sftp_name.dart	第三方固定源码	嵌入依赖 sftp_name.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/sftp/sftp_packet.dart	第三方固定源码	嵌入依赖 sftp_packet.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/sftp/sftp_packet_ext.dart	第三方固定源码	嵌入依赖 sftp_packet_ext.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/sftp/sftp_request_id.dart	第三方固定源码	嵌入依赖 sftp_request_id.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/sftp/sftp_status_code.dart	第三方固定源码	SSH/SFTP 依赖边界 sftp_status_code.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/sftp/sftp_statvfs.dart	第三方固定源码	嵌入依赖 sftp_statvfs.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/sftp/sftp_stream_io.dart	第三方固定源码	嵌入依赖 sftp_stream_io.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/socket/ssh_socket.dart	第三方固定源码	嵌入依赖 ssh_socket.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/socket/ssh_socket_io.dart	第三方固定源码	SSH/SFTP 依赖边界 ssh_socket_io.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/socket/ssh_socket_js.dart	第三方固定源码	嵌入依赖 ssh_socket_js.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/ssh_agent.dart	第三方固定源码	嵌入依赖 ssh_agent.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/ssh_agent_client.dart	第三方固定源码	嵌入依赖 ssh_agent_client.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/ssh_algorithm.dart	第三方固定源码	SSH/SFTP 依赖边界 ssh_algorithm.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/ssh_channel.dart	第三方固定源码	SSH/SFTP 依赖边界 ssh_channel.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/ssh_channel_id.dart	第三方固定源码	嵌入依赖 ssh_channel_id.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/ssh_client.dart	第三方固定源码	SSH/SFTP 依赖边界 ssh_client.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/ssh_client_testing.dart	第三方固定源码	嵌入依赖 ssh_client_testing.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/ssh_errors.dart	第三方固定源码	SSH/SFTP 依赖边界 ssh_errors.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/ssh_forward.dart	第三方固定源码	SSH/SFTP 依赖边界 ssh_forward.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/ssh_hostkey.dart	第三方固定源码	SSH/SFTP 依赖边界 ssh_hostkey.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/ssh_keepalive.dart	第三方固定源码	嵌入依赖 ssh_keepalive.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/ssh_kex.dart	第三方固定源码	SSH/SFTP 依赖边界 ssh_kex.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/ssh_kex_utils.dart	第三方固定源码	SSH/SFTP 依赖边界 ssh_kex_utils.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/ssh_key_pair.dart	第三方固定源码	SSH/SFTP 依赖边界 ssh_key_pair.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/ssh_packet.dart	第三方固定源码	嵌入依赖 ssh_packet.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/ssh_pem.dart	第三方固定源码	嵌入依赖 ssh_pem.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/ssh_session.dart	第三方固定源码	SSH/SFTP 依赖边界 ssh_session.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/ssh_signal.dart	第三方固定源码	嵌入依赖 ssh_signal.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/ssh_signer.dart	第三方固定源码	SSH/SFTP 依赖边界 ssh_signer.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/ssh_transport.dart	第三方固定源码	SSH/SFTP 依赖边界 ssh_transport.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/ssh_transport_testing.dart	第三方固定源码	嵌入依赖 ssh_transport_testing.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/ssh_userauth.dart	第三方固定源码	SSH/SFTP 依赖边界 ssh_userauth.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/utils/async_queue.dart	第三方固定源码	SSH/SFTP 依赖边界 async_queue.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/utils/bcrypt.dart	第三方固定源码	嵌入依赖 bcrypt.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/utils/bigint.dart	第三方固定源码	嵌入依赖 bigint.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/utils/chacha.dart	第三方固定源码	嵌入依赖 chacha.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/utils/chunk_buffer.dart	第三方固定源码	嵌入依赖 chunk_buffer.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/utils/cipher_ext.dart	第三方固定源码	嵌入依赖 cipher_ext.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/utils/compute.dart	第三方固定源码	嵌入依赖 compute.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/utils/compute_io.dart	第三方固定源码	嵌入依赖 compute_io.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/utils/compute_stub.dart	第三方固定源码	嵌入依赖 compute_stub.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/utils/int.dart	第三方固定源码	嵌入依赖 int.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/utils/list.dart	第三方固定源码	嵌入依赖 list.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/utils/stream.dart	第三方固定源码	嵌入依赖 stream.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/utils/string.dart	第三方固定源码	嵌入依赖 string.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/utils/truncated_hmac.dart	第三方固定源码	嵌入依赖 truncated_hmac.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/lib/src/utils/utf8.dart	第三方固定源码	嵌入依赖 utf8.dart	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+packages/dartssh2/pubspec.yaml	第三方固定源码	嵌入依赖 pubspec.yaml	THIRD_PARTY_REVIEWED	—	—	固定逐文件 SHA-256；按生产侧依赖与 SSH、PTY、SFTP 接口审查，保留原树
+pocketops/.gitignore	构建或平台配置	构建和私有文件排除	MECHANICALLY_CHECKED	—	—	路径、内容格式和相邻声明
+pocketops/android/app/build.gradle	构建或平台配置	Gradle 构建声明	FULLY_REVIEWED	—	—	插件、变体、依赖、Android 资源和 APK 核验边界
+pocketops/android/app/gradle.lockfile	证据台账或依赖锁	Gradle 运行图锁	MECHANICALLY_CHECKED	—	—	文件结构、用途、固定来源声明或变更范围
+pocketops/android/app/src/main/AndroidManifest.xml	构建或平台配置	组件、权限和分发标识	FULLY_REVIEWED	—	—	插件、变体、依赖、Android 资源和 APK 核验边界
+pocketops/android/app/src/main/kotlin/dev/pocketops/candidate/CommandLibraryStore.kt	Android Kotlin	受限命令历史持久化	FULLY_REVIEWED	—	—	语义走读、MethodChannel 与 Android 生命周期和资源边界
+pocketops/android/app/src/main/kotlin/dev/pocketops/candidate/CredentialVault.kt	Android Kotlin	设备锁、Keystore 与密文持久化	FULLY_REVIEWED	CI-08	已移除测试日志	认证、加密持久化、清理和授权状态调用链
+pocketops/android/app/src/main/kotlin/dev/pocketops/candidate/DownloadDocuments.kt	Android Kotlin	私有暂存与 SAF 新建发布	FULLY_REVIEWED	—	—	语义走读、MethodChannel 与 Android 生命周期和资源边界
+pocketops/android/app/src/main/kotlin/dev/pocketops/candidate/LocalProfiles.kt	Android Kotlin	原子配置及 SAF 交换	FULLY_REVIEWED	DATA-06	源码已修	目录授权、新建、追加、回读和 UI 回调
+pocketops/android/app/src/main/kotlin/dev/pocketops/candidate/MainActivity.kt	Android Kotlin	平台通道与生命周期	FULLY_REVIEWED	—	—	语义走读、MethodChannel 与 Android 生命周期和资源边界
+pocketops/android/app/src/main/res/mipmap-hdpi/ic_pocketops.png	Android 图标资源	维护者原稿及各密度 PNG	MECHANICALLY_CHECKED	—	—	已知路径 SHA-256 与 Android Manifest 资源引用
+pocketops/android/app/src/main/res/mipmap-mdpi/ic_pocketops.png	Android 图标资源	维护者原稿及各密度 PNG	MECHANICALLY_CHECKED	—	—	已知路径 SHA-256 与 Android Manifest 资源引用
+pocketops/android/app/src/main/res/mipmap-xhdpi/ic_pocketops.png	Android 图标资源	维护者原稿及各密度 PNG	MECHANICALLY_CHECKED	—	—	已知路径 SHA-256 与 Android Manifest 资源引用
+pocketops/android/app/src/main/res/mipmap-xxhdpi/ic_pocketops.png	Android 图标资源	维护者原稿及各密度 PNG	MECHANICALLY_CHECKED	—	—	已知路径 SHA-256 与 Android Manifest 资源引用
+pocketops/android/app/src/main/res/mipmap-xxxhdpi/ic_pocketops.png	Android 图标资源	维护者原稿及各密度 PNG	MECHANICALLY_CHECKED	—	—	已知路径 SHA-256 与 Android Manifest 资源引用
+pocketops/android/app/src/main/res/values/styles.xml	构建或平台配置	Android 启动主题	FULLY_REVIEWED	—	—	插件、变体、依赖、Android 资源和 APK 核验边界
+pocketops/android/app/src/main/res/xml/data_extraction_rules.xml	构建或平台配置	云端及设备传输备份边界	FULLY_REVIEWED	—	—	插件、变体、依赖、Android 资源和 APK 核验边界
+pocketops/android/artwork/launcher-icon.png	Android 图标资源	维护者原稿及各密度 PNG	MECHANICALLY_CHECKED	—	—	已知路径 SHA-256 与 Android Manifest 资源引用
+pocketops/android/build.gradle	构建或平台配置	Gradle 构建声明	FULLY_REVIEWED	—	—	插件、变体、依赖、Android 资源和 APK 核验边界
+pocketops/android/gradle.properties	构建或平台配置	Android、Kotlin 与运行参数	FULLY_REVIEWED	—	—	插件、变体、依赖、Android 资源和 APK 核验边界
+pocketops/android/gradle/wrapper/gradle-wrapper.properties	构建或平台配置	Gradle 分发版本与摘要	FULLY_REVIEWED	—	—	插件、变体、依赖、Android 资源和 APK 核验边界
+pocketops/android/settings.gradle	构建或平台配置	Gradle 插件及依赖仓库	FULLY_REVIEWED	—	—	插件、变体、依赖、Android 资源和 APK 核验边界
+pocketops/assets/legal/AGPL-3.0.txt	许可与归属	项目或第三方许可原文与通知	MECHANICALLY_CHECKED	—	—	原始通知路径、发布核验入口和归属范围
+pocketops/assets/legal/dartssh2-bcrypt-NOTICES.txt	许可与归属	项目或第三方许可原文与通知	MECHANICALLY_CHECKED	—	—	原始通知路径、发布核验入口和归属范围
+pocketops/assets/legal/material-icons-svg.APACHE-2.0.txt	许可与归属	固定 SVG 的 Apache-2.0 原文	MECHANICALLY_CHECKED	—	—	原始通知路径、发布核验入口和归属范围
+pocketops/ci/apk_evidence.py	CI 与发布脚本	读 APK 文件、许可证和依赖锁的共享工具	FULLY_REVIEWED	—	—	语义走读、调用链及静态语法
+pocketops/ci/archive-source.py	CI 与发布脚本	确定性源码归档和清单	FULLY_REVIEWED	—	—	语义走读、调用链及静态语法
+pocketops/ci/build-android.sh	CI 与发布脚本	锁定解析、依赖取证、编译变体与有界重试	FULLY_REVIEWED	—	—	语义走读、调用链及静态语法
+pocketops/ci/collect-source-evidence.py	CI 与发布脚本	收集锁定 Pub、Maven 和 Flutter 上游源码与许可证据	MECHANICALLY_CHECKED	—	—	关键输入输出、调用点及静态语法
+pocketops/ci/emulator-acceptance.py	自动化测试	模拟器 UI 驱动和设备测试	REMOVED_TEST_CODE	CI-08	已删除	删除差异、工作流和源文件引用检查
+pocketops/ci/emulator-smoke.sh	自动化测试	自动安装、冷启动与运行检查	REMOVED_TEST_CODE	CI-08	已删除	删除差异、工作流和源文件引用检查
+pocketops/ci/fetch-publication-history.sh	CI 与发布脚本	固定来源历史读取	FULLY_REVIEWED	—	—	语义走读、调用链及静态语法
+pocketops/ci/gradle-runtime-evidence.gradle	CI 与发布脚本	Maven 实际解析证据	FULLY_REVIEWED	—	—	语义走读、调用链及静态语法
+pocketops/ci/inventory.py	CI 与发布脚本	依赖图、Pub 和 Maven 许可及构建索引	MECHANICALLY_CHECKED	—	—	关键输入输出、调用点及静态语法
+pocketops/ci/legacy-exclusions.py	CI 与发布脚本	对照 APK、源码快照和清单核对 48 条历史排除记录	FULLY_REVIEWED	—	—	语义走读、调用链及静态语法
+pocketops/ci/material_icons.py	CI 与发布脚本	固定矢量原稿、生成路径与来源核验	FULLY_REVIEWED	—	—	语义走读、调用链及静态语法
+pocketops/ci/prepare-sshd.sh	自动化测试	测试专用的 OpenSSH 准备	REMOVED_TEST_CODE	CI-08	已删除	删除差异、工作流和源文件引用检查
+pocketops/ci/protect-artifact.sh	CI 与发布脚本	加密及验证保护环境间的制品交接	FULLY_REVIEWED	—	—	语义走读、调用链及静态语法
+pocketops/ci/publish-beta.py	CI 与发布脚本	核对加密交接中的报告、资产、标签和 GitHub 上传摘要	FULLY_REVIEWED	CI-08	门槛已接入	批准的 APK、人工证据和资产交接
+pocketops/ci/record-apk-inputs.py	CI 与发布脚本	归档签名前 APK 路径摘要与 Flutter 构建来源	FULLY_REVIEWED	—	—	语义走读、调用链及静态语法
+pocketops/ci/review-apk-closure.py	CI 与发布脚本	APK 真实文件闭包	MECHANICALLY_CHECKED	—	—	关键输入输出、调用点及静态语法
+pocketops/ci/review-release.py	CI 与发布脚本	对应源码、许可、组件和正式 APK 的审核	FULLY_REVIEWED	—	—	语义走读、调用链及静态语法
+pocketops/ci/review-security-evidence.py	CI 与发布脚本	人工证据与已审阅源码及正式 APK 负载绑定	FULLY_REVIEWED	CI-08	门槛已接入，真实证据待取得	审核记录格式、Git 祖先和源码树、正式包负载及发布调用
+pocketops/ci/review_apk_notice.py	CI 与发布脚本	Flutter 通知来源与固定归档摘要比对	FULLY_REVIEWED	REL-04	源码已修	来源可用性、摘要匹配和实际通知映射
+pocketops/ci/security-fixture.sh	自动化测试	隔离 SSH 测试夹具	REMOVED_TEST_CODE	CI-08	已删除	删除差异、工作流和源文件引用检查
+pocketops/ci/sign-android.sh	CI 与发布脚本	预览与正式签名边界	FULLY_REVIEWED	—	—	语义走读、调用链及静态语法
+pocketops/ci/source-bundle.sh	CI 与发布脚本	快照与对应源码组装	FULLY_REVIEWED	—	—	语义走读、调用链及静态语法
+pocketops/ci/source-check.py	CI 与发布脚本	独立 Git、敏感信息和嵌入源码政策	FULLY_REVIEWED	—	—	语义走读、调用链及静态语法
+pocketops/ci/source_acquisition.py	CI 与发布脚本	源码下载、锁定校验和归档成员检查	MECHANICALLY_CHECKED	—	—	关键输入输出、调用点及静态语法
+pocketops/ci/ssh_security_test.dart	自动化测试	合成认证、审批、独立通道测试	REMOVED_TEST_CODE	CI-08	已删除	删除差异、工作流和源文件引用检查
+pocketops/ci/toolchain.sh	CI 与发布脚本	固定 SDK、Gradle 和 runner	FULLY_REVIEWED	—	—	语义走读、调用链及静态语法
+pocketops/ci/verify-apk.py	CI 与发布脚本	检查 Manifest、签名、ABI、ELF、ZIP、APK 和负载摘要	FULLY_REVIEWED	—	—	语义走读、调用链及静态语法
+pocketops/lib/commands/command_assistant_page.dart	应用 Dart	模板、草稿、补全和审批界面	FULLY_REVIEWED	UI-01	源码已优化	离线模板、草稿、风险审批、提交和结果
+pocketops/lib/commands/command_catalog.dart	应用 Dart	离线模板	FULLY_REVIEWED	—	—	语义走读、生产入口、状态归属和上下游调用
+pocketops/lib/commands/command_library.dart	应用 Dart	内置历史与收藏	FULLY_REVIEWED	—	—	语义走读、生产入口、状态归属和上下游调用
+pocketops/lib/files/file_browser_page.dart	应用 Dart	目录、文件和下载界面	FULLY_REVIEWED	UI-01	源码已优化	列表、预览、下载、取消和错误反馈
+pocketops/lib/files/read_only_files.dart	应用 Dart	文件项限额、传输和取消	FULLY_REVIEWED	—	—	语义走读、生产入口、状态归属和上下游调用
+pocketops/lib/main.dart	应用 Dart	应用初始化与本地化	FULLY_REVIEWED	—	—	语义走读、生产入口、状态归属和上下游调用
+pocketops/lib/management/management_page.dart	应用 Dart	Linux、容器与监控面板	FULLY_REVIEWED	—	—	语义走读、生产入口、状态归属和上下游调用
+pocketops/lib/management/system_sample.dart	应用 Dart	快照数值和差分	FULLY_REVIEWED	—	—	语义走读、生产入口、状态归属和上下游调用
+pocketops/lib/platform/credential_vault.dart	应用 Dart	凭据平台桥	FULLY_REVIEWED	—	—	语义走读、生产入口、状态归属和上下游调用
+pocketops/lib/profiles/profile_store.dart	应用 Dart	主机、信任、事务和配置交换	FULLY_REVIEWED	—	—	语义走读、生产入口、状态归属和上下游调用
+pocketops/lib/ssh/bash_completion.dart	应用 Dart	固定脚本、stdin 协议和时效	FULLY_REVIEWED	—	—	语义走读、生产入口、状态归属和上下游调用
+pocketops/lib/ssh/command_approval.dart	应用 Dart	冻结意图、审批和结果	FULLY_REVIEWED	—	—	语义走读、生产入口、状态归属和上下游调用
+pocketops/lib/ssh/management_probe.dart	应用 Dart	固定只读管理查询	FULLY_REVIEWED	—	—	语义走读、生产入口、状态归属和上下游调用
+pocketops/lib/ssh/read_only_sftp.dart	应用 Dart	SFTP 文件类型、协议及读取	FULLY_REVIEWED	—	—	语义走读、生产入口、状态归属和上下游调用
+pocketops/lib/ssh/workspace.dart	应用 Dart	逐跳鉴权、连接代际、通道所有权	FULLY_REVIEWED	—	—	语义走读、生产入口、状态归属和上下游调用
+pocketops/lib/terminal/terminal_page.dart	应用 Dart	PTY、焦点、输入和渲染	FULLY_REVIEWED	APP-11	源码已修	PTY 身份、输入、焦点与剪贴板回包入口
+pocketops/lib/ui/candidate_home.dart	应用 Dart	连接、导航、诊断和本地操作入口	FULLY_REVIEWED	UI-01	源码已优化	导航、SSH 工作区、配置导入导出和诊断
+pocketops/lib/ui/profile_dialogs.dart	应用 Dart	编辑、导入导出和主机信任界面	FULLY_REVIEWED	—	—	语义走读、生产入口、状态归属和上下游调用
+pocketops/lib/ui/workspace_components.dart	应用 Dart	通用面板、提示和空状态组件	FULLY_REVIEWED	—	—	语义走读、生产入口、状态归属和上下游调用
+pocketops/lib/ui/workspace_icon.dart	应用 Dart	workspace_icon.dart	FULLY_REVIEWED	BUILD-01	源码已修	绘制、图标主题与原始矢量调用
+pocketops/lib/ui/workspace_icon_paths.dart	生成源码	由固定 SVG 生成的 Dart 路径	GENERATED	—	—	原始 SVG、生成器及渲染接口
+pocketops/lib/ui/workspace_theme.dart	应用 Dart	明暗配色、导航和输入框主题	FULLY_REVIEWED	BUILD-01	源码已修	Dart 格式、明暗主题与主组件入口
+pocketops/pubspec.lock	证据台账或依赖锁	固定 Pub 依赖	FULLY_REVIEWED	CI-08	已移除六个测试依赖	GitHub 48699306553 工件，保留节点版本和校验值无变更
+pocketops/pubspec.yaml	构建或平台配置	依赖、版本和资产声明	FULLY_REVIEWED	CI-08	已移除测试直接依赖	用途与锁的交叉核对
+pocketops/third_party/material_icons/add.svg	第三方固定图标	Material SVG 或对应来源固定清单	THIRD_PARTY_REVIEWED	—	—	固定 SVG 路径、版权和摘要；生成器与 APK 许可入口
+pocketops/third_party/material_icons/alt_route.svg	第三方固定图标	Material SVG 或对应来源固定清单	THIRD_PARTY_REVIEWED	—	—	固定 SVG 路径、版权和摘要；生成器与 APK 许可入口
+pocketops/third_party/material_icons/arrow_back.svg	第三方固定图标	Material SVG 或对应来源固定清单	THIRD_PARTY_REVIEWED	—	—	固定 SVG 路径、版权和摘要；生成器与 APK 许可入口
+pocketops/third_party/material_icons/arrow_drop_down.svg	第三方固定图标	Material SVG 或对应来源固定清单	THIRD_PARTY_REVIEWED	—	—	固定 SVG 路径、版权和摘要；生成器与 APK 许可入口
+pocketops/third_party/material_icons/check_circle_outline.svg	第三方固定图标	Material SVG 或对应来源固定清单	THIRD_PARTY_REVIEWED	—	—	固定 SVG 路径、版权和摘要；生成器与 APK 许可入口
+pocketops/third_party/material_icons/clear.svg	第三方固定图标	Material SVG 或对应来源固定清单	THIRD_PARTY_REVIEWED	—	—	固定 SVG 路径、版权和摘要；生成器与 APK 许可入口
+pocketops/third_party/material_icons/close.svg	第三方固定图标	Material SVG 或对应来源固定清单	THIRD_PARTY_REVIEWED	—	—	固定 SVG 路径、版权和摘要；生成器与 APK 许可入口
+pocketops/third_party/material_icons/code.svg	第三方固定图标	Material SVG 或对应来源固定清单	THIRD_PARTY_REVIEWED	—	—	固定 SVG 路径、版权和摘要；生成器与 APK 许可入口
+pocketops/third_party/material_icons/description_outlined.svg	第三方固定图标	Material SVG 或对应来源固定清单	THIRD_PARTY_REVIEWED	—	—	固定 SVG 路径、版权和摘要；生成器与 APK 许可入口
+pocketops/third_party/material_icons/dns.svg	第三方固定图标	Material SVG 或对应来源固定清单	THIRD_PARTY_REVIEWED	—	—	固定 SVG 路径、版权和摘要；生成器与 APK 许可入口
+pocketops/third_party/material_icons/dns_outlined.svg	第三方固定图标	Material SVG 或对应来源固定清单	THIRD_PARTY_REVIEWED	—	—	固定 SVG 路径、版权和摘要；生成器与 APK 许可入口
+pocketops/third_party/material_icons/download_outlined.svg	第三方固定图标	Material SVG 或对应来源固定清单	THIRD_PARTY_REVIEWED	—	—	固定 SVG 路径、版权和摘要；生成器与 APK 许可入口
+pocketops/third_party/material_icons/error_outline.svg	第三方固定图标	Material SVG 或对应来源固定清单	THIRD_PARTY_REVIEWED	—	—	固定 SVG 路径、版权和摘要；生成器与 APK 许可入口
+pocketops/third_party/material_icons/expand_more.svg	第三方固定图标	Material SVG 或对应来源固定清单	THIRD_PARTY_REVIEWED	—	—	固定 SVG 路径、版权和摘要；生成器与 APK 许可入口
+pocketops/third_party/material_icons/fact_check_outlined.svg	第三方固定图标	Material SVG 或对应来源固定清单	THIRD_PARTY_REVIEWED	—	—	固定 SVG 路径、版权和摘要；生成器与 APK 许可入口
+pocketops/third_party/material_icons/file_open_outlined.svg	第三方固定图标	Material SVG 或对应来源固定清单	THIRD_PARTY_REVIEWED	—	—	固定 SVG 路径、版权和摘要；生成器与 APK 许可入口
+pocketops/third_party/material_icons/flag_outlined.svg	第三方固定图标	Material SVG 或对应来源固定清单	THIRD_PARTY_REVIEWED	—	—	固定 SVG 路径、版权和摘要；生成器与 APK 许可入口
+pocketops/third_party/material_icons/folder.svg	第三方固定图标	Material SVG 或对应来源固定清单	THIRD_PARTY_REVIEWED	—	—	固定 SVG 路径、版权和摘要；生成器与 APK 许可入口
+pocketops/third_party/material_icons/folder_open.svg	第三方固定图标	Material SVG 或对应来源固定清单	THIRD_PARTY_REVIEWED	—	—	固定 SVG 路径、版权和摘要；生成器与 APK 许可入口
+pocketops/third_party/material_icons/folder_outlined.svg	第三方固定图标	Material SVG 或对应来源固定清单	THIRD_PARTY_REVIEWED	—	—	固定 SVG 路径、版权和摘要；生成器与 APK 许可入口
+pocketops/third_party/material_icons/gpp_maybe_outlined.svg	第三方固定图标	Material SVG 或对应来源固定清单	THIRD_PARTY_REVIEWED	—	—	固定 SVG 路径、版权和摘要；生成器与 APK 许可入口
+pocketops/third_party/material_icons/history.svg	第三方固定图标	Material SVG 或对应来源固定清单	THIRD_PARTY_REVIEWED	—	—	固定 SVG 路径、版权和摘要；生成器与 APK 许可入口
+pocketops/third_party/material_icons/info_outline.svg	第三方固定图标	Material SVG 或对应来源固定清单	THIRD_PARTY_REVIEWED	—	—	固定 SVG 路径、版权和摘要；生成器与 APK 许可入口
+pocketops/third_party/material_icons/insert_drive_file_outlined.svg	第三方固定图标	Material SVG 或对应来源固定清单	THIRD_PARTY_REVIEWED	—	—	固定 SVG 路径、版权和摘要；生成器与 APK 许可入口
+pocketops/third_party/material_icons/link.svg	第三方固定图标	Material SVG 或对应来源固定清单	THIRD_PARTY_REVIEWED	—	—	固定 SVG 路径、版权和摘要；生成器与 APK 许可入口
+pocketops/third_party/material_icons/link_off.svg	第三方固定图标	Material SVG 或对应来源固定清单	THIRD_PARTY_REVIEWED	—	—	固定 SVG 路径、版权和摘要；生成器与 APK 许可入口
+pocketops/third_party/material_icons/menu.svg	第三方固定图标	Material SVG 或对应来源固定清单	THIRD_PARTY_REVIEWED	—	—	固定 SVG 路径、版权和摘要；生成器与 APK 许可入口
+pocketops/third_party/material_icons/menu_book_outlined.svg	第三方固定图标	Material SVG 或对应来源固定清单	THIRD_PARTY_REVIEWED	—	—	固定 SVG 路径、版权和摘要；生成器与 APK 许可入口
+pocketops/third_party/material_icons/monitor_heart.svg	第三方固定图标	Material SVG 或对应来源固定清单	THIRD_PARTY_REVIEWED	—	—	固定 SVG 路径、版权和摘要；生成器与 APK 许可入口
+pocketops/third_party/material_icons/monitor_heart_outlined.svg	第三方固定图标	Material SVG 或对应来源固定清单	THIRD_PARTY_REVIEWED	—	—	固定 SVG 路径、版权和摘要；生成器与 APK 许可入口
+pocketops/third_party/material_icons/more_horiz.svg	第三方固定图标	Material SVG 或对应来源固定清单	THIRD_PARTY_REVIEWED	—	—	固定 SVG 路径、版权和摘要；生成器与 APK 许可入口
+pocketops/third_party/material_icons/more_vert.svg	第三方固定图标	Material SVG 或对应来源固定清单	THIRD_PARTY_REVIEWED	—	—	固定 SVG 路径、版权和摘要；生成器与 APK 许可入口
+pocketops/third_party/material_icons/paste.svg	第三方固定图标	Material SVG 或对应来源固定清单	THIRD_PARTY_REVIEWED	—	—	固定 SVG 路径、版权和摘要；生成器与 APK 许可入口
+pocketops/third_party/material_icons/refresh.svg	第三方固定图标	Material SVG 或对应来源固定清单	THIRD_PARTY_REVIEWED	—	—	固定 SVG 路径、版权和摘要；生成器与 APK 许可入口
+pocketops/third_party/material_icons/save_alt.svg	第三方固定图标	Material SVG 或对应来源固定清单	THIRD_PARTY_REVIEWED	—	—	固定 SVG 路径、版权和摘要；生成器与 APK 许可入口
+pocketops/third_party/material_icons/search.svg	第三方固定图标	Material SVG 或对应来源固定清单	THIRD_PARTY_REVIEWED	—	—	固定 SVG 路径、版权和摘要；生成器与 APK 许可入口
+pocketops/third_party/material_icons/sources.json	第三方固定图标	Material SVG 或对应来源固定清单	THIRD_PARTY_REVIEWED	—	—	固定 SVG 路径、版权和摘要；生成器与 APK 许可入口
+pocketops/third_party/material_icons/star.svg	第三方固定图标	Material SVG 或对应来源固定清单	THIRD_PARTY_REVIEWED	—	—	固定 SVG 路径、版权和摘要；生成器与 APK 许可入口
+pocketops/third_party/material_icons/star_border.svg	第三方固定图标	Material SVG 或对应来源固定清单	THIRD_PARTY_REVIEWED	—	—	固定 SVG 路径、版权和摘要；生成器与 APK 许可入口
+pocketops/third_party/material_icons/terminal.svg	第三方固定图标	Material SVG 或对应来源固定清单	THIRD_PARTY_REVIEWED	—	—	固定 SVG 路径、版权和摘要；生成器与 APK 许可入口
+pocketops/third_party/material_icons/terminal_outlined.svg	第三方固定图标	Material SVG 或对应来源固定清单	THIRD_PARTY_REVIEWED	—	—	固定 SVG 路径、版权和摘要；生成器与 APK 许可入口
+pocketops/third_party/material_icons/visibility.svg	第三方固定图标	Material SVG 或对应来源固定清单	THIRD_PARTY_REVIEWED	—	—	固定 SVG 路径、版权和摘要；生成器与 APK 许可入口
+pocketops/third_party/material_icons/visibility_off.svg	第三方固定图标	Material SVG 或对应来源固定清单	THIRD_PARTY_REVIEWED	—	—	固定 SVG 路径、版权和摘要；生成器与 APK 许可入口
+pocketops/third_party/material_icons/warning_amber_rounded.svg	第三方固定图标	Material SVG 或对应来源固定清单	THIRD_PARTY_REVIEWED	—	—	固定 SVG 路径、版权和摘要；生成器与 APK 许可入口

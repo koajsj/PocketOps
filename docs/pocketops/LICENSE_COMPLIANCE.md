@@ -15,11 +15,11 @@ PocketOps 的组合应用采用 GNU AGPL-3.0。[原文](../../LICENSE)、[上游
 
 [逐项处置矩阵](legacy-license-dispositions.csv)保留原 assessment 清单的顺序、固定版本或 commit、来源路径与重复条目。计数为 1 条 Gitlink、2 条 Dart path、18 条 Cargo manifest、19 条 Cargo path 与 8 条 npm，全部 **EXCLUDED**。逐项排除以独立根快照、实际依赖入口和构建声明为依据。这些组件原许可证或所有权仍保留 NEEDS_EVIDENCE。矩阵中的 EXCLUDED 表示未纳入当前源码和静态依赖声明；实际 APK 仍需复核。
 
-[二进制溯源](BINARY_PROVENANCE.md)的两枚 ELF 来自资产清单，独立于上述 48 条。除了排除 PRoot，还移除了与 Android 闭包无关的上游字体/图标/图片、平台二进制、网站、Agent、Monitor、桌面目录和对应脚本。当前应用图标为 [PocketOps 原创矢量资源](../../pocketops/android/app/src/main/res/drawable/ic_pocketops.xml)。
+[二进制溯源](BINARY_PROVENANCE.md)的两枚 ELF 来自资产清单，独立于上述 48 条。除了排除 PRoot，还移除了与 Android 闭包无关的上游字体/图标/图片、平台二进制、网站、Agent、Monitor、桌面目录和对应脚本。当前应用图标为 [维护者提供的启动图稿](../../pocketops/android/artwork/launcher-icon.png)，缩放和对应源码记录见[启动图标](SOURCE_BUNDLE.md#android-启动图标)。
 
-## 首次远端 Pub 审查
+## 历史 Pub 解析与当前依赖
 
-[解析工件](https://github.com/koajsj/PocketOps/actions/runs/48480524318)显示 34 个主依赖可达包，加 6 个仅开发包。后者是 flutter_test、fake_async、leak_tracker、leak_tracker_flutter_testing、leak_tracker_testing 和 vm_service。quiver 经 matcher 引入的包须以实际依赖图与 APK 核对。组件名称或锁中的 transitive 标记不能推断 APK 纳入。
+[解析工件](https://github.com/koajsj/PocketOps/actions/runs/48480524318)显示 34 个主依赖可达包，加 6 个仅开发包。后者是 flutter_test、fake_async、leak_tracker、leak_tracker_flutter_testing、leak_tracker_testing 和 vm_service。quiver 经 matcher 引入的包须以实际依赖图与 APK 核对。组件名称或锁中的 transitive 标记不能推断 APK 纳入。 当前锁已按 GitHub 托管解析剔除这六项专用测试依赖，其余版本和摘要保持一致。 [锁文件生成记录](https://github.com/koajsj/PocketOps/actions/runs/48699306553)
 
 [前端改动后的分支 CI](https://github.com/koajsj/PocketOps/actions/runs/48499305017) 留存的 Maven 报告在两个变体均记录了 48 个解析组件和 46 个二进制制品。联合图含 51 个组件，其中 3 个 Flutter 工件按变体替换。旧提取范围内两个变体均未采到内嵌通知，结论保留为缺证。新的采集范围深入 AAR 中的 `classes.jar` 与附带 JAR，并保留源 JAR 和 POM 的证据与待核对项。
 

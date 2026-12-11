@@ -16,9 +16,9 @@
 
 重新连接可能与上一代尚在完成的原子信任时间戳写入重叠。此时新连接报告本地存储错误并结束，不把存储并发错误泄漏到界面调用，也不重用上一代连接。写入只更新时间戳，不改变信任修订。
 
-## 远端安全验证门槛
+## 人工安全验收
 
-当前 `SshWorkspace` 使用 Flutter 平台通道读取配置和请求 Android 原生 Keystore 解密。GitHub Linux runner 本身无法运行这一原生入口，也不能从界面报错推断解密或 SSH 用户认证次数。两跳回归需在隔离的 Android 运行环境中接入真实工作区、以合成凭据和仅回环监听的 SSH 端点分别计数原生解密入口及每跳认证入口，并覆盖未知与变更指纹、取消、信任替换、正常认证和通道关闭。系统锁屏授权和硬件 Keystore 行为还需单独的设备验收。分支 CI 已用生产 Dart SSH 调用和真实 OpenSSH 计数验证首跳和目标的未知、变更，以及信任、取消和独立通道共 12 项。Android API 36 托管模拟器已验证直连未知公钥零原生解密、零服务端认证，以及系统授权后仅一次密码认证成功。Android 原生 Keystore 的完整两跳和物理硬件场景仍待验证。 [两跳隔离 CI](https://github.com/koajsj/PocketOps/actions/runs/48519264225) · [设备验收矩阵](acceptance-matrix.md)
+`SshWorkspace` 通过 Flutter 平台通道请求 Android 原生 Keystore 解密。独立审核人应在隔离设备上按手工矩阵核对直连和逐跳信任、认证顺序、取消及整链回收，并记录与候选 APK 相符的脱敏证据。历史运行记录仅适用于对应 SHA。 [设备验收矩阵](acceptance-matrix.md) · [历史运行](https://github.com/koajsj/PocketOps/actions/runs/48519264225)
 
 ## 发布冲刺修订（2026-12-10）
 

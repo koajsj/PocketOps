@@ -16,7 +16,8 @@ ThemeData workspaceTheme(Brightness brightness) {
           const WorkspaceIcon(WorkspaceGlyph.arrowBack),
       closeButtonIconBuilder: (_) => const WorkspaceIcon(WorkspaceGlyph.close),
       drawerButtonIconBuilder: (_) => const WorkspaceIcon(WorkspaceGlyph.menu),
-      endDrawerButtonIconBuilder: (_) => const WorkspaceIcon(WorkspaceGlyph.menu),
+      endDrawerButtonIconBuilder: (_) =>
+          const WorkspaceIcon(WorkspaceGlyph.menu),
     ),
     appBarTheme: AppBarThemeData(
       backgroundColor: colors.surface,

@@ -11,7 +11,7 @@
 
 ## 本机边界
 
-本机操作限源码和 Git 静态检查。Pub、Gradle、Dart 分析、APK、模拟器及运行安全验收使用 GitHub 托管 runner。独立发布快照只归档选定 Git 提交。
+本机操作限源码和 Git 静态检查。依赖解析、Dart 分析、Gradle 与 APK 生成只在 GitHub 托管 runner 上执行。真机行为独立人工验收。独立发布快照只归档选定 Git 提交。
 
 ## GitHub-hosted 固定环境
 
