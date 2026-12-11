@@ -103,9 +103,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
-      POCKETOPS_OUTPUT: ${{ runner.temp }}/pocketops-android
       POCKETOPS_BETA_REHEARSAL: 'true'
     steps:
+      - name: Set audit output directory
+        run: echo "POCKETOPS_OUTPUT=$RUNNER_TEMP/pocketops-android" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
