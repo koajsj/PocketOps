@@ -11,6 +11,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from zipfile import ZIP_STORED, ZipFile
 
+from apk_evidence import apk_entries, payload_sha256, signature_entry
 from material_icons import ICON_LICENSE
 
 
@@ -162,6 +163,7 @@ def verify(apk, version, code, report_dir, build_mode):
             checked(f"lib/{abi}/libflutter.so" in names, f"Missing engine for {abi}")
             if not debug:
                 checked(f"lib/{abi}/libapp.so" in names, f"Missing AOT library for {abi}")
+    payload = {name: value for name, value in apk_entries(apk).items() if not signature_entry(name)}
     (report_dir / f"{apk.stem}.signature.txt").write_text(signature)
     (report_dir / f"{apk.stem}.flutter-notices.txt").write_bytes(bundled_notices)
     (report_dir / f"{apk.stem}.json").write_text(json.dumps({
@@ -172,6 +174,7 @@ def verify(apk, version, code, report_dir, build_mode):
         "legalAndFontAssets": assets,
         "flutterNoticesSha256": hashlib.sha256(bundled_notices).hexdigest(),
         "apkSha256": hashlib.sha256(apk.read_bytes()).hexdigest(),
+        "payloadSha256": payload_sha256(payload),
         "alignmentCheckBytes": 16384,
     }, indent=2) + "\n")
     print(f"Verified {apk.name} and {len(libs)} native libraries")

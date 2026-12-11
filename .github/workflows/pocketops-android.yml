@@ -113,23 +113,7 @@ jobs:
       - run: bash pocketops/ci/toolchain.sh flutter
       - name: Resolve Flutter inputs
         id: pub
-        working-directory: pocketops
-        run: |
-          git ls-files --error-unmatch pubspec.lock >/dev/null
-          flutter pub get
-          git diff --binary -- pubspec.lock > "$RUNNER_TEMP/pocketops-pub-lock.patch"
-          if [[ -s "$RUNNER_TEMP/pocketops-pub-lock.patch" ]]; then
-            echo 'lock_patch=true' >> "$GITHUB_OUTPUT"
-            exit 1
-          fi
-          flutter pub get --enforce-lockfile
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: ${{ !cancelled() && steps.pub.outputs.lock_patch == 'true' }}
-        with:
-          name: pocketops-pub-lock-patch-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/pocketops-pub-lock.patch
-          if-no-files-found: error
-          retention-days: 7
+        run: bash pocketops/ci/build-android.sh resolve
       - name: Analyze Dart against the resolved lock
         working-directory: pocketops
         run: dart analyze --fatal-infos lib
