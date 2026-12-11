@@ -8,7 +8,7 @@ case "$mode" in
   evidence)
     : "${RUNNER_TEMP:?A GitHub-hosted runner is required}"
     [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_OS:-}" == Linux ]]
-    [[ "$GITHUB_REF" == refs/heads/main || "$GITHUB_REF_TYPE" == tag ]]
+    [[ "$GITHUB_REF" == refs/heads/main ]]
     exec python3 pocketops/ci/collect-source-evidence.py "$audit" "$destination"
     ;;
   snapshot) root=pocketops-source-snapshot ;;
@@ -23,7 +23,9 @@ case "$mode" in
     report=$4
     apk="$audit/$(basename "$report" .json).apk"
     [[ "$(jq -er '.commit' "$audit/build-metadata.json")" == "$REVIEWED_COMMIT" ]]
+    [[ "$(jq -er '.signature' "$report")" == RELEASE-KEY-SIGNED ]]
     [[ "$(jq -er '.apkSha256' "$report")" == "$(sha256sum "$apk" | cut -d ' ' -f1)" ]]
+    python3 pocketops/ci/review-security-evidence.py "$apk"
     audit=$(realpath "$audit")
     report=$(realpath "$report")
     release_evidence=$(dirname "$report")
@@ -56,6 +58,7 @@ fi
     cp "$report" build-evidence/apk-report.json
     cp "$release_evidence"/{apk-closure.json,sbom-apk.cdx.json} build-evidence/
     printf '%s\n' "$GITHUB_REF_NAME" > build-evidence/release-tag.txt
+    cp docs/pocketops/release/security-review.json build-evidence/
     PYTHONDONTWRITEBYTECODE=1 python3 pocketops/ci/review-release.py "$audit"
   fi
   printf '%s\n' "$revision" > SOURCE_REVISION

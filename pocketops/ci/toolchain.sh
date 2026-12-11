@@ -6,24 +6,29 @@ set -euo pipefail
 [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_OS:-}" == Linux && "${RUNNER_ARCH:-}" == X64 ]]
 flutter_hash=4ad17fc8462fbcef2ba19ff4a78c0a16b7147fde1add8578e267ea62cdb92678
 gradle_hash=46ac66d47f30f3dacfdf306e0b714a91a34fb94a22ba0a744b280933f47bc0cf
-export PUB_CACHE="$RUNNER_TEMP/pocketops-pub"
-echo "PUB_CACHE=$PUB_CACHE" >> "$GITHUB_ENV"
+downloads="$RUNNER_TEMP/pocketops-sdk-downloads"
+mkdir -p "$downloads"
 
 download() {
   local url=$1 digest=$2 file=$3
-  curl --fail --silent --show-error --location --retry 3 --proto '=https' \
-    "$url" --output "$file"
-  printf '%s  %s\n' "$digest" "$file" | sha256sum --check -
+  if [[ ! -f "$file" ]]; then
+    # curl honors Retry-After on transient HTTP errors. Bound retries and request time.
+    curl --fail --silent --show-error --location --retry 2 --retry-max-time 120 \
+      --connect-timeout 20 --max-time 600 --proto '=https' --proto-redir '=https' \
+      "$url" --output "$file.part"
+    printf '%s  %s\n' "$digest" "$file.part" | sha256sum --check -
+    mv -- "$file.part" "$file"
+  else
+    printf '%s  %s\n' "$digest" "$file" | sha256sum --check -
+  fi
 }
 
 case "$1" in
   flutter)
-    sha256sum --strict --check docs/pocketops/dartssh2-source.sha256
-    archive="$RUNNER_TEMP/pocketops-flutter.tar.xz"
+    archive="$downloads/flutter_linux_3.50.1-stable.tar.xz"
     download https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_3.50.1-stable.tar.xz \
       "$flutter_hash" "$archive"
     tar -xJf "$archive" -C "$RUNNER_TEMP"
-    rm -- "$archive"
     sdk="$RUNNER_TEMP/flutter"
     test "$(git -C "$sdk" rev-parse HEAD)" = ae9b586f34a8443573f82ef57c3bf914a908cbf7
     "$sdk/bin/flutter" --version --machine | jq -e '
@@ -35,21 +40,26 @@ case "$1" in
     gradle="$RUNNER_TEMP/gradle-9.8.0/bin/gradle"
     sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
     "$sdkmanager" 'platforms;android-37.0' 'build-tools;36.1.0' 'ndk;28.2.13676358'
-    archive="$RUNNER_TEMP/pocketops-gradle.zip"
-    download https://services.gradle.org/distributions/gradle-9.8.0-all.zip "$gradle_hash" "$archive"
-    test "$(sed -n 's/^distributionSha256Sum=//p' pocketops/android/gradle/wrapper/gradle-wrapper.properties)" = "$gradle_hash"
+    archive="$downloads/gradle-9.8.0-all.zip"
+    url=https://services.gradle.org/distributions/gradle-9.8.0-all.zip
+    properties=pocketops/android/gradle/wrapper/gradle-wrapper.properties
+    grep -Fxq 'distributionUrl=https\://services.gradle.org/distributions/gradle-9.8.0-all.zip' "$properties"
+    grep -Fxq "distributionSha256Sum=$gradle_hash" "$properties"
+    download "$url" "$gradle_hash" "$archive"
     unzip -q "$archive" -d "$RUNNER_TEMP"
-    rm -- "$archive"
     mkdir -p "$RUNNER_TEMP/pocketops-wrapper"
     printf "rootProject.name = 'pocketops-wrapper'\n" > "$RUNNER_TEMP/pocketops-wrapper/settings.gradle"
     "$gradle" --no-daemon -p "$RUNNER_TEMP/pocketops-wrapper" wrapper --gradle-version 9.8.0 \
       --distribution-type all --gradle-distribution-sha256-sum "$gradle_hash"
     cp "$RUNNER_TEMP/pocketops-wrapper/gradlew" pocketops/android/
     cp "$RUNNER_TEMP/pocketops-wrapper/gradle/wrapper/gradle-wrapper.jar" pocketops/android/gradle/wrapper/
+    # The pinned Wrapper's PathAssembler uses the base-36 MD5 of the distribution URL.
+    # Give it the verified ZIP so it can install and verify the same bytes without downloading twice.
+    wrapper_dist="${GRADLE_USER_HOME:-$HOME/.gradle}/wrapper/dists/gradle-9.8.0-all/619e6l8zt76uzaekhqdol0b60"
+    mkdir -p "$wrapper_dist"
+    cp --reflink=auto "$archive" "$wrapper_dist/gradle-9.8.0-all.zip"
+    rm -rf -- "$RUNNER_TEMP/gradle-9.8.0" "$RUNNER_TEMP/pocketops-wrapper"
     printf 'sdk.dir=%s\nflutter.sdk=%s\n' "$ANDROID_HOME" "$POCKETOPS_FLUTTER" > pocketops/android/local.properties
-    ;;
-  verify)
-    "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'build-tools;36.1.0'
     ;;
   *) exit 2 ;;
 esac

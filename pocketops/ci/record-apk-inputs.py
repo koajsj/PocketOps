@@ -5,13 +5,15 @@ import shutil
 import sys
 from pathlib import Path
 
-from apk_evidence import (FLUTTER_SHADER_INPUTS, apk_entries, file_sha256,
+from apk_evidence import (FLUTTER_SHADER_INPUTS, apk_entries, file_sha256, require_unsigned_apk,
                           package_root, pub_lock, read_json, source_file, write_json)
 
 from material_icons import icon_source_receipt
 
-mode, artifact, destination = sys.argv[1:]
+artifact, destination = sys.argv[1:]
+mode = "release"
 apk = Path(artifact)
+require_unsigned_apk(apk)
 out = Path(destination)
 flutter = Path(os.environ["POCKETOPS_FLUTTER"])
 android = Path(os.environ["ANDROID_HOME"])
@@ -54,7 +56,7 @@ sdk_metadata = [source_file(path, android) for path in (
     android / "platforms/android-37.0/source.properties",
     android / "build-tools/36.1.0/source.properties",
     android / "ndk/28.2.13676358/source.properties",
-) if path.is_file()]
+)]
 native_triples = {"arm64-v8a": "aarch64-linux-android", "x86_64": "x86_64-linux-android"}
 sysroot = android / "ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib"
 platform_libraries = {
@@ -63,10 +65,10 @@ platform_libraries = {
 }
 
 mapping = Path(f"pocketops/build/app/outputs/mapping/{mode}/mapping.txt")
-mapping_sha = None
-if mapping.is_file():
-    shutil.copyfile(mapping, out / f"{mode}-r8-mapping.txt")
-    mapping_sha = file_sha256(mapping)
+if not mapping.is_file() or not mapping.stat().st_size:
+    raise SystemExit("Release R8 mapping is missing or empty")
+shutil.copyfile(mapping, out / "release-r8-mapping.txt")
+mapping_sha = file_sha256(mapping)
 write_json(out / f"{mode}-apk-build-inputs.json", {
     "mode": mode, "apkSha256BeforeSigning": file_sha256(apk), "entries": apk_entries(apk),
     "materialIcons": icon_source_receipt(),

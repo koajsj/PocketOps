@@ -93,16 +93,15 @@ def observe_input(label, revision, url, *, source_archive=False):
 
 
 maven = {}
-for variant in ("debug", "release"):
-    graph = json.loads((audit / f"{variant}-maven-evidence.json").read_text(encoding="utf-8"))
-    repositories = [item["url"] for item in graph["repositoryCandidates"] if item["url"].startswith("https://")]
-    for module in graph["modules"]:
-        group = module["group"]
-        owned = ("https://dl.google.com/dl/android/maven2"
-                 if group.startswith(("androidx.", "com.android.", "com.google.android.")) else
-                 "https://repo.maven.apache.org/maven2")
-        ordered = sorted(repositories, key=lambda url: (url.rstrip("/") != owned, url))
-        maven[module["ref"]] = {**module, "repositories": ordered}
+graph = json.loads((audit / "release-maven-evidence.json").read_text(encoding="utf-8"))
+repositories = [item["url"] for item in graph["repositoryCandidates"] if item["url"].startswith("https://")]
+for module in graph["modules"]:
+    group = module["group"]
+    owned = ("https://dl.google.com/dl/android/maven2"
+             if group.startswith(("androidx.", "com.android.", "com.google.android.")) else
+             "https://repo.maven.apache.org/maven2")
+    ordered = sorted(repositories, key=lambda url: (url.rstrip("/") != owned, url))
+    maven[module["ref"]] = {**module, "repositories": ordered}
 
 framework = metadata["flutterFrameworkRevision"]
 engine = metadata["flutterEngineRevision"]

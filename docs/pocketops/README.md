@@ -12,6 +12,7 @@
 - [Linux 与容器管理](linux-docker.md)
 - [发布状态](PUBLICATION_STATUS.md)
 - [GitHub Actions 与对应源码](SOURCE_BUNDLE.md)
+- [Release 构建审查与文件清单](release-build-audit.md)
 - [许可及版权](LICENSE_COMPLIANCE.md)
 - [上游归属](UPSTREAM_PROVENANCE.md)
 - [Android 依赖闭包](ANDROID_DEPENDENCY_CLOSURE.md)

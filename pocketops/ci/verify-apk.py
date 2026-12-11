@@ -11,7 +11,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from zipfile import ZIP_STORED, ZipFile
 
-from apk_evidence import apk_entries, payload_sha256, signature_entry
+from apk_evidence import apk_entries, file_sha256, payload_sha256, require_unsigned_apk
 from material_icons import ICON_LICENSE
 
 
@@ -24,7 +24,9 @@ def command(*args):
     return subprocess.check_output(args, text=True)
 
 
-def verify(apk, version, code, report_dir, build_mode):
+def verify(apk, version, code, report_dir):
+    size = apk.stat().st_size
+    checked(1 * 1024 ** 2 <= size <= 256 * 1024 ** 2, "Release APK has an unexpected size")
     sdk = Path(os.environ["ANDROID_HOME"])
     tools = sdk / "build-tools/36.1.0"
     analyzer = sdk / "cmdline-tools/latest/bin/apkanalyzer"
@@ -61,18 +63,7 @@ def verify(apk, version, code, report_dir, build_mode):
     checked(app is not None, "Missing application")
     for field in ("allowBackup", "usesCleartextTraffic", "fullBackupContent"):
         checked(get(app, field) == "false", f"Unexpected manifest setting: {field}")
-    signing_type = {
-        "pocketops-debug-signed.apk": "DEBUG-SIGNED",
-        "pocketops-rehearsal-signed.apk": "DEBUG-SIGNED",
-        "pocketops-preview-signed.apk": "DEVICE-PREVIEW-SIGNED",
-        "pocketops-release-signed.apk": "RELEASE-KEY-SIGNED",
-    }[apk.name]
-    debug_certificate = signing_type == "DEBUG-SIGNED"
-    checked(build_mode in ("debug", "release"), "Unsupported APK build mode")
-    debug = build_mode == "debug"
-    checked(not debug or debug_certificate, "The debug build requires a debug certificate")
-    preview = signing_type == "DEVICE-PREVIEW-SIGNED"
-    checked((get(app, "debuggable") == "true") == debug, "Debug manifest mismatch")
+    checked(get(app, "debuggable") in (None, "false"), "Release APK is debuggable")
     exported = [
         (node.tag, get(node, "name"))
         for node in app
@@ -80,13 +71,21 @@ def verify(apk, version, code, report_dir, build_mode):
     ]
     checked(exported == [("activity", f"{pkg}.MainActivity")], "Unexpected exported component")
 
-    signature = command(tools / "apksigner", "verify", "--verbose", "--print-certs", apk)
-    hashes = re.findall(r"(?m)^Signer #\d+ certificate SHA-256 digest: ([a-fA-F0-9]{64})$", signature)
-    checked(len(hashes) == 1, "Exactly one signer is required")
-    checked(bool(re.search(r"(?m)^Signer #1 certificate DN: (?:.*, ?)?CN=Android Debug(?:,.*)?$", signature)) == debug_certificate,
-            "Certificate does not match the selected signing type")
-    checked(bool(re.search(r"(?m)^Signer #1 certificate DN: CN=PocketOps Device Preview$", signature)) == preview,
-            "Certificate does not match the selected device preview signing type")
+    signing_type = (report_dir / "signing-status.txt").read_text().strip()
+    certificate_sha256 = None
+    if signing_type == "SIGNING_NOT_CONFIGURED":
+        require_unsigned_apk(apk)
+        signature = "SIGNING_NOT_CONFIGURED: no APK or JAR signature records.\n"
+    else:
+        checked(signing_type == "RELEASE-KEY-SIGNED", "Unknown Release signing state")
+        signature = command(tools / "apksigner", "verify", "--verbose", "--print-certs", apk)
+        hashes = re.findall(r"(?m)^Signer #\d+ certificate SHA-256 digest: ([a-fA-F0-9]{64})$", signature)
+        checked(len(hashes) == 1, "Exactly one signer is required")
+        checked(not re.search(r"(?mi)^Signer #1 certificate DN: (?:.*,\s*)?CN=Android Debug(?:,.*)?$", signature),
+                "An Android debug certificate cannot sign the Release artifact")
+        certificate_sha256 = hashes[0].lower()
+        schemes = [line for line in signature.splitlines() if line.startswith("Verified using ")]
+        signature = "\n".join([signing_type, *schemes, f"Certificate SHA-256: {certificate_sha256}"]) + "\n"
     command(tools / "zipalign", "-c", "-P", "16", "4", apk)
     excluded_hashes = {
         "f56f70226f098b4896e406e152ad77706359fd9f6008e2315ce0da08438d51b1",
@@ -161,25 +160,23 @@ def verify(apk, version, code, report_dir, build_mode):
         names = set(libs)
         for abi in expected:
             checked(f"lib/{abi}/libflutter.so" in names, f"Missing engine for {abi}")
-            if not debug:
-                checked(f"lib/{abi}/libapp.so" in names, f"Missing AOT library for {abi}")
-    payload = {name: value for name, value in apk_entries(apk).items() if not signature_entry(name)}
+            checked(f"lib/{abi}/libapp.so" in names, f"Missing AOT library for {abi}")
     (report_dir / f"{apk.stem}.signature.txt").write_text(signature)
     (report_dir / f"{apk.stem}.flutter-notices.txt").write_bytes(bundled_notices)
     (report_dir / f"{apk.stem}.json").write_text(json.dumps({
         "package": pkg, "version": version, "versionCode": int(code),
         "minSdk": 28, "targetSdk": 36, "abis": sorted(expected),
-        "signature": signing_type, "buildMode": build_mode,
-        "certificateSha256": hashes[0].lower(), "libraries": libs, "nativeElf": elf,
+        "signature": signing_type, "buildMode": "release", "apkSizeBytes": size,
+        "certificateSha256": certificate_sha256, "libraries": libs, "nativeElf": elf,
         "legalAndFontAssets": assets,
         "flutterNoticesSha256": hashlib.sha256(bundled_notices).hexdigest(),
-        "apkSha256": hashlib.sha256(apk.read_bytes()).hexdigest(),
-        "payloadSha256": payload_sha256(payload),
+        "apkSha256": file_sha256(apk),
+        "payloadSha256": payload_sha256(apk_entries(apk)),
         "alignmentCheckBytes": 16384,
     }, indent=2) + "\n")
     print(f"Verified {apk.name} and {len(libs)} native libraries")
 
 
 if __name__ == "__main__":
-    apk_arg, version_arg, code_arg, report_arg, mode_arg = sys.argv[1:]
-    verify(Path(apk_arg), version_arg, code_arg, Path(report_arg), mode_arg)
+    apk_arg, version_arg, code_arg, report_arg = sys.argv[1:]
+    verify(Path(apk_arg), version_arg, code_arg, Path(report_arg))

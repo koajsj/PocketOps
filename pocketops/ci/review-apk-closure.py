@@ -30,10 +30,7 @@ KOTLIN_STDLIB_NOTICES = {
 }
 FLUTTER_LICENSE_SEPARATOR = "\n" + "-" * 80 + "\n"
 GENERATED_FLUTTER_ASSETS = {"AssetManifest.bin", "FontManifest.json", "NativeAssetsManifest.json"}
-SIGNATURES = {
-    "debug": {"DEBUG-SIGNED"},
-    "release": {"DEBUG-SIGNED", "DEVICE-PREVIEW-SIGNED", "RELEASE-KEY-SIGNED"},
-}
+RELEASE_SIGNATURES = {"SIGNING_NOT_CONFIGURED", "RELEASE-KEY-SIGNED"}
 
 
 def require(condition, message):
@@ -124,13 +121,12 @@ def archive_assets(apk, build, evidence_dir):
             flutter = decoded.read(limit + 1)
         require(0 < len(flutter) <= limit, "Flutter notices are empty or exceed the evidence limit")
     original_classes = set(classes)
-    if build["r8MappingSha256"]:
-        mapping = evidence_dir / f"{build['mode']}-r8-mapping.txt"
-        require(file_sha256(mapping) == build["r8MappingSha256"], "R8 mapping does not match the build evidence")
-        for line in mapping.read_text().splitlines():
-            mapped = re.fullmatch(r"([^ #]+) -> ([^ :]+):", line)
-            if mapped and mapped[2].replace(".", "/") + ".class" in classes:
-                original_classes.add(mapped[1].replace(".", "/") + ".class")
+    mapping = evidence_dir / "release-r8-mapping.txt"
+    require(file_sha256(mapping) == build["r8MappingSha256"], "R8 mapping does not match the build evidence")
+    for line in mapping.read_text().splitlines():
+        mapped = re.fullmatch(r"([^ #]+) -> ([^ :]+):", line)
+        if mapped and mapped[2].replace(".", "/") + ".class" in classes:
+            original_classes.add(mapped[1].replace(".", "/") + ".class")
     return original_classes, legal, flutter
 
 
@@ -483,7 +479,10 @@ def main():
     args = parser.parse_args()
     report = read_json(args.report)
     mode = report["buildMode"]
-    require(report["signature"] in SIGNATURES.get(mode, ()), "APK build mode and signature are inconsistent")
+    require(mode == "release" and report["signature"] in RELEASE_SIGNATURES,
+            "APK build mode and signature are inconsistent")
+    if args.enforce:
+        require(report["signature"] == "RELEASE-KEY-SIGNED", "Distribution requires a Release key")
     evidence_dir = args.evidence_dir
     output = args.output
     output.mkdir(parents=True, exist_ok=True)
@@ -502,11 +501,10 @@ def main():
     require(build["mode"] == maven["mode"] == mode, "APK evidence is for a different variant")
     require(build_gradle["gradle"] == metadata["gradle"], "Gradle evidence is for a different toolchain")
     entries = apk_entries(args.apk)
-    if mode == "debug":
-        require(build["apkSha256BeforeSigning"] == report["apkSha256"], "Debug APK differs from the built output")
     payload = {name: item for name, item in entries.items() if not signature_entry(name)}
     require(payload == {name: item for name, item in build["entries"].items() if not signature_entry(name)},
-            "Signed APK content differs from the recorded build payload")
+            "Final APK content differs from the recorded build payload")
+    require(payload_sha256(payload) == report["payloadSha256"], "APK payload digest differs from inspection")
     actual_native = {name: entry["sha256"] for name, entry in payload.items()
                      if re.fullmatch(r"lib/[^/]+/[^/]+\.so", name)}
     require(actual_native == report["libraries"], "APK native inventory differs from inspection")

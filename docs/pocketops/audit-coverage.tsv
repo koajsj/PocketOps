@@ -1,6 +1,6 @@
 文件	类别	职责	审查状态	发现	修复状态	核验方式
 .gitattributes	构建或平台配置	嵌入源字节与换行属性	MECHANICALLY_CHECKED	—	—	路径、内容格式和相邻声明
-.github/workflows/pocketops-android.yml	工作流	GitHub 验证与发行	FULLY_REVIEWED	BUILD-02、CI-08	已修	工作流入口、权限、依赖、静态工件和发布交接
+.github/workflows/pocketops-android.yml	工作流	GitHub 单 Release 构建与加密工件	FULLY_REVIEWED	BUILD-02、CI-08	已修	工作流入口、权限、依赖、静态工件和发布交接
 .gitignore	构建或平台配置	构建和私有文件排除	MECHANICALLY_CHECKED	—	—	路径、内容格式和相邻声明
 LICENSE	许可与归属	项目或第三方许可原文与通知	MECHANICALLY_CHECKED	—	—	原始通知路径、发布核验入口和归属范围
 README.md	文档	用法、架构、验收或发布约定 README.md	MECHANICALLY_CHECKED	—	—	文档职责、相对链接及与当前源码、工作流边界核对
@@ -33,6 +33,7 @@ docs/pocketops/notices/kotlin-stdlib-2.4.10-gwt.APACHE-2.0.txt	许可与归属	K
 docs/pocketops/notices/kotlin-stdlib-2.4.10-threetenbp.BSD-3-Clause.txt	许可与归属	Kotlin stdlib 采用的 ThreeTenBP 原始许可	MECHANICALLY_CHECKED	—	—	原始通知路径、发布核验入口和归属范围
 docs/pocketops/notices/xterm_plus-4.1.0.MIT.txt	许可与归属	项目或第三方许可原文与通知	MECHANICALLY_CHECKED	—	—	原始通知路径、发布核验入口和归属范围
 docs/pocketops/pub-license-evidence.json	证据台账或依赖锁	Pub 包根许可摘要与人工结论	MECHANICALLY_CHECKED	—	—	文件结构、用途、固定来源声明或变更范围
+docs/pocketops/release-build-audit.md	文档	Release 构建审查与调用清单	MECHANICALLY_CHECKED	—	—	历史证据与当前入口区分
 docs/pocketops/security-model.md	文档	用法、架构、验收或发布约定 security-model.md	MECHANICALLY_CHECKED	—	—	文档职责、相对链接及与当前源码、工作流边界核对
 docs/pocketops/sftp.md	文档	用法、架构、验收或发布约定 sftp.md	MECHANICALLY_CHECKED	—	—	文档职责、相对链接及与当前源码、工作流边界核对
 docs/pocketops/ssh-trust.md	文档	用法、架构、验收或发布约定 ssh-trust.md	MECHANICALLY_CHECKED	—	—	文档职责、相对链接及与当前源码、工作流边界核对
@@ -159,14 +160,14 @@ pocketops/ci/build-android.sh	CI 与发布脚本	锁定解析、依赖取证、�
 pocketops/ci/collect-source-evidence.py	CI 与发布脚本	收集锁定 Pub、Maven 和 Flutter 上游源码与许可证据	MECHANICALLY_CHECKED	—	—	关键输入输出、调用点及静态语法
 pocketops/ci/emulator-acceptance.py	自动化测试	模拟器 UI 驱动和设备测试	REMOVED_TEST_CODE	CI-08	已删除	删除差异、工作流和源文件引用检查
 pocketops/ci/emulator-smoke.sh	自动化测试	自动安装、冷启动与运行检查	REMOVED_TEST_CODE	CI-08	已删除	删除差异、工作流和源文件引用检查
-pocketops/ci/fetch-publication-history.sh	CI 与发布脚本	固定来源历史读取	FULLY_REVIEWED	—	—	语义走读、调用链及静态语法
-pocketops/ci/gradle-runtime-evidence.gradle	CI 与发布脚本	Maven 实际解析证据	FULLY_REVIEWED	—	—	语义走读、调用链及静态语法
+pocketops/ci/fetch-publication-history.sh	CI 与发布脚本	固定来源历史读取	REMOVED	Release 构建收敛	已移除	仅供旧多 Job 或自动发布调用
+pocketops/ci/gradle-runtime-evidence.gradle	CI 与发布脚本	取证 Release 运行时与构建 classpath	FULLY_REVIEWED	—	—	语义走读、调用链及静态语法
 pocketops/ci/inventory.py	CI 与发布脚本	依赖图、Pub 和 Maven 许可及构建索引	MECHANICALLY_CHECKED	—	—	关键输入输出、调用点及静态语法
 pocketops/ci/legacy-exclusions.py	CI 与发布脚本	对照 APK、源码快照和清单核对 48 条历史排除记录	FULLY_REVIEWED	—	—	语义走读、调用链及静态语法
 pocketops/ci/material_icons.py	CI 与发布脚本	固定矢量原稿、生成路径与来源核验	FULLY_REVIEWED	—	—	语义走读、调用链及静态语法
 pocketops/ci/prepare-sshd.sh	自动化测试	测试专用的 OpenSSH 准备	REMOVED_TEST_CODE	CI-08	已删除	删除差异、工作流和源文件引用检查
-pocketops/ci/protect-artifact.sh	CI 与发布脚本	加密及验证保护环境间的制品交接	FULLY_REVIEWED	—	—	语义走读、调用链及静态语法
-pocketops/ci/publish-beta.py	CI 与发布脚本	核对加密交接中的报告、资产、标签和 GitHub 上传摘要	FULLY_REVIEWED	CI-08	门槛已接入	批准的 APK、人工证据和资产交接
+pocketops/ci/protect-artifact.sh	CI 与发布脚本	加密经核验的 Release APK	FULLY_REVIEWED	—	—	语义走读、调用链及静态语法
+pocketops/ci/publish-beta.py	CI 与发布脚本	核对加密交接中的报告、资产、标签和 GitHub 上传摘要	REMOVED	Release 构建收敛	已移除	仅供旧多 Job 或自动发布调用
 pocketops/ci/record-apk-inputs.py	CI 与发布脚本	归档签名前 APK 路径摘要与 Flutter 构建来源	FULLY_REVIEWED	—	—	语义走读、调用链及静态语法
 pocketops/ci/review-apk-closure.py	CI 与发布脚本	APK 真实文件闭包	MECHANICALLY_CHECKED	—	—	关键输入输出、调用点及静态语法
 pocketops/ci/review-release.py	CI 与发布脚本	对应源码、许可、组件和正式 APK 的审核	FULLY_REVIEWED	—	—	语义走读、调用链及静态语法

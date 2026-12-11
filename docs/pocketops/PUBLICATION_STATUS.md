@@ -10,7 +10,7 @@
 | Android 声明范围 | PARTIAL | 原有安全和主要产品调用链的源码保留。当前是 Flutter + Dart SSH + Kotlin 平台桥。Pub 与 Maven 运行时已用 GitHub 托管解析结果锁定。与最终 APK 对应的完整 Android 许可闭包仍需复核。详见 [Android 闭包](ANDROID_DEPENDENCY_CLOSURE.md) |
 | Rust / FRB | EXCLUDED | Android 功能沿 Flutter/Dart SSH 与 Kotlin 平台桥实现。生产入口与构建声明没有 Rust/FRB 调用链。 |
 | 第三方许可与对应源码 | PARTIAL / BLOCKED | 本地固定许可、原文和归属已提供，dartssh2 已逐文件嵌入。缺实际解析的完整第三方来源、审核通知、SBOM 与对应源码记录。详见 [许可](LICENSE_COMPLIANCE.md) |
-| 远端工作流 | PARTIAL | 标准流水线改为编译 Debug、Release 与静态制品检查，历史运行只适用于原 SHA。当前设备行为待人工核对。 [远端流程](SOURCE_BUNDLE.md) |
+| 远端工作流 | PARTIAL | Release-only 工作流在本地完成静态审查，远端仍运行上一版工作流。历史证据仅适用于原 SHA。当前设备行为待人工核对。 [远端流程](SOURCE_BUNDLE.md) |
 
 ## 当前审查
 
@@ -24,19 +24,19 @@
 - 前后保护快照比对覆盖路径、权限模式、改动文件的内容摘要、状态、索引、staged/unstaged 差异、分支、HEAD、远端与子模块状态。历史固定源通过只读 Git 导出。
 - 原项目在首次推送前的两份保护快照 SHA-256 均为 `0600ee275e24001383803349fe0b083d69e18da54ac5ebbd14b050e2fde9019c`。
 
-## 已取得的证据
+## 历史源码与构建证据
 
 - 独立 Git 对象检查和 dartssh2 源码校验覆盖 91 个固定文件。源码快照曾对同一提交组装两次，检查归档 SHA-256 与全部 169 个清单条目。发布用对应源码另行组装并绑定最终 APK。
 - GitHub 第一次推送的工作流未创建 job。修复 GitHub Actions 上下文后，源码检查通过。首次完整运行取得 Pub 图，并发现 Dart 语法、终端 UTF-8 流类型和 Gradle 初始 ABI 锁不一致。[首轮远端日志](https://github.com/koajsj/PocketOps/actions/runs/48479304570)。
 - 后续运行采用 xterm 已使用的 Material UI 1.13.0，锁定版本和归档摘要同远端解析报告。Dart 分析通过，格式补丁从远端回填。Maven 解析和 ABI 锁已对齐，修复了 Kotlin 生命周期通道与 FlutterActivity 同名成员的编译冲突。两跳 SSH 四种拒绝场景已测得被阻断跳的凭据读取请求和服务端认证请求均为零。错误密码重复请求和回放检查失败已纳入下一次远端复核。[后续远端日志](https://github.com/koajsj/PocketOps/actions/runs/48480524318)。
 - 这些运行的凭据统计来自生产 Dart 注入边界及真实 OpenSSH 服务端计数。Android 原生 Keystore、模拟器与物理设备须报告其各自的执行证据。
 - `dd2b3b4` 的仓库维护者草稿包含临时签名的 Release APK。该 APK 通过合并 Manifest、签名、`arm64-v8a` / `x86_64` 和 16 KiB 对齐检查，并在 16 KiB x86_64 模拟器完成安装和启动。公开分发仍受上述合规门槛约束。 [托管构建与验收](https://github.com/koajsj/PocketOps/actions/runs/48484984045)
-- 同一源码的另一轮 Debug 运行在安装和 Activity 启动之后失败。旧报告未记录进程查询状态或退出原因。冒烟脚本现在分别保留进程查询结果、崩溃缓冲以及进程缺失时的系统退出历史。 [原失败日志](https://github.com/koajsj/PocketOps/actions/runs/48484965196)
+- 同一源码的另一轮 Debug 运行在安装和 Activity 启动之后失败。旧报告未记录进程查询状态或退出原因。当时的冒烟脚本随后分别保留进程查询结果、崩溃缓冲以及进程缺失时的系统退出历史。 [原失败日志](https://github.com/koajsj/PocketOps/actions/runs/48484965196)
 - `384c10f` 的 Debug 运行验证了 APK 并成功安装。系统退出历史记录了 `LOW_MEMORY`，PocketOps 被 Android 低内存终止器结束，记录的 RSS 为 403 MB。后续修订将模拟器 RAM 固定为 4096 MB，并在启动前停止构建用 Gradle daemon。报告保留启动前后的可用内存与系统事件，低内存退出继续判失败。 [含退出历史的 CI 运行](https://github.com/koajsj/PocketOps/actions/runs/48486434231)
 
 - `cf25a29` 的 Debug 分支 APK 在 16 KiB 模拟器完成安装与冷启动。该次工作流只因 Dart 格式失败，已按 runner 产出的差异修正。 [首轮审查后的托管运行](https://github.com/koajsj/PocketOps/actions/runs/48490734994)
 - `e669b76` 的源码、Dart 分析、格式及 11 项隔离 SSH 验证通过。Android 通过构建、APK 静态核验和安装，但 `am start -W` 在 10.454 秒后返回系统等待超时。启动前可用内存约 2.5 GB，旧脚本提前结束，崩溃、退出原因和后续首帧均缺少证据。 [第二轮托管运行](https://github.com/koajsj/PocketOps/actions/runs/48491199514)
-- 冒烟现保留同一次启动的系统首帧事件，核对启动后的 PID 和前台 Activity。遇启动等待超时时继续有界观察，失败时收集退出历史与日志。 [AOSP 首帧事件](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/services/core/java/com/android/server/wm/ActivityMetricsLogger.java)
+- 后续历史运行的冒烟脚本保留同一次启动的系统首帧事件，核对启动后的 PID 和前台 Activity。遇启动等待超时时继续有界观察，失败时收集退出历史与日志。 [AOSP 首帧事件](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/services/core/java/com/android/server/wm/ActivityMetricsLogger.java)
 
 ## 历史托管证据
 
@@ -83,4 +83,4 @@
 
 ## 当前发布门槛
 
-`main` 的最终审阅 SHA 须完成 Debug 和 Release 构建及 APK 静态核验，并提供同一 APK 负载的人工安全证据、完整 SBOM、逐组件通知和对应源码。正式 APK 还须使用维护者配置的签名，随后经独立审批才可公开。签名、独立审批和真机验收不得用编译记录代替。 [配置和审阅说明](SOURCE_BUNDLE.md) · [手工验收](acceptance-matrix.md)
+`main` 的最终审阅 SHA 须完成 Release 构建及 APK 静态核验，并提供同一 APK 负载的人工安全证据、完整 SBOM、逐组件通知和对应源码。公开分发还要求维护者正式签名与独立审批。现有工作流只上传核验报告与已配置的加密 APK 工件。 [配置和审阅说明](SOURCE_BUNDLE.md) · [手工验收](acceptance-matrix.md)

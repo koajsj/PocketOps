@@ -135,7 +135,7 @@ Map graphEvidence(configuration, boolean runtime) {
 }
 
 tasks.register('pocketopsRuntimeEvidence') {
-    description = 'Capture Android runtime graphs, build classpaths, artifact bytes and notice evidence'
+    description = 'Capture the Release runtime graph, build classpaths, artifact bytes and notice evidence'
     doLast {
         def output = new File(providers.environmentVariable('POCKETOPS_OUTPUT').get())
         def repositories = [rootProject, project].unique().collectMany {
@@ -143,13 +143,11 @@ tasks.register('pocketopsRuntimeEvidence') {
         }.collect {
             [name: it.name, url: it.url.toString()]
         }.unique().sort { it.url }
-        ['debug', 'release'].each { mode ->
-            def graph = graphEvidence(configurations.named("${mode}RuntimeClasspath").get(), true)
-            graph.mode = mode
-            graph.repositoryCandidates = repositories
-            new File(output, "${mode}-maven-evidence.json").setText(
-                JsonOutput.prettyPrint(JsonOutput.toJson(graph)) + '\n', 'UTF-8')
-        }
+        def graph = graphEvidence(configurations.named('releaseRuntimeClasspath').get(), true)
+        graph.mode = 'release'
+        graph.repositoryCandidates = repositories
+        new File(output, 'release-maven-evidence.json').setText(
+            JsonOutput.prettyPrint(JsonOutput.toJson(graph)) + '\n', 'UTF-8')
         def classpaths = [rootProject, project].collectEntries { owner ->
             [(owner.path): graphEvidence(owner.buildscript.configurations.getByName('classpath'), false)]
         }

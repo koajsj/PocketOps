@@ -2,12 +2,12 @@ plugins {
     id 'com.android.application'
     id 'dev.flutter.flutter-gradle-plugin'
 }
-// Capture and enforce the two runtime graphs on the hosted runner.
+// Enforce the locked Release runtime graph on the hosted runner.
 dependencyLocking {
     lockMode = LockMode.STRICT
 }
 configurations.configureEach {
-    if (name in ['debugRuntimeClasspath', 'releaseRuntimeClasspath']) {
+    if (name == 'releaseRuntimeClasspath') {
         resolutionStrategy.activateDependencyLocking()
     }
 }

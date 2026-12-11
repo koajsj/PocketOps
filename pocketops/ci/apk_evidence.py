@@ -71,6 +71,18 @@ def signature_entry(name):
     return bool(re.fullmatch(r"META-INF/(?:MANIFEST\.MF|[^/]+\.(?:SF|RSA|DSA|EC))", name, re.I))
 
 
+def require_unsigned_apk(path):
+    magic = b"APK Sig Block 42"
+    with path.open("rb") as raw, ZipFile(raw) as archive:
+        # The APK Signing Block footer, if present, directly precedes the ZIP central directory.
+        if archive.start_dir >= len(magic):
+            raw.seek(archive.start_dir - len(magic))
+            if raw.read(len(magic)) == magic:
+                raise SystemExit("The unsigned Release APK contains an APK Signing Block")
+        if any(signature_entry(name) for name in archive.namelist()):
+            raise SystemExit("The unsigned Release APK contains JAR signature entries")
+
+
 def payload_sha256(entries):
     payload = {name: item for name, item in entries.items() if not signature_entry(name)}
     return sha256(json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("utf-8"))
