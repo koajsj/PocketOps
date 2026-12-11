@@ -2,7 +2,6 @@ package dev.pocketops.candidate
 
 import android.app.Activity
 import android.app.KeyguardManager
-import android.content.pm.ApplicationInfo
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -11,7 +10,6 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
 import android.util.Base64
-import android.util.Log
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import org.json.JSONException
@@ -129,13 +127,6 @@ internal class CredentialVault(private val activity: MainActivity) {
         }
     }
 
-    private fun traceHostedStage(stage: String) {
-        if (activity.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) {
-            // Fixed event names are used by the hosted device acceptance.
-            Log.d("PocketOpsVault", stage)
-        }
-    }
-
     @Suppress("DEPRECATION")
     private fun begin(request: Request) {
         val intent = try {
@@ -144,13 +135,11 @@ internal class CredentialVault(private val activity: MainActivity) {
             null
         }
         if (keyguard?.isDeviceSecure != true || intent == null) {
-            traceHostedStage("prompt-no-secure-intent")
             request.plaintext?.fill(0)
             request.result.error("device_lock", null, null)
             return
         }
         if (!activity.isResumedForLocalOperations || promptOutstanding) {
-            traceHostedStage(if (promptOutstanding) "prompt-busy" else "prompt-app-not-resumed")
             request.plaintext?.fill(0)
             request.result.error("cancelled", null, null)
             return
@@ -160,13 +149,10 @@ internal class CredentialVault(private val activity: MainActivity) {
         handler.postDelayed(expire, PROMPT_TIMEOUT_MS)
         try {
             activity.startActivityForResult(intent, CONFIRM_CREDENTIAL)
-            traceHostedStage("prompt-launched")
         } catch (_: android.content.ActivityNotFoundException) {
-            traceHostedStage("prompt-activity-missing")
             promptOutstanding = false
             cancelPending()
         } catch (_: SecurityException) {
-            traceHostedStage("prompt-activity-denied")
             promptOutstanding = false
             cancelPending()
         }
@@ -174,7 +160,6 @@ internal class CredentialVault(private val activity: MainActivity) {
 
     fun onActivityResult(requestCode: Int, code: Int): Boolean {
         if (requestCode != CONFIRM_CREDENTIAL) return false
-        traceHostedStage(if (code == Activity.RESULT_OK) "prompt-approved" else "prompt-cancelled")
         promptOutstanding = false
         if (code != Activity.RESULT_OK) cancelPending()
         else if (activity.isResumedForLocalOperations) onResumed()
@@ -186,7 +171,6 @@ internal class CredentialVault(private val activity: MainActivity) {
         val request = pending ?: return
         if (promptOutstanding) return
         if (request.isExpired) {
-            traceHostedStage("request-expired")
             cancelPending()
             return
         }
@@ -194,46 +178,35 @@ internal class CredentialVault(private val activity: MainActivity) {
         handler.removeCallbacks(expire)
         try {
             if (keyguard?.isDeviceSecure != true || keyguard.isDeviceLocked) {
-                traceHostedStage("request-device-locked")
                 request.result.error("device_lock", null, null)
                 return
             }
             if (request.plaintext != null) {
                 val cleanupComplete = rotate(request.identity, request.plaintext, request.publicKey)
-                traceHostedStage(if (cleanupComplete) "save-succeeded" else "save-cleanup-pending")
                 request.result.success(cleanupComplete)
             } else {
                 val plaintext = decrypt(request.identity)
                 try {
-                    traceHostedStage("decrypt-succeeded")
                     request.result.success(plaintext)
                 } finally {
                     plaintext.fill(0)
                 }
             }
         } catch (_: android.security.keystore.UserNotAuthenticatedException) {
-            traceHostedStage("request-auth-unavailable")
             request.result.error("device_locked", null, null)
         } catch (_: android.security.keystore.KeyPermanentlyInvalidatedException) {
-            traceHostedStage("request-key-invalidated")
             request.result.error("credential_unavailable", null, null)
         } catch (_: GeneralSecurityException) {
-            traceHostedStage("request-failed")
             request.result.error("credential_unavailable", null, null)
         } catch (_: WriteUnconfirmed) {
-            traceHostedStage("request-failed")
             request.result.error("credential_unconfirmed", null, null)
         } catch (_: IOException) {
-            traceHostedStage("request-failed")
             request.result.error("credential_unavailable", null, null)
         } catch (_: JSONException) {
-            traceHostedStage("request-failed")
             request.result.error("credential_unavailable", null, null)
         } catch (_: IllegalArgumentException) {
-            traceHostedStage("request-failed")
             request.result.error("credential_unavailable", null, null)
         } catch (_: ProviderException) {
-            traceHostedStage("request-failed")
             request.result.error("credential_unavailable", null, null)
         } finally {
             request.plaintext?.fill(0)
@@ -287,7 +260,6 @@ internal class CredentialVault(private val activity: MainActivity) {
             .put("publicKey", publicKey ?: "").toString().toByteArray(Charsets.UTF_8)
 
     private fun decrypt(identity: Identity): ByteArray {
-        traceHostedStage("decrypt")
         val stored = row(identity) ?: throw IOException()
         val key = keyStore().getKey(stored.alias, null) as? SecretKey ?: throw GeneralSecurityException()
         val cipher = Cipher.getInstance(TRANSFORMATION)

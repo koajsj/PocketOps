@@ -12,7 +12,8 @@ ThemeData workspaceTheme(Brightness brightness) {
     useMaterial3: true,
     materialTapTargetSize: MaterialTapTargetSize.padded,
     actionIconTheme: ActionIconThemeData(
-      backButtonIconBuilder: (_) => const WorkspaceIcon(WorkspaceGlyph.arrowBack),
+      backButtonIconBuilder: (_) =>
+          const WorkspaceIcon(WorkspaceGlyph.arrowBack),
       closeButtonIconBuilder: (_) => const WorkspaceIcon(WorkspaceGlyph.close),
       drawerButtonIconBuilder: (_) => const WorkspaceIcon(WorkspaceGlyph.menu),
       endDrawerButtonIconBuilder: (_) => const WorkspaceIcon(WorkspaceGlyph.menu),

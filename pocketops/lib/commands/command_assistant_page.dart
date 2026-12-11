@@ -785,7 +785,8 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
               ? null
               : (value) => setState(() => _favoritesOnly = value),
         ),
-        if (_loading) const LinearProgressIndicator(),
+        if (_loading)
+          const LinearProgressIndicator(semanticsLabel: '正在读取收藏和使用历史'),
         if (!_loading && !_library.persistent)
           const Text('本次收藏和历史仅保存在当前页面，无法写入本地存储。'),
         if (visible.isEmpty && !_loading)
@@ -808,8 +809,8 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
                 onTap: () => _chooseTemplate(template),
                 trailing: IconButton(
                   tooltip: _library.favorites.contains(template.id)
-                      ? '取消收藏'
-                      : '收藏',
+                      ? '取消收藏 ${template.title}'
+                      : '收藏 ${template.title}',
                   onPressed: _loading
                       ? null
                       : () => setState(() => _library.toggle(template.id)),

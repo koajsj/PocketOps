@@ -11,7 +11,7 @@ from zipfile import ZipFile
 
 from apk_evidence import (FLUTTER_ASSETS, FLUTTER_SHADER_INPUTS, FONT_SUFFIXES, LEGAL_NAME,
                           NOTICE_PATH, SHA256,
-                          apk_entries, file_sha256, notice_bytes, read_json, sha256,
+                          apk_entries, file_sha256, notice_bytes, payload_sha256, read_json, sha256,
                           signature_entry, write_json)
 from material_icons import ICON_LICENSE, ICON_REF, icon_source_receipt
 from review_apk_notice import FLUTTER_NOTICE_REVIEW, notice_provenance, source_matches_notice
@@ -613,7 +613,8 @@ def main():
     evidence = {"apkSha256": report["apkSha256"], "certificateSha256": report["certificateSha256"],
                 "signature": report["signature"], "commit": metadata["commit"], "mode": mode,
                 "closureSha256": closure_hash, "inputDigests": input_digests, "entries": entries,
-                "entryInventorySha256": canonical_hash(entries), "nativeAndFontOrigins": origins,
+                "entryInventorySha256": canonical_hash(entries), "payloadSha256": payload_sha256(entries),
+                "nativeAndFontOrigins": origins,
                 "flutterAssetOrigins": asset_origins, "androidPayloadOrigins": android_payload,
                 "nativeElf": report["nativeElf"], "nativeLinks": links, "flutterNoticeSections": flutter_labels,
                 "flutterNoticeSources": notice_sources, "flutterNoticeProvenance": provenance,

@@ -201,9 +201,19 @@ class _TerminalPageState extends State<TerminalPage> {
       setState(() => _message = '请先长按选取要复制的输出。');
       return;
     }
-    await Clipboard.setData(
-      ClipboardData(text: tab.terminal.buffer.getText(selection)),
-    );
+    var message = '已复制选中的终端输出。';
+    try {
+      await Clipboard.setData(
+        ClipboardData(text: tab.terminal.buffer.getText(selection)),
+      ).timeout(const Duration(seconds: 3));
+    } on PlatformException {
+      message = '无法复制终端输出，请重试。';
+    } on MissingPluginException {
+      message = '当前设备不支持复制终端输出。';
+    } on TimeoutException {
+      message = '无法确认是否已复制，请检查剪贴板。';
+    }
+    if (_isSelected(tab)) setState(() => _message = message);
   }
 
   @override

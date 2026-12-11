@@ -124,7 +124,7 @@ expected = set(closure["components"]) | set(pub_sources) | {
 } | set(ANDROID_ENGINE_INPUTS)
 if len(indexed) != len(sources) or not expected <= indexed.keys():
     raise SystemExit("Reviewed source references do not cover the inventory and toolchain")
-framework_refs = {"pkg:pub/flutter@0.0.0", "pkg:pub/flutter_test@0.0.0", "pkg:pub/flutter_localizations@0.0.0"}
+framework_refs = {"pkg:pub/flutter@0.0.0", "pkg:pub/flutter_localizations@0.0.0"}
 engine_refs = {"flutter-engine", "pkg:pub/sky_engine@0.0.0"} | {
     ref for ref in expected if ref.startswith("pkg:maven/io.flutter/")
 }
@@ -163,9 +163,7 @@ for asset in (
     if asset.read_text(encoding="utf-8").strip() not in notices:
         raise SystemExit(f"Reviewed notices omit original attribution: {asset}")
 
-required_sources = engine_refs | set(ANDROID_ENGINE_INPUTS) | {WUFFS_SOURCE_ID} | (
-    framework_refs - {"pkg:pub/flutter_test@0.0.0"}
-) | {
+required_sources = engine_refs | set(ANDROID_ENGINE_INPUTS) | {WUFFS_SOURCE_ID} | framework_refs | {
     component["purl"] for component in observed["components"]
     if component["purl"] in pub_sources and component.get("scope") == "required"
 }

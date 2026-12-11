@@ -71,6 +71,11 @@ def signature_entry(name):
     return bool(re.fullmatch(r"META-INF/(?:MANIFEST\.MF|[^/]+\.(?:SF|RSA|DSA|EC))", name, re.I))
 
 
+def payload_sha256(entries):
+    payload = {name: item for name, item in entries.items() if not signature_entry(name)}
+    return sha256(json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("utf-8"))
+
+
 def pub_lock(path):
     """Read the canonical hosted fields emitted by Pub's lockfile writer."""
     packages = {}

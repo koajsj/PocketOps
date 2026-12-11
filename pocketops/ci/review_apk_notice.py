@@ -1,5 +1,6 @@
 """Link bundled Flutter notice bodies to pinned, independently reviewed origins."""
 import csv
+import re
 from pathlib import Path
 
 FLUTTER_NOTICE_REVIEW = Path("docs/pocketops/flutter-notice-source-evidence.tsv")
@@ -28,8 +29,9 @@ def notice_provenance(sections):
 
 
 def source_matches_notice(origin, source):
+    checksum = origin.get("archive_sha256_or_tree_sha256", "")
     return (origin.get("source_archive") == source.get("source")
             and origin.get("revision") == source.get("revision")
-            and origin.get("archive_sha256_or_tree_sha256")
-            in {source.get("sha256"), source.get("archiveTreeSha256")}
+            and isinstance(checksum, str) and re.fullmatch(r"[0-9a-f]{64}", checksum) is not None
+            and checksum in {source.get("sha256"), source.get("archiveTreeSha256")}
             and bool(origin.get("source_path")))

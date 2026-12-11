@@ -13,9 +13,6 @@ dependencies:
     path: ../packages/dartssh2
   material_ui: 1.13.0
   xterm_plus: 4.1.0
-dev_dependencies:
-  flutter_test:
-    sdk: flutter
 flutter:
   assets:
     - assets/legal/AGPL-3.0.txt

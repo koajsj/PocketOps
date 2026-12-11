@@ -18,11 +18,12 @@ case "$mode" in
     fi
     signer=release ;;
   preview|rehearsal)
-    [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/main ]]
+    [[ "$GITHUB_REF" == refs/heads/main ]]
     if [[ "$mode" == rehearsal ]]; then
       [[ "${POCKETOPS_BETA_REHEARSAL:-}" == true ]]
-      signer=debug
+      signer=rehearsal
     else
+      [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]
       signer=preview
     fi ;;
   *) exit 2 ;;
@@ -41,7 +42,7 @@ else
   export ANDROID_KEY_PASSWORD="$ANDROID_KEYSTORE_PASSWORD"
   ANDROID_KEY_ALIAS=pocketops-device-preview
   subject='CN=PocketOps Device Preview'
-  if [[ "$signer" == debug ]]; then
+  if [[ "$signer" == rehearsal ]]; then
     ANDROID_KEY_ALIAS=androiddebugkey
     subject='CN=Android Debug,O=Android,C=US'
   fi

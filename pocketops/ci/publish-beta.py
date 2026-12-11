@@ -41,9 +41,12 @@ def main(directory):
                 "SOURCE_MANIFEST.sha256", "source-archive.sha256", "legacy-exclusions.json",
                 "sbom.cdx.json", "sbom-validation.json", "sbom-summary.md", "apk-license-matrix.tsv",
                 "THIRD-PARTY-NOTICES.txt", "beta-release-notes.md", "build-metadata.json",
-                "pocketops-ssh-verification.txt", "emulator-smoke.txt", "debug-keystore-evidence.txt", "apk-closure.json"}
+                "apk-closure.json", "security-review.json"}
     if not required <= files.keys() or {name for name in files if name.endswith(".apk")} != {apk}:
         raise SystemExit("Incomplete asset set")
+    if (directory / "security-review.json").read_bytes() != Path("docs/pocketops/release/security-review.json").read_bytes():
+        raise SystemExit("Handoff security evidence differs from the reviewed source")
+    subprocess.run([sys.executable, "pocketops/ci/review-security-evidence.py", str(directory / apk)], check=True)
     validation = json.loads((directory / "sbom-validation.json").read_text())
     if (validation["status"] != "VERIFIED" or validation["commit"] != commit
             or "sha256:" + validation["apkSha256"] != files[apk][1]

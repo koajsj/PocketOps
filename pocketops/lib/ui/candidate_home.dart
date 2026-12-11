@@ -186,7 +186,7 @@ class _CandidateHomeState extends State<CandidateHome> {
         'credential_cleanup_pending' => '待清理的凭据过多。请先重试清理。',
         'storage_unconfirmed' => '本地保存结果未能确认。请重新读取配置后核对。',
         'invalid_import' => '无法读取 UTF-8 配置文件，文件上限为 256 KiB。',
-        'export_provider' => '请选择设备本地存储。请检查选择器是否留下空文档。',
+        'export_provider' => '请选择支持创建文件的设备本地目录。',
         'export_unknown' => '导出结果未能校验。请检查所选位置的新文档。',
         _ => '本地存储操作失败，请重试。',
       };
@@ -380,7 +380,9 @@ class _CandidateHomeState extends State<CandidateHome> {
           height: 250,
           child: ListView(
             children: [
-              const Text('JSON 包含地址、账号、名称、分组与认证方式。请保存到可信的本机位置。'),
+              const Text(
+                'JSON 包含地址、账号、名称、分组与认证方式。请选择可信的设备本地目录；同名文件存在时，新文件可能自动添加后缀。',
+              ),
               const SizedBox(height: 8),
               for (final profile in _store.profiles)
                 ListTile(
@@ -397,13 +399,13 @@ class _CandidateHomeState extends State<CandidateHome> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('选择位置'),
+            child: const Text('选择本地目录'),
           ),
         ],
       ),
     );
     if (confirm == true && await _store.exportProfiles())
-      _message = '已导出并校验配置文件。';
+      _message = '已导出并校验配置文件。若存在同名文件，新文件可能带有后缀。';
   });
 
   Future<void> _checkTrust(ssh.TrustChallenge challenge) =>

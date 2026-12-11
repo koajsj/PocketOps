@@ -527,6 +527,11 @@ class _FileBrowserPageState extends State<FileBrowserPage> {
                         ? ' · 超过 32 MiB'
                         : ' · 缺少下载校验所需信息')
                   : '';
+              final hint = !busy && entry.directory && !entry.symlink
+                  ? ' · 点按打开'
+                  : !busy && canPreview
+                  ? ' · 点按预览'
+                  : '';
               return ListTile(
                 leading: WorkspaceIcon(
                   entry.symlink
@@ -541,8 +546,9 @@ class _FileBrowserPageState extends State<FileBrowserPage> {
                   overflow: TextOverflow.ellipsis,
                 ),
                 subtitle: Text(
-                  '${entry.size == null ? '大小未知' : _fileSize(entry.size!)} · $mode\n$time$detail',
+                  '${entry.size == null ? '大小未知' : _fileSize(entry.size!)} · $mode\n$time$detail$hint',
                 ),
+                isThreeLine: true,
                 onTap: !busy && entry.directory && !entry.symlink
                     ? () => _load(ReadOnlyFiles.join(result.path, entry.name))
                     : !busy && canPreview

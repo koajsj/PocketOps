@@ -62,6 +62,7 @@ def verify(apk, version, code, report_dir, build_mode):
         checked(get(app, field) == "false", f"Unexpected manifest setting: {field}")
     signing_type = {
         "pocketops-debug-signed.apk": "DEBUG-SIGNED",
+        "pocketops-rehearsal-signed.apk": "DEBUG-SIGNED",
         "pocketops-preview-signed.apk": "DEVICE-PREVIEW-SIGNED",
         "pocketops-release-signed.apk": "RELEASE-KEY-SIGNED",
     }[apk.name]
