@@ -124,17 +124,17 @@ CommandIntent _prepareCommand(
 Future<CommandResult> _executeCommand(
   VerifiedConnection connection,
   CommandIntent intent,
-  bool impactConfirmed,
 ) async {
   const notSubmitted = CommandResult(CommandOutcome.notSubmitted);
   final attempt = connection._attempt;
   final profile = attempt.route.last;
-  if (!identical(connection._pending, intent)) return notSubmitted;
+  if (!identical(connection._pending, intent) || !connection._approvalGranted) {
+    return notSubmitted;
+  }
   connection.revokeApproval();
   final approvalRevision = connection._approvalRevision;
   if (!connection.isActive ||
       !intent._isFresh ||
-      (intent.highRisk && !impactConfirmed) ||
       profile.id != intent.profileId ||
       profile.id != intent.serverId ||
       profile.endpoint != intent.endpoint ||

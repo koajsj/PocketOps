@@ -5,6 +5,8 @@
 - [实施状态与已关闭能力](implementation-status.md)
 - [架构、依赖边界和生命周期](architecture.md)
 - [安全边界](security-model.md)
+- [安全审查与修复台账](security-hardening.md)
+- [Expat 源码与 APK 取证](expat-evidence.md)
 - [逐跳主机信任](ssh-trust.md)
 - [Android 凭据保管](credential-vault.md)
 - [命令助手与审批](command-assistant.md)

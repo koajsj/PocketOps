@@ -131,8 +131,11 @@ class SSHMessageReader {
     return list;
   }
 
-  BigInt readMpint() {
+  BigInt readMpint({int? maxBytes}) {
     final magnitude = readString();
+    if (maxBytes != null && magnitude.length > maxBytes) {
+      throw FormatException('SSH mpint exceeds the negotiated size limit');
+    }
     final value = decodeBigIntWithSign(1, magnitude);
     return value;
   }

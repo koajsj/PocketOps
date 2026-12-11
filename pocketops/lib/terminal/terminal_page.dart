@@ -201,11 +201,16 @@ class _TerminalPageState extends State<TerminalPage> {
       setState(() => _message = '请先长按选取要复制的输出。');
       return;
     }
+    final text = tab.terminal.buffer.getText(selection);
+    if (text.length > 64 * 1024) {
+      setState(() => _message = '选区过大，请缩小范围后再复制。');
+      return;
+    }
     var message = '已复制选中的终端输出。';
     try {
-      await Clipboard.setData(
-        ClipboardData(text: tab.terminal.buffer.getText(selection)),
-      ).timeout(const Duration(seconds: 3));
+      await const MethodChannel('dev.pocketops.candidate/local')
+          .invokeMethod<void>('copyTerminalSelection', text)
+          .timeout(const Duration(seconds: 3));
     } on PlatformException {
       message = '无法复制终端输出，请重试。';
     } on MissingPluginException {

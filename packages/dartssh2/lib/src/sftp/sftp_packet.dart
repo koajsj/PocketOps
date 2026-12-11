@@ -883,6 +883,7 @@ class SftpDataPacket implements SftpResponsePacket {
     reader.readUint8(); // packet type
     final requestId = reader.readUint32();
     final data = reader.readString();
+    if (!reader.isDone) throw FormatException('Trailing bytes in SFTP DATA');
     return SftpDataPacket(requestId, data);
   }
 

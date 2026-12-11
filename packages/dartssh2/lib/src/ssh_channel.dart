@@ -4,6 +4,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:dartssh2/src/ssh_channel_id.dart';
+import 'package:dartssh2/src/ssh_errors.dart';
 import 'package:dartssh2/src/ssh_transport.dart';
 import 'package:dartssh2/src/utils/async_queue.dart';
 import 'package:dartssh2/src/message/base.dart';
@@ -56,6 +57,8 @@ class SSHChannelController {
 
   /// Remaining remote receive window size.
   late var _remoteWindow = remoteInitialWindowSize;
+
+  int _pendingRemotePackets = 0;
 
   /// A [StreamController] that receives data from the remote side.
   late final _remoteStream = StreamController<SSHChannelData>(
@@ -272,12 +275,9 @@ class SSHChannelController {
   void _handleWindowAdjustMessage(int bytesToAdd) {
     printDebug?.call('SSHChannel._handleWindowAdjustMessage: $bytesToAdd');
 
-    if (bytesToAdd < 0) {
-      throw ArgumentError.value(bytesToAdd, 'bytesToAdd', 'must be positive');
-    }
-
     final next = _remoteWindow + bytesToAdd;
-    _remoteWindow = next & 0xFFFFFFFF; // 2³²-1 Overflow
+    if (next > 0xFFFFFFFF) throw SSHPacketError('Channel window overflow');
+    _remoteWindow = next;
 
     if (_remoteWindow > 0) {
       _uploadLoop.activate();
@@ -292,18 +292,15 @@ class SSHChannelController {
       return;
     }
 
-    _remoteStream.add(SSHChannelData(data, type: type));
-
-    _localWindow -= data.length;
-    if (_localWindow < 0) {
-      // Log and recover by issuing a window adjust; negative indicates protocol
-      // mismatch or delay in flow control from the remote. We prefer recovery
-      // to hard-closing for better interoperability.
-      printDebug?.call(
-        'SSHChannel._handleDataMessage: local window underflow '
-        '(localWindow=$_localWindow); recovering with WINDOW_ADJUST',
-      );
+    if (data.length > _localWindow ||
+        data.length > localMaximumPacketSize ||
+        _pendingRemotePackets >= 4096) {
+      throw SSHPacketError('Channel receive limit exceeded');
     }
+    if (data.isEmpty) return;
+    _localWindow -= data.length;
+    _pendingRemotePackets++;
+    _remoteStream.add(SSHChannelData(data, type: type));
 
     _sendWindowAdjustIfNeeded();
   }
@@ -318,12 +315,16 @@ class SSHChannelController {
 
   void _handleRequestSuccessMessage() {
     printDebug?.call('SSHChannel._handleRequestSuccessMessage');
-    _requestReplyQueue.add(true);
+    if (!_requestReplyQueue.add(true)) {
+      throw SSHPacketError('Unsolicited channel request reply');
+    }
   }
 
   void _handleRequestFailureMessage() {
     printDebug?.call('SSHChannel._handleRequestFailureMessage');
-    _requestReplyQueue.add(false);
+    if (!_requestReplyQueue.add(false)) {
+      throw SSHPacketError('Unsolicited channel request reply');
+    }
   }
 
   void _handleEOFMessage() {
@@ -376,44 +377,18 @@ class SSHChannelController {
   void _sendWindowAdjustIfNeeded() {
     printDebug?.call('SSHChannel._sendWindowAdjustIfNeeded');
 
-    if (_done.isCompleted) return;
-    if (_remoteStream.isPaused) return;
-
-    // Only send a window adjust message if the window is below the threshold.
-    // Assumes _windowAdjustThreshold is non-negative.
-    // If _localWindow is negative (an invalid state), it will likely be <= _windowAdjustThreshold.
-    if (_localWindow > _windowAdjustThreshold) return;
-
-    const maxRfcWindowSize = 0xFFFFFFFF; // 2^32 - 1
-
-    // Determine the target window size, respecting RFC limits.
-    // localInitialWindowSize is typically a positive value (e.g., 2MB).
-    final int targetWindow = (localInitialWindowSize > maxRfcWindowSize ||
-            localInitialWindowSize < 0)
-        ? maxRfcWindowSize
-        : localInitialWindowSize;
-
-    // If the current local window is already at or above the target,
-    // no further increase is needed.
-    if (_localWindow >= targetWindow) {
-      // As a defensive measure, if _localWindow somehow exceeded the absolute max,
-      // cap it. This is more about correcting an invalid state than calculating
-      // bytesToAdd for this specific adjustment.
-      if (_localWindow > maxRfcWindowSize) {
-        _localWindow = maxRfcWindowSize;
-      }
+    if (_done.isCompleted ||
+        _hasSentClose ||
+        !_remoteStream.hasListener ||
+        _remoteStream.isPaused ||
+        _pendingRemotePackets != 0 ||
+        _localWindow > _windowAdjustThreshold ||
+        _localWindow >= localInitialWindowSize) {
       return;
     }
 
-    // At this point, _localWindow < targetWindow.
-    // Calculate the number of bytes to add to reach the targetWindow.
-    // This will be a positive value. If _localWindow was negative (erroneous state),
-    // bytesToAdd will be appropriately larger to compensate.
-    final int bytesToAdd = targetWindow - _localWindow;
-
-    // Update our local window state to reflect the window size we are now advertising.
-    _localWindow = targetWindow;
-
+    final bytesToAdd = localInitialWindowSize - _localWindow;
+    _localWindow = localInitialWindowSize;
     sendMessage(SSH_Message_Channel_Window_Adjust(
       recipientChannel: remoteId,
       bytesToAdd: bytesToAdd,
@@ -510,7 +485,17 @@ class SSHChannel {
   int get maximumPacketSize => _controller.remoteMaximumPacketSize;
 
   /// A [Stream] of data received from the remote side.
-  Stream<SSHChannelData> get stream => _controller._remoteStream.stream;
+  Stream<SSHChannelData> get stream =>
+      _controller._remoteStream.stream.map((data) {
+        _controller._pendingRemotePackets--;
+        // A buffered stream can become empty after its onResume notification.
+        // Recheck after consumption so downstream pause is already visible.
+        if (_controller._pendingRemotePackets == 0 &&
+            _controller._localWindow <= SSHChannelController._windowAdjustThreshold) {
+          scheduleMicrotask(_controller._sendWindowAdjustIfNeeded);
+        }
+        return data;
+      });
 
   /// A [StreamSink] that sends data to the remote side. Chucks must be
   /// equal to or less than [maximumPacketSize].

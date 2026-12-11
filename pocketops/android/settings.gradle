@@ -1,4 +1,13 @@
 pluginManagement {
+    def verificationMetadata = new File(settingsDir, 'gradle/verification-metadata.xml')
+    if (System.getenv('POCKETOPS_PUBLISH_BETA') == 'true' && !verificationMetadata.isFile()) {
+        throw new GradleException('Release requires reviewed dependency verification metadata')
+    }
+    if (verificationMetadata.isFile() &&
+        (gradle.startParameter.dependencyVerificationMode.name() != 'STRICT' ||
+         !gradle.startParameter.writeDependencyVerifications.isEmpty())) {
+        throw new GradleException('Reviewed dependency metadata requires strict, read-only verification')
+    }
     def properties = new Properties()
     file('local.properties').withInputStream { properties.load(it) }
     def flutterSdk = properties.getProperty('flutter.sdk')

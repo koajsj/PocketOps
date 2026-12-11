@@ -8,6 +8,7 @@ import sys
 import tempfile
 from pathlib import Path, PurePosixPath
 
+from apk_evidence import require_hosted_main
 from material_icons import ICON_LICENSE, icon_source_receipt
 from source_acquisition import (
     DARTSSH_MANIFEST, DARTSSH_REF, DARTSSH_REVISION, ENGINE_SOURCE_CHECKOUTS, deps_git_checkouts,
@@ -16,6 +17,7 @@ from source_acquisition import (
     is_gitiles_archive, locked_pub_sources,
 )
 
+require_hosted_main()
 audit = Path(sys.argv[1])
 destination = Path(sys.argv[2])
 metadata = json.loads((audit / "build-metadata.json").read_text(encoding="utf-8"))

@@ -37,7 +37,7 @@ Hosted 依赖的版本和归档 SHA-256 来自锁文件。提交的候选清单�
 
 `com.google.guava:listenablefuture:1.0` 的 POM 通过 `guava-parent:26.0-android` 继承 Apache-2.0。已核对父 POM 的 SHA-256 `f8698ab46ca996ce889c1afc8ca4f25eb8ac6b034dc898d4583742360016cc04`。发布通知仍需复核该版本原文和版权。 [Maven Central 父 POM](https://repo.maven.apache.org/maven2/com/google/guava/guava-parent/26.0-android/guava-parent-26.0-android.pom)
 
-Material Icons 原始 OTF 已与固定 Flutter 字体归档和 APK 字体裁剪输入对上。Flutter 上游说明该 OTF 使用其字体生成器。当前仍缺该 OTF 的对应授权与源材料。 [Flutter 字体归档更新](https://github.com/flutter/flutter/commit/fb2f4c9cb9b1fc503a6eed81fc21a899cbc31150) · [Flutter 维护者说明](https://github.com/flutter/flutter/issues/103202#issuecomment-1140884493)
+历史演练中的 Material Icons OTF 对上了 Flutter 字体归档与裁剪输入，生成源材料仍 **NEEDS_EVIDENCE**。当前源码使用固定 Google Material Icons Apache-2.0 SVG，源路径、摘要、转换器及许可已入库，旧 OTF 的当前源码处置为 **EXCLUDED**。最终签名 APK 的字体条目与许可仍为 **NEEDS_REMOTE_VERIFICATION**。 [Flutter 历史字体来源](https://github.com/flutter/flutter/commit/fb2f4c9cb9b1fc503a6eed81fc21a899cbc31150) · [固定 SVG 索引](../../pocketops/third_party/material_icons/sources.json)
 
 下列 `1066aec` APK 正文已与固定上游文件比对。摘要按 APK 取证规则去掉正文首尾空白，覆盖数以对应标签的正文为分母。
 
@@ -55,6 +55,33 @@ Material Icons 原始 OTF 已与固定 Flutter 字体归档和 APK 字体裁剪�
 
 ## 发布所需证据
 
+### Maven 原始文本
+
+43 个固定源 JAR 坐标共引用 9 个不同的原文摘要。已有 GWT Apache-2.0 文件命中其中 1 个摘要，Guava、Kotlin 和 JSpecify 的各自来源仍按台账记录。下列 8 个原文摘要已定位。源 JAR 的坐标、版本、源地址、既有摘要、DEX 匹配数和版权例外逐项保存在台账。当前分发处置及入包情况仍须核对同一正式签名 APK。所有缺失原文在本轮均为 **NEEDS_REMOTE_VERIFICATION**。 [Maven 逐组件台账](maven-source-license-evidence.tsv) · [已有 Apache-2.0 正文](notices/kotlin-stdlib-2.4.10-gwt.APACHE-2.0.txt)
+
+| 组件、版本及文本 | 原文 SHA-256 前缀 | 版权、许可与固定来源 |
+|---|---|---|
+| AndroidX 较新源根 LICENSE，27 个版本化坐标 | `809fa1ed` | Apache-2.0，Android Open Source Project 的文件级声明按各版本源码确认。以 Activity 1.8.1 固定提交为例，其余坐标使用台账的各自修订。 [固定根许可](https://android.googlesource.com/platform/frameworks/support/+/b9ef80de74ee258455627f176f46da81e48ac3b2/LICENSE.txt) |
+| AndroidX 旧源根 LICENSE，6 个版本化坐标 | `0d542e0c` | Apache-2.0，已找到旧版根许可或源文件对应，仍需确认各坐标的原始版权。以 CustomView 1.0.0、Loader 1.0.0、Interpolator 1.0.0 和 ViewPager 1.0.0 共用的固定源码修订为例。 [固定根许可](https://android.googlesource.com/platform/frameworks/support/+/96237d5a9aabb984d35a07fb2d17f4f01cb905c7/LICENSE.txt) |
+| ReLinker 1.4.5 LICENSE | `91a9b0c4` | Apache-2.0，KeepSafe Software, Inc.（2015–2016）。 [固定许可](https://github.com/KeepSafe/ReLinker/blob/41a5e0ce54a171b4633380404bb99dece01a6582/LICENSE) |
+| kotlinx-coroutines Android、Core 与 Core JVM 1.7.1 LICENSE | `b1febe63` | Apache-2.0，JetBrains 和贡献者。 [固定许可](https://github.com/Kotlin/kotlinx.coroutines/blob/02382479398518ea1c4507170aa92692595b6839/LICENSE.txt) |
+| 同版 kotlinx-coroutines NOTICE | `e2d729c0` | JetBrains 及作者和开发者（2016–2021）的库归属。 [固定通知](https://github.com/Kotlin/kotlinx.coroutines/blob/02382479398518ea1c4507170aa92692595b6839/license/NOTICE.txt) |
+| JetBrains Java Annotations 23.0.0 LICENSE | `8c1e966c` | Apache-2.0，台账记录 JetBrains（2000–2016）。 [固定许可](https://github.com/JetBrains/java-annotations/blob/5d06c0c48e0a4fe44b2bc0d5d3e8b113c7a57de2/LICENSE.txt) |
+| Kotlin stdlib 2.4.10 来源树 NOTICE | `0b09a83d` | JetBrains 及作者和开发者（2010–2024）。根 NOTICE 标明 Kotlin Compiler，适用的运行库归属另审。GWT 与 ThreeTenBP 通知单列保留。 [固定通知](https://github.com/JetBrains/kotlin/blob/5687445832cd835b4509b9fbc264cdf1a8201093/license/NOTICE.txt) |
+| Kotlin stdlib JDK7、JDK8 1.8.20 来源树 NOTICE | `ea709935` | JetBrains 及作者和开发者（2010–2023）。根 NOTICE 标明 Kotlin Compiler，运行时适用性按源 JAR 和最终制品核对。 [固定通知](https://github.com/JetBrains/kotlin/blob/01a381b892f940d7995ec98e05a8a62011064b2b/license/NOTICE.txt) |
+
+在另行授权的托管 runner 上对照每个坐标取得完整固定源 JAR 和所引用的原文，核对原始 SHA-256、源码头、内嵌声明与实际分发范围。经审阅的法定正文放入正式聚合通知，原文摘要按既有门槛校验。未确认的版权及仅有历史 DEX 命中的入包判断继续保留为缺证。维护者 Mac 上只查看网页和已有台账。
+
+托管取证的 `maven-notice-originals.json` 列出实读来源、摘要匹配及失败状态，有匹配的原文随报告存放在 `maven-notice-originals/`。同一原文可由台账中任一固定来源取得。每个坐标的来源对应、源 JAR 与分发结论仍按同次 APK 取证逐项审阅。
+
+### Flutter 通知、正式 SBOM 与对应源码
+
+历史取证的 108 个标签、1,708 组标签及正文摘要已有固定来源记录。Fuchsia 的旧快照记录与实际 Android 分发处置仍需分别审阅。以当前签名 APK 逐项核对 Flutter 通知、加载的原生库、字体条目与组件范围。正式 SBOM、审阅后通知及对应源码均为 **BLOCKED**，完成后需绑定同一 APK、两份锁、证书和源码提交。 [Flutter 逐正文台账](flutter-notice-source-evidence.tsv) · [对应源码流程](SOURCE_BUNDLE.md)
+
 [APK 闭包核验脚本](../../pocketops/ci/review-apk-closure.py) 为候选 APK 产出实际材料清单、CycloneDX、许可矩阵和待补证据。原始 LICENSE、NOTICE 和 AAR/JAR 内嵌文本先按摘要记录。POM 许可声明用于追溯，最终结论还须有实际制品与对应发布源码支持。Flutter 生成的 APK 通知必须按实际解压内容逐标签复核，字体剪裁前后的散列需要保留。历史记录由 APK、有效依赖图和归档实际路径再核对。来源候选保持待审阅。候选报告提供 Maven 制品字节匹配和源 JAR 证据，无法直接匹配的资源继续人工对账。zlib 固定源码选择及原始许可已接入对应源码校验。[固定源码选择](zlib-source-selection.json)
 
-将解析出的 Pub、Gradle、Flutter 引擎、Android 工具链及字体逐一对到固定源、许可证原文、版权和通知。区分 build-only 与实际 APK 组件，保留 AAR/Maven 和引擎原生库证明。比对实际 APK 的许可证包、资源路径、证书、ABI 和 SHA-256。经人工审查后才登记完整 SBOM、逐组件对应源码索引、适用通知与版本化来源，再按 [对应源码流程](SOURCE_BUNDLE.md)生成归档。当前完整依赖许可、SBOM、对应源码可取得性与运行时法律声明验收均为 **BLOCKED / NOT_VERIFIED**。
+手动取证运行收到正式签名 APK 和同提交来源回执后，会生成 `release-review-candidate.json`。其中包括 APK、证书和非签名内容摘要，组件的已见通知摘要，Flutter 正文对应的固定来源候选，以及 Maven 原文所需的摘要。`NEEDS_REVIEW` 和 `LEDGER_ONLY` 记录分别表示需完成分发审阅和来源仍只见于已有台账。审阅人按 [对应源码流程](SOURCE_BUNDLE.md) 核对实际制品、归属、源码路径和交付范围。
+
+Maven 台账的固定原文摘要随同版本源 JAR 一起核对。已保留的原文可来自本目录的 `notices/`，其余由审阅者把已核实的原始字节提交到 `docs/pocketops/release/maven-notices/<SHA-256>.txt`。最终通知须保留这些原文和实际 AAR/JAR 中观察到的通知。运行时 Maven 二进制制品所对应的完整固定源 JAR 随归档交付。Flutter Maven 制品使用相同引擎修订的源码。只含元数据的坐标继续核对 POM。
+
+审核人先提交来源和通知审阅材料，再对相同应用源码和 APK 重新生成 CycloneDX。`sbomSha256` 在这一步完成后登记。正式流程逐字节核对提交的 SBOM 与重新生成的文件，并验证图引用、分发范围、非签名 APK 条目的摘要、来源和通知。完整 SBOM、对应源码归档、正式签名候选和独立审阅仍需要同一个实际 APK。当前工作树只有校验源码，实际制品和法律声明验收均为 **NOT_RUN**。 [对应源码流程](SOURCE_BUNDLE.md) · [CycloneDX 1.5](https://cyclonedx.org/docs/1.5/json/)

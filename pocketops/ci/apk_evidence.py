@@ -2,6 +2,7 @@
 import base64
 import hashlib
 import json
+import os
 import re
 from pathlib import Path, PurePosixPath
 from urllib.parse import unquote, urlparse
@@ -19,6 +20,18 @@ LEGAL_NAME = re.compile(
     r"(?:LICEN[CS]ES?|NOTICE|COPYING|COPYRIGHT|THIRD[-_ ]PARTY(?:[-_ ]NOTICES?)?)(?:[._ -].+)?", re.I
 )
 SHA256 = re.compile(r"[0-9a-f]{64}")
+
+
+def require_hosted_main():
+    required = {
+        "GITHUB_ACTIONS": "true",
+        "RUNNER_ENVIRONMENT": "github-hosted",
+        "RUNNER_OS": "Linux",
+        "GITHUB_REPOSITORY": "koajsj/PocketOps",
+        "GITHUB_REF": "refs/heads/main",
+    }
+    if any(os.environ.get(name) != value for name, value in required.items()):
+        raise SystemExit("PocketOps release evidence requires the GitHub-hosted main workflow")
 
 
 def read_json(path):
@@ -54,10 +67,16 @@ def apk_entries(path):
     entries = {}
     seen = set()
     with ZipFile(path) as archive:
-        for member in archive.infolist():
+        members = archive.infolist()
+        mib = 1024 ** 2
+        if (len(members) > 4096 or sum(member.file_size for member in members) > 512 * mib
+                or any(member.file_size > 128 * mib for member in members)):
+            raise SystemExit("APK archive exceeds inspection limits")
+        for member in members:
             name = member.filename.rstrip("/")
-            if (not name or name in seen or "\\" in name or any(
-                    part in {"", ".", ".."} for part in name.split("/"))):
+            if (not name or name in seen or "\\" in name
+                    or any(ord(character) < 32 for character in name)
+                    or any(part in {"", ".", ".."} for part in name.split("/"))):
                 raise SystemExit(f"Unsafe or duplicate APK archive member: {name}")
             seen.add(name)
             if not member.is_dir():

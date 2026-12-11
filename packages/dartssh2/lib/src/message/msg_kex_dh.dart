@@ -49,11 +49,11 @@ class SSH_Message_KexDH_Reply implements SSHMessage {
     required this.signature,
   });
 
-  factory SSH_Message_KexDH_Reply.decode(Uint8List bytes) {
+  factory SSH_Message_KexDH_Reply.decode(Uint8List bytes, {int? maxPublicBytes}) {
     final reader = SSHMessageReader(bytes);
     reader.skip(1); // skip message number
     final publicKey = reader.readString();
-    final f = reader.readMpint();
+    final f = reader.readMpint(maxBytes: maxPublicBytes);
     final signature = reader.readString();
     return SSH_Message_KexDH_Reply(
       hostPublicKey: publicKey,
@@ -204,11 +204,12 @@ class SSH_Message_KexDH_GexReply implements SSH_Message_KexDH_Reply {
     required this.signature,
   });
 
-  factory SSH_Message_KexDH_GexReply.decode(Uint8List bytes) {
+  factory SSH_Message_KexDH_GexReply.decode(Uint8List bytes,
+      {int? maxPublicBytes}) {
     final reader = SSHMessageReader(bytes);
     reader.skip(1); // skip message number
     final publicKey = reader.readString();
-    final f = reader.readMpint();
+    final f = reader.readMpint(maxBytes: maxPublicBytes);
     final signature = reader.readString();
     return SSH_Message_KexDH_GexReply(
       hostPublicKey: publicKey,

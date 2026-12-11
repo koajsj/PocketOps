@@ -8,7 +8,7 @@ import tarfile
 import tempfile
 from pathlib import Path
 
-from apk_evidence import file_sha256 as digest
+from apk_evidence import file_sha256 as digest, require_hosted_main
 
 
 def verify_archive(archive, epoch, members):
@@ -77,4 +77,5 @@ def assemble(source_tree, epoch, destination):
 
 
 if __name__ == "__main__":
+    require_hosted_main()
     assemble(Path(sys.argv[1]), int(sys.argv[2]), Path(sys.argv[3]))

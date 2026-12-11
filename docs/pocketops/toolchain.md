@@ -17,4 +17,6 @@
 
 候选工作流使用 Ubuntu 24.04 x64、Zulu JDK 21.0.10、Android 37.0/36.1.0、NDK 28.2.13676358。Flutter Linux 官方归档 SHA-256 为 `4ad17fc8462fbcef2ba19ff4a78c0a16b7147fde1add8578e267ea62cdb92678`，与官方元数据中的 3.50.1/Dart 3.14.0 对应。Gradle 9.8.0-all 的分发摘要与当前 wrapper 配置一致。两个 Runner 下载均使用固定摘要，标准 wrapper 在 Runner 临时目录生成。候选不需要 Cargo、Rust、FRB 或 CMake，本轮未引入 Rust 模块。
 
+正式发布要求在 Gradle 执行项目代码前，以独立审阅的 Maven 摘要生成严格校验配置。该配置和解析后的校验收据随对应源码留存。现有 runtime 锁用于约束版本，执行前校验另行覆盖元数据、插件和依赖制品字节。 [Maven 审阅与收据](SOURCE_BUNDLE.md#gradle-与-maven-执行前校验)
+
 唯一的 Release APK 包含 arm64-v8a 和 x86_64。验证脚本读取最终合并 Manifest，核对应用 ID、版本与 SDK，核验签名状态及已配置的证书、R8 mapping、JNI 库架构、PT_LOAD 对齐和 ZIP 16 KiB 对齐，保留每个 APK 的 SHA-256。此检查不能证明某台设备的运行兼容性。各提交的实际运行状态见 [公开发布状态](PUBLICATION_STATUS.md)。详见[远端构建流程](SOURCE_BUNDLE.md)。

@@ -88,4 +88,6 @@
 
 ## 当前发布门槛
 
-`main` 的最终审阅 SHA 须完成 Release 构建及 APK 静态核验，并提供同一 APK 负载的人工安全证据、完整 SBOM、逐组件通知和对应源码。公开分发还要求维护者正式签名与独立审批。现有工作流只上传核验报告与已配置的加密 APK 工件。 [配置和审阅说明](SOURCE_BUNDLE.md) · [手工验收](acceptance-matrix.md)
+`main` 的最终审阅 SHA 须在 Gradle 严格校验下完成 Release 构建及 APK 静态核验，并提供同一 APK 的人工安全证据、完整 SBOM、逐组件通知和对应源码。公开分发还要求维护者正式签名与独立审批。缺少 Maven 摘要基线时，私有候选的校验收据标为 `NOT_RUN`，公开发布保持阻断。 [配置和审阅说明](SOURCE_BUNDLE.md) · [手工验收](acceptance-matrix.md)
+
+2026-12-11 的离线交叉复核补齐了发布入口上下文、证书和签名后载荷绑定，收紧了 Gradle 严格启动条件及 Expat 的 ABI 工件来源对账。公开 Beta 仍为 **BLOCKED**。48 个 runtime 坐标完整摘要、包含构建插件的解析范围、Expat 双 ABI 链接及输入可达性、8 份固定 Maven 原文和同一签名 APK 的 SBOM 与对应源码仍须另行授权后在托管 runner 核验。真机验收和独立批准尚待真实证据。 [交叉复核](security-hardening.md#2026-12-11-交叉复核) · [Expat](expat-evidence.md) · [许可](LICENSE_COMPLIANCE.md)

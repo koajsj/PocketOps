@@ -233,6 +233,9 @@ internal class DownloadDocuments(private val activity: MainActivity) {
         var createdName: String? = null
         return try {
             val resolver = activity.contentResolver
+            if (!activity.isSystemDocumentProvider("com.android.externalstorage.documents")) {
+                throw SecurityException()
+            }
             val treeId = DocumentsContract.getTreeDocumentId(treeUri)
             val parent = DocumentsContract.buildDocumentUriUsingTree(treeUri, treeId)
             val flags = resolver.query(parent, arrayOf(Document.COLUMN_FLAGS), null, null, null)?.use {

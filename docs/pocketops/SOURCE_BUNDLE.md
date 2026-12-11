@@ -1,14 +1,32 @@
 # GitHub Release 构建与对应源码
 
+维护者 Mac 上只检查已有源码、配置、Git 数据及只读网页资料。构建、上游制品字节取证、签名、源码快照和正式归档放在另行授权的 GitHub 托管 `main` 运行中。原始制品、许可证副本和权限机密留在各自的受控环境。对应源码脚本在创建暂存目录前验证 runner 上下文。
+
 [Android 工作流](../../.github/workflows/pocketops-android.yml) 只从本仓库 `main` 构建。应用、构建配置和许可输入变更自动触发候选构建。README 和常规文档变更跳过构建。也可以在 **Actions → PocketOps Android Release → Run workflow** 选择 `main` 手动运行。候选构建可取消较旧候选，正式发布使用独立的并发组。
 
-同一个 Ubuntu 24.04 runner 校验提交与源码、解析固定 Pub 和 Android Release Maven 图、检查 Dart、编译一次 Release，并核对 APK 的真实内容。构建入口是 `flutter build apk --release --no-pub --target-platform android-arm64,android-x64`。报告核验 R8 mapping、APK ID、版本、合并 Manifest、证书状态、两种 ABI、原生 ELF 与 ZIP 16 KiB 对齐。报表保留 14 天。手动勾选 `source_evidence` 时，同一次构建额外采集上游固定源码与通知，供合规审查。候选 SBOM 的缺口仍以 `incomplete` 标记。 [工具链](toolchain.md) · [审查清单](release-build-audit.md)
+构建使用一个只读权限的 Ubuntu 24.04 runner 校验提交与源码、解析固定 Pub 和 Android Release Maven 图、检查 Dart、编译一次 Release，并核验未签名 APK。配置签名交接后，第二个新 runner 负责签名与最终 APK 核验。构建入口是 `flutter build apk --release --no-pub --target-platform android-arm64,android-x64`。报告核验 R8 mapping、APK ID、版本、合并 Manifest、证书状态、两种 ABI、原生 ELF 与 ZIP 16 KiB 对齐。报表保留 14 天。手动勾选 `source_evidence` 时，同一次构建额外采集上游固定源码与通知，供合规审查。候选 SBOM 的缺口仍以 `incomplete` 标记。 [工具链](toolchain.md) · [审查清单](release-build-audit.md)
+
+单次取证使用 `evidence_only=true`、`publish_beta=false`。该模式在托管 runner 取回 Maven 固定通知、冷启动依赖缓存、构建并检查两种 ABI 的未签名 APK，生成候选 SBOM、源码取证与提交快照。签名与公开发布作业不会进入。通知摘要和匹配原文先行收集，Gradle 已观察到的摘要也会在失败的解析后尽量记录。
 
 缓存保存按摘要复核的 SDK 归档、Pub 和 Maven 下载。依赖缓存键含宿主架构、工具链、配置和锁摘要。已存在的固定 Android SDK 组件直接复用。Gradle 的同一发行 ZIP 用于生成项目 wrapper 及其首次安装。Release Maven 取证随 `assembleRelease` 在同一次 Gradle 调用中执行。构建脚本仅对可识别的瞬态依赖失败退避重试，固定摘要、签名和锁错误直接报告。
 
+## Gradle 与 Maven 执行前校验
+
+公开发布输入须有已审阅的 `docs/pocketops/maven-verification-pins.tsv`。首行依次为 `group`、`module`、`version`、`artifact`、`sha256`、`source`，字段以 Tab 分隔。每项使用固定坐标和实际制品的 SHA-256，`source` 填白名单 Maven 仓库的对应 HTTPS 文件 URL。同一坐标和文件名仅允许一个摘要。APK 运行时依赖、POM 与 Gradle Module Metadata、插件 marker、构建插件、Flutter 的 included build 及其传递输入都需要按实际解析范围核对。制品来源应独立复核。Gradle 缺项报表只能作为定位线索，不能作为批准依据。
+
+工作流在项目 Gradle 执行前用固定表生成 `android/gradle/verification-metadata.xml`，以 `strict` 同时核验制品和元数据。根构建的校验文件也覆盖 included build。Gradle Home 位于本次 runner 的临时目录，缓存恢复后仍校验制品。摘要不符或出现未固定的制品时，严格构建停止。构建后对账解析到的 runtime POM、runtime 制品和已采集的 build classpath，签名 runner 再核对摘要收据。正式对应源码保存该收据和生成的 XML。 [Gradle 依赖校验](https://docs.gradle.org/current/userguide/dependency_verification.html) · [校验入口](../../pocketops/ci/gradle-verify.py)
+
+当前的 48 个 Release runtime 坐标已有锁，完整摘要基线和严格解析证据为 **NEEDS_REMOTE_VERIFICATION**。项目设置在插件解析前要求严格模式及只读验证元数据，事后核对已解析坐标与锁的精确一致性。收据观测范围为 Release runtime 与根项目、`:app` 的 buildscript classpath。仓库 URL 表示摘要的独立来源，解析实际使用的仓库属于另一个证据项。
+
+以后获授权后，先在隔离的无签名 runner 记录完整解析，分别列出 AGP 9.4.1、Kotlin 2.3.21 的 marker 和实现、Flutter included build 的差异版本与插件，以及实际解析的传递 JAR、AAR、POM 和 `.module`。独立审阅者对照固定发布记录、可信签名或可独立复核的发布工件批准摘要，然后用干净的 Gradle Home 和恢复缓存各核对一次。该过程应分别留下插件和传递覆盖范围、解析仓库与缺失或不同摘要的阻断证据。SDK、NDK、JDK、Flutter 工具缓存和本机生成的 included build 产物使用各自的来源证据。缺少摘要表的私有候选收据仍为 `NOT_RUN`。 [Gradle 启动参数](https://docs.gradle.org/current/javadoc/org/gradle/StartParameter.html) · [固定 Flutter 构建插件](https://github.com/flutter/flutter/blob/ae9b586f34a8443573f82ef57c3bf914a908cbf7/packages/flutter_tools/gradle/build.gradle.kts)
+
+`gradle-observed-checksums.json` 保留本次冷缓存文件的坐标、摘要、仓库候选和缺失的运行时 POM。实际使用或来源归属须和解析证据与上游对账。记录状态为 `NEEDS_INDEPENDENT_REVIEW`。生成该记录的步骤只读依赖缓存，正式基线仍由独立审阅流程提交。
+
+候选的 `expat-evidence.json` 记录实际 APK 的两种 ABI、原生工件来源、固定源码和可达性检查状态。公开发布要求通过 Expat 门槛，当前固定的 2.7.1 阻断公开分发。 [Expat 源码与 APK 证据](expat-evidence.md)
+
 ## 配置签名与私有工件
 
-在仓库 **Settings → Environments** 创建 `pocketops-release-build`，部署分支仅允许 `main`。如需独立审批再开放签名设备，启用 **Required reviewers** 和 **Prevent self-review**。启用后该环境的整个构建 Job 会等待审批。以下机密添加到该环境。 [仓库环境设置](https://github.com/koajsj/PocketOps/settings/environments) · [GitHub 环境配置](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
+在仓库 **Settings → Environments** 创建 `pocketops-release-build`，部署分支仅允许 `main`。如需独立审批再开放签名设备，启用 **Required reviewers** 和 **Prevent self-review**。启用后只有独立签名 Job 会等待审批。以下机密添加到该环境。 [仓库环境设置](https://github.com/koajsj/PocketOps/settings/environments) · [GitHub 环境配置](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
 
 | Environment secret | 用途 |
 |---|---|
@@ -16,9 +34,23 @@
 | `ANDROID_KEYSTORE_PASSWORD` | 签名库密码 |
 | `ANDROID_KEY_ALIAS` | 签名密钥别名 |
 | `ANDROID_KEY_PASSWORD` | 别名对应的密钥密码。PKCS12 若使用同一密码，两项密码填写相同值 |
+| `POCKETOPS_SIGNING_HANDOFF_PRIVATE_KEY` | 仅供签名 runner 解密构建交接的专用 RSA 私钥 PEM |
 | `POCKETOPS_RELEASE_ARTIFACT_KEY` | 私有 APK 工件的加密密钥。用 `openssl rand -hex 32` 生成并通过安全渠道向验收人提供 |
 
-签名四项均空时生成未签名 Release，报告标明 `SIGNING_NOT_CONFIGURED`，该 APK 无法安装。只配一部分时签名步骤列出缺少的机密名称并失败。四项齐全时使用配置的证书，`apksigner` 核验签名并记录证书 SHA-256。Android 原地升级要求和设备已安装的同包名应用使用同一证书。 [Android 应用签名](https://developer.android.com/studio/publish/app-signing)
+在可信环境生成仅用于交接的一次独立 RSA 密钥对。先切换到仓库外的私有目录，再执行以下命令。
+
+```sh
+umask 077
+openssl req -x509 -newkey rsa:3072 -nodes -sha256 -days 365 \
+  -subj '/CN=PocketOps Release Signing Handoff' \
+  -addext 'keyUsage=critical,keyEncipherment' \
+  -keyout recipient.key -out recipient.pem
+openssl x509 -in recipient.pem -outform DER | shasum -a 256
+```
+
+在 **Settings → Secrets and variables → Actions → Variables** 添加 `POCKETOPS_SIGNING_HANDOFF_CERT`（完整 `recipient.pem`）及 `POCKETOPS_SIGNING_HANDOFF_CERT_SHA256`（上方输出的 64 位小写摘要）。在 `pocketops-release-build` 添加 `POCKETOPS_SIGNING_HANDOFF_PRIVATE_KEY`，值为完整 `recipient.key`。其余签名机密也应存放在这个环境。交接密钥与 Android 应用签名密钥分别保管，证书到期前同时替换公开证书、摘要和环境私钥。
+
+在同一 Variables 页添加 `POCKETOPS_ANDROID_SIGNER_SHA256`。从已审批的 Android 应用签名公开证书获取 SHA-256 指纹，去掉冒号并使用小写。交接证书和应用签名证书有各自的变量。签名后使用 `apksigner` 核对 APK 的证书，并检查非签名 ZIP 内容仍等于构建收据。未配置交接变量时，候选输出 `SIGNING_NOT_CONFIGURED` 报告和源码快照。启用交接时，应用证书摘要、交接私钥和四项签名机密须齐备。同包名的 Android 原地升级要求使用设备上已安装版本的同一签名证书。 [Android 应用签名](https://developer.android.com/studio/publish/app-signing)
 
 macOS 可用标准输入写入签名库，在自己的可信环境把下方路径换成实际位置。
 
@@ -27,9 +59,9 @@ base64 -i /受控路径/pocketops-release.p12 | gh secret set ANDROID_KEYSTORE_B
   --repo koajsj/PocketOps --env pocketops-release-build
 ```
 
-公开仓库中，有读取权限的登录用户可下载 Actions 工件。配置工件密钥后，APK、SHA-256 和签名报告放入加密工件 `PocketOps-Android-Release-<commit>-<run>-<attempt>`，保留 7 天。未配置密钥时，工作流仅上传核验报告和候选源码快照，摘要标明 `APK_ARTIFACT_KEY_NOT_CONFIGURED`。 [GitHub Actions 工件下载](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts)
+公开仓库中，有读取权限的登录用户可下载 Actions 工件。构建阶段只上传带提交、运行及尝试编号的 CMS 密封交接和无秘密的报告。签名阶段验证工件 ID 与摘要、解包逐文件复核，在独立 runner 内处理 APK。签名失败后应启动完整新运行。配置私有 APK 工件密钥后，APK、SHA-256 和签名报告放入加密工件 `PocketOps-Android-Release-<commit>-<run>-<attempt>`，保留 7 天。已启用签名交接且缺少私有 APK 工件密钥时，候选交付失败，摘要标明 `APK_ARTIFACT_KEY_NOT_CONFIGURED`。 [GitHub Actions 工件下载](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts)
 
-从运行详情下载工件并解开 GitHub ZIP 后，在空目录中交互解密并核对 APK。只有 `RELEASE-KEY-SIGNED` 工件可按 [手工验收矩阵](acceptance-matrix.md) 在隔离真机上安装。
+以下命令留给以后获授权的隔离验收环境。验收人从运行详情取得工件，在隔离环境解开 GitHub ZIP，再交互解密并核对 APK。只有 `RELEASE-KEY-SIGNED` 工件可按 [手工验收矩阵](acceptance-matrix.md) 在隔离真机上安装。
 
 ```sh
 gpg --output pocketops-release-apk.tar --decrypt pocketops-release-apk.tar.gpg
@@ -49,9 +81,9 @@ tar -xf pocketops-release-apk.tar -C pocketops-release-apk
 ## 独立审批与公开下载
 
 1. 在 **Settings → Environments** 新建 `pocketops-beta-release`。仅允许 `main`，添加独立审核人为 **Required reviewers**，勾选 **Prevent self-review**，关闭管理员绕过。签名机密继续留在 `pocketops-release-build`。
-2. 审阅完成后，把四份真实证据加入 `docs/pocketops/release/`。证据之外有代码或文档变更时，先对新候选重新验收。然后从 `main` 手动发起新的 `publish_beta` 运行。
+2. 审阅完成后，把四份真实证据加入 `docs/pocketops/release/`。证据之外有代码或文档变更时，先对新候选重新验收。Gradle、Expat、SBOM、许可和对应源码门槛具备后，再从 `main` 手动发起 `publish_beta` 运行。
 3. 审核人在运行摘要核对完整提交、草稿 ID、APK、证书及制品清单摘要。完成审阅后在 **Review deployments** 批准。发布 Job 会向 GitHub 查询该次环境审批身份并核对制品。复用草稿里的同一份 APK，补充校验值、对应源码和 SBOM 后再公开。失败可在核对草稿状态后发起新的运行。
-4. 公开后工作流核对标签指向、全部资产摘要及匿名 APK 直链。用户从 Releases 下载单个 `app-release.apk` 即可安装。 [GitHub 环境审批](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/review-deployments)
+4. 公开后工作流核对标签指向、全部资产摘要及匿名 APK 直链的完整下载大小与 SHA-256。用户从 Releases 下载单个 `app-release.apk` 即可安装。 [GitHub 环境审批](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/review-deployments)
 
 ## Android 启动图标
 
@@ -72,6 +104,10 @@ tar -xf pocketops-release-apk.tar -C pocketops-release-apk
 - `sbom.cdx.json` 是绑定已验收 APK 的审核基线。构建时重新生成并对账组件身份、范围、许可、APK 文件摘要和归属。已解析的清单保留 Release Maven、Pub 与构建输入，由 `resolvedInventorySha256` 绑定。
 - `THIRD-PARTY-NOTICES.txt` 提供实际分发所需的版权、许可正文及 NOTICE。验证器与实际 APK、上游档案及嵌入 dartssh2 的通知对照。
 - `source-inputs.json` 绑定 `pubLockSha256`、`mavenLockSha256`、`flutterFrameworkRevision`、`flutterEngineRevision`、`gradleWrapper`、`sbomSha256`、`noticesSha256`、`dartssh2SourceManifestSha256` 和 `resolvedInventorySha256`。以签名类型登记已复核的构建变体和 `apkModes` 闭包材料。每项 `sources` 填固定 `revision`、公共 HTTPS `source`、`sha256`、`license`、`copyright` 及可匹配 `notice`。Android 引擎的已定位源依赖按固定 DEPS 核验并纳入对应源码。Material Icons SVG 以 `delivery: embedded` 记录。源索引、上游许可和 Dart 转换结果随精确提交快照交付。图标组件 ID 为 `material-icons-svg`，摘要使用 [矢量源索引](../../pocketops/third_party/material_icons/sources.json) 的 SHA-256。对同版本原仓库或源码 JAR 的引用记录其适用范围。 [Android 构建源与处置](ANDROID_DEPENDENCY_CLOSURE.md)
+
+签名取证运行生成 `release-review-candidate.json`，列出同一 APK 待审组件、通知候选、摘要及来源。先完成并登记 `source-inputs.json` 与通知原文，再用同一应用源码和 APK 生成 `complete` 的 `sbom-apk.cdx.json`。提交该文件原始字节为 `sbom.cdx.json`，同时填入 `sbomSha256`。发布时逐字节对账。已固定的 Maven 许可原文可复用 `docs/pocketops/notices/` 中的副本，其余已审阅的原文放入 `docs/pocketops/release/maven-notices/<SHA-256>.txt`。 [许可审阅步骤](LICENSE_COMPLIANCE.md)
+
+未来在授权 runner 生成归档时，先确认源码提交为候选验收提交或仅含发布证据的后继提交，再核对完全相同的签名 APK、两个依赖锁及证书。对应源码从 Git 树、固定 wrapper 和已审阅的上游输入构成。Gitlink 全部拒绝，dartssh2 已以普通文件交付。源码路径与二进制格式规则会排除历史 PRoot、`fl_build`、预编译工作区输入以及常见密钥文件名和正文标记。来源归档检查的密钥正文范围为文件开头 8 KiB，交付前仍需复核完整内容。查阅归档回读收据、`SOURCE_MANIFEST.sha256` 和最终 APK、SBOM、归档的联合摘要。正式发布前的 runner 工具来源、数字签名、保护环境和独立审批为 **NEEDS_REMOTE_VERIFICATION**。
 
 `apkModes` 中每个变体的 `flutterNoticeLabels` 以 Flutter 标签为第一层键、实际正文 SHA-256 为第二层键，值是该正文已经核实的 `sources` 记录 ID 数组。同一标签的多份正文分别映射。[Flutter 通知来源台账](flutter-notice-source-evidence.tsv) 将标签与正文摘要绑定到固定来源。每条审核记录至少匹配一个台账中的 URL、版本和内容摘要，归档核验实际的许可路径。发布通知文件还须包含 APK 中各段正文。最终 SBOM 的 `NOTICES.Z` 文件条目记录台账摘要。SBOM 把已由原文确认的授权带入候选结果，审核缺口存在时仍保留 `incomplete`。
 

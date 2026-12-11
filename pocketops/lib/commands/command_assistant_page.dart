@@ -51,7 +51,6 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
   static const _interruptedResult = '连接已失效。若命令已经提交，请在服务器核对结果。';
   int _version = 0;
   CommandIntent? _approved;
-  bool _impactConfirmed = false;
   Timer? _approvalTicker;
   bool _completing = false;
   String? _completionStatus;
@@ -390,7 +389,6 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
     _approvalTicker?.cancel();
     _approvalTicker = null;
     _approved = null;
-    _impactConfirmed = false;
     widget.connection?.revokeApproval();
   }
 
@@ -509,14 +507,13 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
       connection.revokeApproval();
       return;
     }
-    if (intent.remainingSeconds <= 0) {
+    if (!connection.approveIntent(intent, impactConfirmed: impactConfirmed)) {
       connection.revokeApproval();
       setState(() => _result = '审批已过期，请重新审阅。');
       return;
     }
     setState(() {
       _approved = intent;
-      _impactConfirmed = impactConfirmed;
       _result = null;
       _output = '';
     });
@@ -535,7 +532,6 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
     final connection = widget.connection;
     final intent = _approved;
     final template = _selectedTemplate;
-    final impactConfirmed = _impactConfirmed;
     if (connection == null || intent == null || _running) return;
     if (!connection.isActive ||
         intent.remainingSeconds <= 0 ||
@@ -550,16 +546,12 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
     _approvalTicker = null;
     setState(() {
       _approved = null;
-      _impactConfirmed = false;
       _running = true;
       _result = null;
       _output = '';
     });
     try {
-      final result = await connection.executeApproved(
-        intent,
-        impactConfirmed: impactConfirmed,
-      );
+      final result = await connection.executeApproved(intent);
       if (!mounted ||
           (widget.connection != null && widget.connection != connection)) {
         return;

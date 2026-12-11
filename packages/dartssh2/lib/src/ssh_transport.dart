@@ -209,6 +209,12 @@ class SSHTransport {
 
   SSHMacType? _serverMacType;
 
+  // Each direction still uses its active framing until it processes NEWKEYS.
+  SSHCipherType? _activeLocalCipherType;
+  SSHCipherType? _activeRemoteCipherType;
+  SSHMacType? _activeLocalMacType;
+  SSHMacType? _activeRemoteMacType;
+
   SSHKex? _kex;
 
   /// [_exchangeHash] of the first key exchange is used as session identifier.
@@ -238,9 +244,6 @@ class SSHTransport {
 
   /// RFC 8308 `SSH_MSG_EXT_INFO` message number.
   static const _msgExtInfo = 7;
-
-  /// Whether the transport ready callback has been dispatched.
-  var _readyDispatched = false;
 
   /// Whether the initial `SSH_MSG_NEWKEYS` from the peer has been processed.
   var _initialNewKeysDone = false;
@@ -323,6 +326,10 @@ class SSHTransport {
   /// Whether we have already sent our SSH_MSG_KEXINIT for the ongoing key
   /// exchange round. This is reset when the exchange finishes.
   bool _sentKexInit = false;
+  bool _receivedKexInit = false;
+  bool _waitingForNewKeys = false;
+  Timer? _rekeyDeadline;
+  static const _maxPendingInputBytes = 1024 * 1024;
 
   /// Packets queued during key exchange that will be sent after NEW_KEYS
   final List<Uint8List> _rekeyPendingPackets = [];
@@ -352,10 +359,8 @@ class SSHTransport {
       return;
     }
 
-    final clientMacType = _clientMacType;
-    final serverMacType = _serverMacType;
-    final macType = isClient ? clientMacType : serverMacType;
-    final localCipherType = isClient ? _clientCipherType : _serverCipherType;
+    final macType = _activeLocalMacType;
+    final localCipherType = _activeLocalCipherType;
 
     final usingAead = localCipherType?.isAead ?? false;
     final isChaCha = localCipherType?.name == 'chacha20-poly1305@openssh.com';
@@ -572,6 +577,7 @@ class SSHTransport {
     _socketSubscription = null;
     _reKeyTimer?.cancel();
     _reKeyTimer = null;
+    _rekeyDeadline?.cancel();
     _discardRekeyPackets(SSHStateError('Transport closed before rekey finished'));
     _localAead = _remoteAead = null;
     _doneCompleter.complete();
@@ -586,6 +592,7 @@ class SSHTransport {
     _socketSubscription = null;
     _reKeyTimer?.cancel();
     _reKeyTimer = null;
+    _rekeyDeadline?.cancel();
     _discardRekeyPackets(error, stackTrace);
     _localAead = _remoteAead = null;
     _doneCompleter.completeError(error, stackTrace ?? StackTrace.current);
@@ -620,6 +627,10 @@ class SSHTransport {
   }
 
   void _onSocketData(Uint8List data) {
+    if (_buffer.length + data.length > _maxPendingInputBytes) {
+      closeWithError(SSHPacketError('Transport input queue limit exceeded'));
+      return;
+    }
     _buffer.add(data);
     _hasNewData = true;
     _scheduleProcessData();
@@ -739,7 +750,7 @@ class SSHTransport {
   /// WITHOUT `packet length`, `padding length`, `padding` and `MAC`. Returns
   /// `null` if there is not enough data in the buffer to read the packet.
   Uint8List? _consumePacket() {
-    final ct = isClient ? _serverCipherType : _clientCipherType;
+    final ct = _activeRemoteCipherType;
     final usingAead = ct?.isAead ?? false;
     if (usingAead) {
       final isChaCha = ct?.name == 'chacha20-poly1305@openssh.com';
@@ -780,7 +791,7 @@ class SSHTransport {
   Uint8List? _consumeEncryptedPacket() {
     printDebug?.call('SSHTransport._consumeEncryptedPacket');
 
-    final remoteCipherType = isClient ? _serverCipherType : _clientCipherType;
+    final remoteCipherType = _activeRemoteCipherType;
     if (remoteCipherType != null &&
         remoteCipherType.isAead &&
         _remoteCipherKey != null &&
@@ -793,7 +804,7 @@ class SSHTransport {
       return null;
     }
 
-    final macType = isClient ? _serverMacType! : _clientMacType!;
+    final macType = _activeRemoteMacType!;
     final isEtm = macType.isEtm;
     final macLength = _remoteMac!.macSize;
 
@@ -1015,7 +1026,7 @@ class SSHTransport {
           'Invalid MAC size: ${actualMac.length}, expected: $macSize');
     }
 
-    final macType = isClient ? _serverMacType! : _clientMacType!;
+    final macType = _activeRemoteMacType!;
     final isEtm = macType.isEtm;
 
     _remoteMac!.updateAll(_remotePacketSN.value.toUint32());
@@ -1137,7 +1148,7 @@ class SSHTransport {
     final len = SSHPacket.readPacketLength(decLen);
     _verifyPacketLength(len);
 
-    final cipherType = isClient ? _serverCipherType! : _clientCipherType!;
+    final cipherType = _activeRemoteCipherType!;
     final tagSize = cipherType.aeadTagSize;
     final totalNeeded = 4 + len + tagSize;
     if (_buffer.length < totalNeeded) {
@@ -1205,6 +1216,7 @@ class SSHTransport {
   void _applyLocalKeys() {
     final cipherType = isClient ? _clientCipherType : _serverCipherType;
     if (cipherType == null) throw StateError('No cipher type selected');
+    final macType = isClient ? _clientMacType : _serverMacType;
 
     if (cipherType.isAead) {
       if (cipherType.name == 'chacha20-poly1305@openssh.com') {
@@ -1253,7 +1265,6 @@ class SSHTransport {
         forEncryption: true,
       );
 
-      final macType = isClient ? _clientMacType : _serverMacType;
       if (macType == null) throw StateError('No MAC type selected');
 
       final macKey = _deriveKey(
@@ -1272,11 +1283,14 @@ class SSHTransport {
       _localChaChaEncKey = null;
       _localChaChaLenKey = null;
     }
+    _activeLocalCipherType = cipherType;
+    _activeLocalMacType = macType;
   }
 
   void _applyRemoteKeys() {
     final cipherType = isClient ? _serverCipherType : _clientCipherType;
     if (cipherType == null) throw StateError('No cipher type selected');
+    final macType = isClient ? _serverMacType : _clientMacType;
 
     if (cipherType.isAead) {
       if (cipherType.name == 'chacha20-poly1305@openssh.com') {
@@ -1326,7 +1340,6 @@ class SSHTransport {
         forEncryption: false,
       );
 
-      final macType = isClient ? _serverMacType : _clientMacType;
       if (macType == null) throw StateError('No MAC type selected');
 
       final macKey = _deriveKey(
@@ -1345,6 +1358,8 @@ class SSHTransport {
       _remoteChaChaEncKey = null;
       _remoteChaChaLenKey = null;
     }
+    _activeRemoteCipherType = cipherType;
+    _activeRemoteMacType = macType;
   }
 
   Uint8List _deriveKey(SSHDeriveKeyType keyType, int keySize) {
@@ -1483,10 +1498,19 @@ class SSHTransport {
       case SSHHostkeyType.rsaSha1:
       case SSHHostkeyType.rsaSha256:
       case SSHHostkeyType.rsaSha512:
+        if (keyBytes.length > 2048 || signatureBytes.length > 2048) {
+          return false;
+        }
         final publicKey = SSHRsaPublicKey.decode(keyBytes);
         final signature = SSHRsaSignature.decode(signatureBytes);
         return signature.type == type.name &&
+            publicKey.n.isOdd &&
+            publicKey.n > BigInt.zero &&
             publicKey.n.bitLength >= 2048 &&
+            publicKey.n.bitLength <= 8192 &&
+            publicKey.e.isOdd &&
+            publicKey.e >= BigInt.from(3) &&
+            publicKey.e.bitLength <= 32 &&
             publicKey.verify(exchangeHash, signature);
       case SSHHostkeyType.ecdsa256:
       case SSHHostkeyType.ecdsa384:
@@ -1535,6 +1559,11 @@ class SSHTransport {
     // Mark that a new key-exchange round has started from our side.
     _kexInProgress = true;
     _sentKexInit = true;
+    if (_initialNewKeysDone) {
+      _rekeyDeadline = Timer(const Duration(seconds: 30), () {
+        closeWithError(SSHHandshakeError('Rekey timed out'));
+      });
+    }
 
     final offeredKex = _offeredKex = _supportedKexAlgorithms;
     final offeredHostkey = _offeredHostkey = _supportedHostkeyAlgorithms;
@@ -1668,6 +1697,9 @@ class SSHTransport {
     }
 
     switch (messageId) {
+      case SSH_Message_Disconnect.messageId:
+        closeWithError(SSHStateError('Peer disconnected'));
+        return;
       case SSH_Message_KexInit.messageId:
         return _handleMessageKexInit(message);
       case SSH_Message_KexDH_Reply.messageId:
@@ -1676,6 +1708,9 @@ class SSHTransport {
       case SSH_Message_NewKeys.messageId:
         return _handleMessageNewKeys(message);
       default:
+        if (!_initialNewKeysDone && messageId >= 5) {
+          throw SSHStateError('Application packet before initial key exchange');
+        }
         onPacket?.call(message);
     }
   }
@@ -1732,6 +1767,8 @@ class SSHTransport {
   /// Processes the KEXINIT message received from the remote peer and negotiates algorithms.
   Future<void> _handleMessageKexInit(Uint8List payload) async {
     printDebug?.call('SSHTransport._handleMessageKexInit');
+    if (_receivedKexInit) throw SSHStateError('Duplicate KEXINIT');
+    _receivedKexInit = true;
 
     // If this message initiates a new key-exchange round from the remote
     // side, we MUST respond with our own KEXINIT (RFC 4253 §7.1).
@@ -1869,22 +1906,31 @@ class SSHTransport {
   /// message back to the server.
   Future<void> _handleMessageKexReply(Uint8List payload) async {
     printDebug?.call('SSHTransport._handleMessageKexReply');
-    if (isServer) throw SSHStateError('Unexpected KEX_REPLY');
+    if (isServer || !_receivedKexInit || _waitingForNewKeys) {
+      throw SSHStateError('Unexpected KEX reply');
+    }
 
     final kex = _kex;
     final kexType = _kexType;
+    final messageId = SSHMessage.readMessageId(payload);
 
     if (kexType == null) {
       throw SSHStateError('kexType has not been negotiated');
     }
 
     if (kex == null) {
-      if (kexType.isGroupExchange == true) {
+      if (kexType.isGroupExchange &&
+          messageId == SSH_Message_KexDH_GexGroup.messageId) {
         return _handleMessageKexGexReply(payload);
       } else {
         throw SSHStateError('No key exchange algorithm');
       }
     }
+
+    final expectedReply = kexType.isGroupExchange
+        ? SSH_Message_KexDH_GexReply.messageId
+        : SSH_Message_KexDH_Reply.messageId;
+    if (messageId != expectedReply) throw SSHStateError('Unexpected KEX reply');
 
     // Detach immediately so a duplicate KEX_REPLY before NEWKEYS cannot
     // reuse an already-consumed (and cleared) ephemeral exchange.
@@ -1898,12 +1944,18 @@ class SSHTransport {
     Uint8List? sharedSecretBytes;
 
     if (kex is SSHKexDH) {
+      final maxPublicBytes = kex.p.bitLength ~/ 8 + 1;
       final message = kexType.isGroupExchange
-          ? SSH_Message_KexDH_GexReply.decode(payload)
-          : SSH_Message_KexDH_Reply.decode(payload);
+          ? SSH_Message_KexDH_GexReply.decode(payload,
+              maxPublicBytes: maxPublicBytes)
+          : SSH_Message_KexDH_Reply.decode(payload,
+              maxPublicBytes: maxPublicBytes);
       printTrace?.call('<- $socket: $message');
       hostkey = message.hostPublicKey;
       hostSignature = message.signature;
+      if (message.f <= BigInt.one || message.f >= kex.p - BigInt.one) {
+        throw SSHHandshakeError('Invalid DH public value');
+      }
       serverKexKey = encodeBigInt(message.f);
       clientKexKey = encodeBigInt(kex.e);
       sharedSecret = await kex.computeSecretAsync(message.f);
@@ -2048,12 +2100,7 @@ class SSHTransport {
           _hostkeyFingerprint(hostPublicKey),
         );
       }
-      _sendNewKeys();
-      _applyLocalKeys();
-      if (!_readyDispatched) {
-        _readyDispatched = true;
-        onReady?.call();
-      }
+      _activateLocalKeys();
       return;
     }
 
@@ -2061,12 +2108,7 @@ class SSHTransport {
     if (certified) {
       _hostkeyVerified = true;
       _verifiedHostPublicKey = hostPublicKey;
-      _sendNewKeys();
-      _applyLocalKeys();
-      if (!_readyDispatched) {
-        _readyDispatched = true;
-        onReady?.call();
-      }
+      _activateLocalKeys();
       return;
     }
 
@@ -2089,12 +2131,13 @@ class SSHTransport {
 
     _hostkeyVerified = true;
     _verifiedHostPublicKey = hostPublicKey;
+    _activateLocalKeys();
+  }
+
+  void _activateLocalKeys() {
     _sendNewKeys();
     _applyLocalKeys();
-    if (!_readyDispatched) {
-      _readyDispatched = true;
-      onReady?.call();
-    }
+    _waitingForNewKeys = true;
   }
 
   /// [onCheckHostKey]'s verdict, else [onVerifyHostKey]'s answer; with
@@ -2155,9 +2198,20 @@ class SSHTransport {
 
     final message = SSH_Message_KexDH_GexGroup.decode(payload);
     printTrace?.call('<- $socket: $message');
+    if (message.p.bitLength < SSHKexDH.gexMin ||
+        message.p.bitLength > SSHKexDH.gexMax ||
+        message.p.isEven ||
+        message.g <= BigInt.one ||
+        message.g >= message.p - BigInt.one) {
+      throw SSHHandshakeError('Invalid DH group');
+    }
 
     _kex =
         await SSHKexDH.createAsync(p: message.p, g: message.g, secretBits: 256);
+    if (isClosed) {
+      _clearEphemeralKexSecrets();
+      return;
+    }
     _sendKexDHGexInit();
   }
 
@@ -2166,9 +2220,13 @@ class SSHTransport {
     printDebug?.call('SSHTransport._handleMessageNewKeys');
     printTrace?.call('<- $socket: SSH_Message_NewKeys');
 
+    if (!_waitingForNewKeys || message.length != 1) {
+      throw SSHStateError('Unexpected NEWKEYS');
+    }
     _applyRemoteKeys();
 
-    if (!_initialNewKeysDone) {
+    final initial = !_initialNewKeysDone;
+    if (initial) {
       _initialNewKeysDone = true;
       _extInfoExpected = isClient;
     }
@@ -2176,6 +2234,10 @@ class SSHTransport {
     // Key exchange round finished.
     _kexInProgress = false;
     _sentKexInit = false;
+    _receivedKexInit = false;
+    _waitingForNewKeys = false;
+    _rekeyDeadline?.cancel();
+    _rekeyDeadline = null;
     _clearEphemeralKexSecrets();
 
     // Flush any pending packets
@@ -2198,18 +2260,18 @@ class SSHTransport {
         _sendKexInit();
       }
     });
+    if (initial) onReady?.call();
   }
 
   /// Returns true if both encryption ciphers are initialized (confidentiality is provided).
   bool get hasConfidentiality {
-    final aeadReadyGcm = _localAeadKey != null && _remoteAeadKey != null;
-    final aeadReadyChaCha = _localChaChaEncKey != null &&
-        _localChaChaLenKey != null &&
-        _remoteChaChaEncKey != null &&
-        _remoteChaChaLenKey != null;
-    return aeadReadyGcm ||
-        aeadReadyChaCha ||
-        (_encryptCipher != null && _decryptCipher != null);
+    final local = _localAeadKey != null ||
+        _localChaChaEncKey != null ||
+        _encryptCipher != null;
+    final remote = _remoteAeadKey != null ||
+        _remoteChaChaEncKey != null ||
+        _decryptCipher != null;
+    return local && remote;
   }
 
   /// Returns true if both MACs are initialized (MAC protection is provided).
@@ -2230,8 +2292,8 @@ class SSHTransport {
     final usingAeadLocal = _localAeadKey != null || _localChaChaEncKey != null;
     final usingAeadRemote =
         _remoteAeadKey != null || _remoteChaChaEncKey != null;
-    if (usingAeadLocal && usingAeadRemote) return true;
-    return _localMac != null && _remoteMac != null;
+    return (usingAeadLocal || _localMac != null) &&
+        (usingAeadRemote || _remoteMac != null);
   }
 
   /// Initiates a client-side re-key operation. This can be called

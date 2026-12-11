@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ApplicationInfo
 import android.os.Bundle
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
@@ -15,7 +16,7 @@ class MainActivity : FlutterActivity() {
     private lateinit var local: LocalProfiles
     private lateinit var documents: DownloadDocuments
     private lateinit var lifecycleChannel: MethodChannel
-    private var afterResume: (() -> Unit)? = null
+    private val afterResume = mutableListOf<() -> Unit>()
 
     internal var isResumedForLocalOperations = false
         private set
@@ -28,6 +29,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        setIntent(launcherIntent())
         super.onCreate(savedInstanceState)
         if (android.os.Build.VERSION.SDK_INT >= 33) {
             registerReceiver(screenLock, IntentFilter(Intent.ACTION_SCREEN_OFF), Context.RECEIVER_NOT_EXPORTED)
@@ -35,6 +37,22 @@ class MainActivity : FlutterActivity() {
             @Suppress("DEPRECATION")
             registerReceiver(screenLock, IntentFilter(Intent.ACTION_SCREEN_OFF))
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        val launcher = launcherIntent()
+        setIntent(launcher)
+        super.onNewIntent(launcher)
+    }
+
+    private fun launcherIntent() =
+        Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+
+    @Suppress("DEPRECATION")
+    internal fun isSystemDocumentProvider(authority: String): Boolean {
+        val provider = packageManager.resolveContentProvider(authority, 0) ?: return false
+        val flags = ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP
+        return provider.applicationInfo.flags and flags != 0
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -55,9 +73,9 @@ class MainActivity : FlutterActivity() {
         super.onPostResume()
         isResumedForLocalOperations = true
         if (::vault.isInitialized) vault.onResumed()
-        val action = afterResume
-        afterResume = null
-        action?.invoke()
+        val actions = afterResume.toList()
+        afterResume.clear()
+        actions.forEach { it() }
     }
 
     override fun onPause() {
@@ -73,7 +91,7 @@ class MainActivity : FlutterActivity() {
     }
 
     internal fun whenResumed(action: () -> Unit) {
-        if (isResumedForLocalOperations) action() else afterResume = action
+        if (isResumedForLocalOperations) action() else afterResume.add(action)
     }
 
     internal fun endSystemDialogGrace() {
@@ -82,7 +100,7 @@ class MainActivity : FlutterActivity() {
 
     private fun closeWorkspace() {
         if (::vault.isInitialized) vault.cancelPending()
-        if (::local.isInitialized) local.suspendPrivateKeyRead()
+        if (::local.isInitialized) local.suspendDocumentRead()
         if (::documents.isInitialized) documents.suspendOperation()
         if (::lifecycleChannel.isInitialized) lifecycleChannel.invokeMethod("background", null)
     }
@@ -101,7 +119,7 @@ class MainActivity : FlutterActivity() {
         closeWorkspace()
         if (::local.isInitialized) local.close()
         if (::documents.isInitialized) documents.close()
-        afterResume = null
+        afterResume.clear()
         super.onDestroy()
     }
 }

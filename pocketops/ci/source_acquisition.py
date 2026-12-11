@@ -12,7 +12,7 @@ import zipfile
 from pathlib import PurePosixPath
 from urllib.parse import urlsplit
 
-from apk_evidence import LEGAL_NAME, SHA256, file_sha256 as digest, pub_lock
+from apk_evidence import LEGAL_NAME, SHA256, file_sha256 as digest, pub_lock, require_hosted_main
 
 DARTSSH_MANIFEST = "docs/pocketops/dartssh2-source.sha256"
 DARTSSH_REVISION = "57603cc503dcaf28b9bcf9b1dd8ea8c4803b400d"
@@ -27,6 +27,7 @@ PRIVATE_KEY = re.compile(rb"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----\r?\n[ \t]
 
 
 def download(url, destination, *, timeout=120):
+    require_hosted_main()
     parts = urlsplit(url)
     if parts.scheme != "https" or not parts.hostname or parts.username or parts.password or parts.query or parts.fragment:
         raise SystemExit(f"Expected a public pinned HTTPS URL: {url}")

@@ -313,6 +313,7 @@ class SSHClient {
     this.keepAliveMaxMissed = 3,
     this.handshakeTimeout,
     this.authTimeout,
+    this.requireCredentialAuthentication = false,
 
     /// Maximum authentication attempts. RFC 4252 recommends 20 attempts.
     this.maxAuthAttempts = defaultMaxAuthAttempts,
@@ -448,6 +449,11 @@ class SSHClient {
 
   /// The server accepted that request.
   bool _serviceAccepted = false;
+
+  /// Refuse a server that grants access without a credential.
+  final bool requireCredentialAuthentication;
+  _AuthReply? _awaitingAuthReply;
+  bool _authenticationSucceeded = false;
 
   final _globalRequestReplyQueue = AsyncQueue<SSHMessage>();
 
@@ -1080,10 +1086,17 @@ class SSHClient {
 
   void _dispatchMessage(Uint8List message) {
     final messageId = SSHMessage.readMessageId(message);
+    if (messageId >= SSH_Message_Global_Request.messageId &&
+        !_authenticationSucceeded) {
+      throw SSHStateError('Connection message before authentication');
+    }
     switch (messageId) {
       case SSH_Message_Service_Accept.messageId:
         return _handleServiceAccept(message);
       case SSH_Message_Userauth_Success.messageId:
+        if (message.length != 1) {
+          throw SSHStateError('Invalid authentication success reply');
+        }
         return _handleUserauthSuccess();
       case SSH_Message_Userauth_Failure.messageId:
         return _handleUserauthFailure(message);
@@ -1148,10 +1161,16 @@ class SSHClient {
   }
 
   void _handleUserauthSuccess() {
+    final reply = _consumeAuthReply();
+    if (reply == _AuthReply.publicKeyProbe ||
+        (reply == _AuthReply.none && requireCredentialAuthentication)) {
+      throw SSHStateError('Authentication succeeded without a credential');
+    }
     printTrace?.call('<- $socket: SSH_Message_Userauth_Success');
     printDebug?.call('SSHClient._handleUserauthSuccess');
     _authTimeoutTimer?.cancel();
     _authTimeoutTimer = null;
+    _authenticationSucceeded = true;
     _authenticated.complete();
     onAuthenticated?.call();
     _keepAlive?.start();
@@ -1176,6 +1195,7 @@ class SSHClient {
   }
 
   void _handleUserauthFailure(Uint8List payload) {
+    _consumeAuthReply();
     final message = SSH_Message_Userauth_Failure.decode(payload);
     printTrace?.call('<- $socket: $message');
     printDebug?.call('SSHClient._handleUserauthFailure');
@@ -1203,18 +1223,54 @@ class SSHClient {
   }
 
   void _handleUserauthIntermidiate(Uint8List payload) {
+    final reply = _consumeAuthReply();
     printDebug?.call('SSHClient._handleUserauthIntermidiate');
 
     switch (_currentAuthMethod) {
       case SSHAuthMethod.password:
-        return _catch(() => _handleUserauthPasswordChangeRequest(payload));
+        if (reply == _AuthReply.credential) {
+          return _catch(() => _handleUserauthPasswordChangeRequest(payload));
+        }
+        break;
       case SSHAuthMethod.keyboardInteractive:
-        return _catch(() => _handleUserauthInfoRequest(payload));
+        if (reply == _AuthReply.credential) {
+          return _catch(() => _handleUserauthInfoRequest(payload));
+        }
+        break;
       case SSHAuthMethod.publicKey:
-        return _catch(() => _handleUserauthPkOk(payload));
+        if (reply == _AuthReply.publicKeyProbe) {
+          return _catch(() => _handleUserauthPkOk(payload));
+        }
+        break;
       default:
-        printDebug?.call('unknown auth method: $_currentAuthMethod');
+        break;
     }
+    throw SSHStateError('Unexpected intermediate authentication reply');
+  }
+
+  _AuthReply _consumeAuthReply() {
+    final reply = _awaitingAuthReply;
+    if (reply == null || _authenticated.isCompleted) {
+      throw SSHStateError('Authentication reply without a pending request');
+    }
+    _awaitingAuthReply = null;
+    return reply;
+  }
+
+  void _sendAuthMessage(
+    SSHMessage message, [
+    _AuthReply reply = _AuthReply.credential,
+  ]) {
+    if (_authenticated.isCompleted || _transport.isClosed) return;
+    if (!_serviceAccepted ||
+        _awaitingAuthReply != null ||
+        !_hasConfidentiality ||
+        !_hasMacProtection ||
+        _transport.isKeyExchangeInProgress) {
+      throw SSHStateError('Authentication request outside a secure exchange');
+    }
+    _awaitingAuthReply = reply;
+    _sendMessage(message);
   }
 
   Future<void> _handleUserauthPasswordChangeRequest(Uint8List payload) async {
@@ -1237,12 +1293,13 @@ class SSHClient {
     }
 
     final response = await onChangePasswordRequest!(message.prompt);
+    if (_authenticated.isCompleted || _transport.isClosed) return;
     if (response == null) {
       printDebug?.call('Password change canceled, trying next method');
       return _tryNextAuthMethod();
     }
 
-    _sendMessage(SSH_Message_Userauth_Request.newPassword(
+    _sendAuthMessage(SSH_Message_Userauth_Request.newPassword(
       user: username,
       oldPassword: response.oldPassword,
       newPassword: response.newPassword,
@@ -1258,6 +1315,7 @@ class SSHClient {
       SSHUserInfoRequest(message.name, message.instruction, message.prompts),
     );
 
+    if (_authenticated.isCompleted || _transport.isClosed) return;
     if (responses == null) return _tryNextAuthMethod();
 
     if (responses.length != message.prompts.length) {
@@ -1266,10 +1324,11 @@ class SSHClient {
       );
     }
 
-    _sendMessage(SSH_Message_Userauth_InfoResponse(responses: responses));
+    _sendAuthMessage(SSH_Message_Userauth_InfoResponse(responses: responses));
   }
 
   void _handleUserauthBanner(Uint8List payload) {
+    if (!_serviceAccepted || _authenticated.isCompleted) return;
     final message = SSH_Message_Userauth_Banner.decode(payload);
     printTrace?.call('<- $socket: $message');
 
@@ -1326,13 +1385,17 @@ class SSHClient {
   void _handleGlobalRequestSuccess(Uint8List payload) {
     final message = SSH_Message_Request_Success.decode(payload);
     printTrace?.call('<- $socket: $message');
-    _globalRequestReplyQueue.add(message);
+    if (!_globalRequestReplyQueue.add(message)) {
+      throw SSHPacketError('Unsolicited global request reply');
+    }
   }
 
   void _handleGlobalRequestFailure(Uint8List payload) {
     final message = SSH_Message_Request_Failure.decode(payload);
     printTrace?.call('<- $socket: $message');
-    _globalRequestReplyQueue.add(message);
+    if (!_globalRequestReplyQueue.add(message)) {
+      throw SSHPacketError('Unsolicited global request reply');
+    }
   }
 
   void _handleChannelOpen(Uint8List payload) {
@@ -1950,7 +2013,10 @@ class SSHClient {
     // of supported methods from the server
     printDebug
         ?.call('Sending "none" authentication to discover supported methods');
-    _sendMessage(SSH_Message_Userauth_Request.none(user: username));
+    _sendAuthMessage(
+      SSH_Message_Userauth_Request.none(user: username),
+      _AuthReply.none,
+    );
   }
 
   Future<void> _authWithPassword() async {
@@ -1967,13 +2033,13 @@ class SSHClient {
     _authAttempts++;
 
     final password = await onPasswordRequest!();
-    if (_transport.isClosed) return;
+    if (_authenticated.isCompleted || _transport.isClosed) return;
     if (password == null) {
       _tryNextAuthMethod();
       return;
     }
 
-    _sendMessage(
+    _sendAuthMessage(
       SSH_Message_Userauth_Request.password(user: username, password: password),
     );
   }
@@ -1994,13 +2060,14 @@ class SSHClient {
 
     _lastSignedPublicKey = null;
     final signer = _offered = _signersLeft.removeFirst();
-    _sendMessage(
+    _sendAuthMessage(
       SSH_Message_Userauth_Request.publicKey(
         username: username,
         publicKeyAlgorithm: signer.type,
         publicKey: signer.publicKey,
         signature: null,
       ),
+      _AuthReply.publicKeyProbe,
     );
   }
 
@@ -2034,13 +2101,15 @@ class SSHClient {
     } catch (e) {
       printDebug?.call('SSHClient: signing with ${signer.type} failed: $e');
       _signError = e;
-      if (!_transport.isClosed) _tryNextAuthMethod();
+      if (!_authenticated.isCompleted && !_transport.isClosed) {
+        _tryNextAuthMethod();
+      }
       return;
     }
-    if (_transport.isClosed) return;
+    if (_authenticated.isCompleted || _transport.isClosed) return;
 
     _lastSignedPublicKey = publicKey;
-    _sendMessage(
+    _sendAuthMessage(
       SSH_Message_Userauth_Request.publicKey(
         username: username,
         publicKeyAlgorithm: signer.type,
@@ -2053,7 +2122,7 @@ class SSHClient {
   void _authWithKeyboardInteractive() {
     printDebug?.call('SSHClient._authWithKeyboardInteractive');
     _authAttempts++;
-    _sendMessage(
+    _sendAuthMessage(
       SSH_Message_Userauth_Request.keyboardInteractive(user: username),
     );
   }
@@ -2090,7 +2159,7 @@ class SSHClient {
 
       printDebug?.call('Attempting hostbased auth with ${keyPair.type}');
 
-      _sendMessage(
+      _sendAuthMessage(
         SSH_Message_Userauth_Request.hostbased(
           username: username,
           publicKeyAlgorithm: keyPair.type,
@@ -2215,6 +2284,9 @@ class SSHClient {
     required int remoteInitialWindowSize,
     required int remoteMaximumPacketSize,
   }) {
+    if (remoteMaximumPacketSize == 0) {
+      throw SSHPacketError('Zero maximum channel packet size');
+    }
     final channelController = SSHChannelController(
       localId: localChannelId,
       localInitialWindowSize: _initialWindowSize,
@@ -2251,6 +2323,8 @@ class SSHClient {
     replyCompleter.complete(message);
   }
 }
+
+enum _AuthReply { none, publicKeyProbe, credential }
 
 extension on SSHClient {
   /// Check if the transport layer provides confidentiality (encryption)

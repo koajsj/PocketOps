@@ -1,6 +1,6 @@
 # Android Release 构建审查
 
-本轮基线为 `main` 的 `b61de7a7859cfaab7b6d6d749e606f07f2534aef`。仓库的一个工作流由五个 Job 收敛到一个 `release-build`。同一 runner 执行源码检查、一次锁定的 Pub 获取、Release Maven 取证、Dart 静态检查、一次 Release 构建、可选签名和 APK 核验。只在显式选择上游取证时下载候选源码归档。 [构建与交付约定](SOURCE_BUNDLE.md)
+历史基线 `b61de7a7859cfaab7b6d6d749e606f07f2534aef` 将多个构建入口收敛到一次 Release 编译。安全审查基线 `3acdc07` 在工作树中拆出独立签名 runner。编译、依赖解析和取证仍只在构建 runner 执行。签名 runner 通过固定证书的密文交接取得精确构建及审核输入，复核 APK 后进入私有交付或独立发布审批。新链路的托管执行仍为 `NOT_RUN`。 [构建与交付约定](SOURCE_BUNDLE.md) · [安全审查](security-hardening.md)
 
 ## 已核实的失败与对照
 
@@ -21,8 +21,8 @@
 | 路径 | 调用方与职责 | Release 必要性、重复与处置 |
 |---|---|---|
 | `.github/workflows/pocketops-android.yml` | `main` push 或手动，管理工具链、锁、制品和工件 | 必需。合并源码 Job，移除 Debug、预览、标签重复构建及自动发布。保留文件路径。 |
-| `.github/actions/` | 基线无仓库自有 Composite Action | 无清理项。第三方 Actions 的 4 个完整提交 SHA 已通过上游 API 核对。 |
-| `pocketops/ci/toolchain.sh` | 工作流调用，安装固定 Flutter、SDK、NDK 和生成 Gradle wrapper | 必需。去除发布 Job 专用的第二次 Build Tools 安装，复用已验证 Gradle ZIP。 |
+| `.github/actions/` | 基线无仓库自有 Composite Action | 无清理项。第三方 Actions 的 5 个完整提交 SHA 已通过上游 API 核对。 |
+| `pocketops/ci/toolchain.sh` | 工作流调用，安装固定 Flutter、SDK、NDK 和生成 Gradle wrapper | 必需。构建 Job 使用已验证 Gradle ZIP。签名 Job 只用固定版本的 Android Build Tools，正式源码归档校验已经生成的 wrapper。 |
 | `pocketops/ci/build-android.sh` | 工作流调用，Pub 获取、Maven 取证与唯一 APK 构建 | 必需。移除 Debug、preview 和标签分支，删除重复 classpath 打印任务。 |
 | `pocketops/ci/gradle-runtime-evidence.gradle` | app Gradle 脚本加载，取证任务记录锁定图、类、POM、许可和构建 classpath | 必需。仅解析 Release runtime，不生成 Debug 报告。 |
 | `pocketops/ci/inventory.py` | `build-android.sh release` 读取同一次 Gradle 构建生成的证据和 Pub 图，核对锁并记录已解析 SBOM | 必需。单配置校验取代两变体图合并。 |
@@ -57,6 +57,6 @@
 
 ## 验收边界
 
-- **VERIFIED（静态）**。核对唯一 Job、固定 Actions、候选 APK 报告边界、锁差集、源码与文档引用。在静态环境保留现有构建配置及生产代码。
+- **VERIFIED（静态）**。核对唯一 Release 编译入口、构建与签名隔离、固定 Actions、候选 APK 报告边界、锁差集、源码与文档引用。在静态环境保留现有构建配置及生产代码。
 - **NOT_RUN（本轮构建）**。新 Release 流程的编译、R8、签名、实际 APK SHA-256、ABI、16 KiB 和工件上传要由同一 GitHub 运行证明。暂停推送期间工作流保持本地待审阅。
 - **BLOCKED（公开分发）**。仍需实际签名 APK、完整 SBOM、组件许可、对应源码、真机验收及独立审批。候选工件不等于公开分发凭据。

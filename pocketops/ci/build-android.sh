@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 : "${POCKETOPS_OUTPUT:?}"
-[[ "${GITHUB_ACTIONS:-}" == true && "${GITHUB_REF:-}" == refs/heads/main ]]
+[[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted &&
+   "${GITHUB_REPOSITORY:-}" == koajsj/PocketOps && "${GITHUB_REF:-}" == refs/heads/main ]]
 
 # Gradle 9.8 exposes repository status or transport errors without headers.
 # Retry only the same locked command, and let deterministic errors win.
@@ -49,6 +50,9 @@ case "$1" in
     )
     ;;
   release)
+    verification=()
+    if [[ "${POCKETOPS_PUBLISH_BETA:-}" == true ]]; then verification+=(--required); fi
+    python3 pocketops/ci/gradle-verify.py prepare "$POCKETOPS_OUTPUT" "${verification[@]}"
     (cd pocketops && flutter pub deps --json) > "$POCKETOPS_OUTPUT/pub-dependencies.json"
     cp pocketops/android/app/gradle.lockfile "$POCKETOPS_OUTPUT/gradle.lockfile"
     (
@@ -57,6 +61,7 @@ case "$1" in
       retry_dependencies flutter build apk --release --no-pub \
         --target-platform android-arm64,android-x64
     )
+    python3 pocketops/ci/gradle-verify.py record "$POCKETOPS_OUTPUT" "${verification[@]}"
     python3 pocketops/ci/inventory.py "$POCKETOPS_OUTPUT"
     apk=pocketops/build/app/outputs/flutter-apk/app-release.apk
     test -s "$apk"

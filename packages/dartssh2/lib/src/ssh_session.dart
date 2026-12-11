@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:dartssh2/src/message/base.dart';
 import 'package:dartssh2/src/ssh_channel.dart';
+import 'package:dartssh2/src/ssh_errors.dart';
 import 'package:dartssh2/src/ssh_signal.dart';
 
 /// A [SSHSession] represents a remote execution of a program.
@@ -44,11 +45,6 @@ class SSHSession {
       }
     });
 
-    _channelDataSubscription = _channel.stream.listen(
-      _handleChannelData,
-      onDone: _handleChannelDataDone,
-    );
-
     _stdinController.stream
         .map((data) => SSHChannelData(data))
         .pipe(_channel.sink);
@@ -62,16 +58,20 @@ class SSHSession {
 
   final _exitCompleter = Completer<int?>();
 
-  late final StreamSubscription _channelDataSubscription;
+  StreamSubscription<SSHChannelData>? _channelDataSubscription;
+  int _unobservedBytes = 0;
+  int _unobservedPackets = 0;
 
   late final _stdinController = StreamController<Uint8List>();
 
   late final _stdoutController = StreamController<Uint8List>(
+    onListen: _listenForChannelData,
     onPause: _pauseChannelData,
     onResume: _resumeChannelData,
   );
 
   late final _stderrController = StreamController<Uint8List>(
+    onListen: _listenForChannelData,
     onPause: _pauseChannelData,
     onResume: _resumeChannelData,
   );
@@ -141,12 +141,14 @@ class SSHSession {
   bool _handleRequest(SSH_Message_Channel_Request request) {
     switch (request.requestType) {
       case SSHChannelRequestType.exitStatus:
+        if (_exitCompleter.isCompleted) return false;
         _exitCode = request.exitStatus!;
         if (!_exitCompleter.isCompleted) {
           _exitCompleter.complete(_exitCode);
         }
         return true;
       case SSHChannelRequestType.exitSignal:
+        if (_exitCompleter.isCompleted) return false;
         _exitSignal = SSHSessionExitSignal(
           signalName: request.exitSignalName!,
           coreDumped: request.coreDumped!,
@@ -162,20 +164,47 @@ class SSHSession {
   }
 
   void _pauseChannelData() {
-    _channelDataSubscription.pause();
+    _channelDataSubscription!.pause();
   }
 
   void _resumeChannelData() {
-    _channelDataSubscription.resume();
+    _channelDataSubscription!.resume();
+  }
+
+  // Keep the request handler active before exec acknowledgement, but let the
+  // channel window own early data until the caller subscribes.
+  void _listenForChannelData() {
+    _channelDataSubscription ??= _channel.stream.listen(
+      _handleChannelData,
+      onDone: _handleChannelDataDone,
+    );
+    if (_stdoutController.hasListener && _stderrController.hasListener) {
+      _unobservedBytes = 0;
+      _unobservedPackets = 0;
+    }
   }
 
   void _handleChannelData(SSHChannelData data) {
-    switch (data.type) {
-      case null:
-        return _stdoutController.add(data.bytes);
-      case SSHChannelExtendedDataType.stderr:
-        return _stderrController.add(data.bytes);
+    final target = switch (data.type) {
+      null => _stdoutController,
+      SSHChannelExtendedDataType.stderr => _stderrController,
+      _ => null,
+    };
+    if (target == null) return;
+    if (!target.hasListener) {
+      _unobservedBytes += data.bytes.length;
+      _unobservedPackets++;
+      if (_unobservedBytes > 256 * 1024 || _unobservedPackets > 1024) {
+        final error = SSHPacketError('Unobserved session output limit exceeded');
+        _stdoutController.addError(error);
+        _stderrController.addError(error);
+        _channelDataSubscription!.cancel().ignore();
+        _handleChannelDataDone();
+        close();
+        return;
+      }
     }
+    target.add(data.bytes);
   }
 
   void _handleChannelDataDone() {

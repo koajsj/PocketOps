@@ -11,7 +11,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from zipfile import ZIP_STORED, ZipFile
 
-from apk_evidence import apk_entries, file_sha256, payload_sha256, require_unsigned_apk
+from apk_evidence import SHA256, apk_entries, file_sha256, payload_sha256, read_json, require_unsigned_apk
 from material_icons import ICON_LICENSE
 
 
@@ -31,6 +31,10 @@ def verify(apk, version, code, report_dir):
     tools = sdk / "build-tools/36.1.0"
     analyzer = sdk / "cmdline-tools/latest/bin/apkanalyzer"
     pkg = "dev.pocketops.candidate"
+    build_inputs = read_json(report_dir / "release-apk-build-inputs.json")
+    payload_digest = payload_sha256(apk_entries(apk))
+    checked(payload_digest == payload_sha256(build_inputs["entries"]),
+            "APK payload changed after the recorded build")
     android = "{http://schemas.android.com/apk/res/android}"
     get = lambda element, field: element.get(android + field)
 
@@ -84,6 +88,9 @@ def verify(apk, version, code, report_dir):
         checked(not re.search(r"(?mi)^Signer #1 certificate DN: (?:.*,\s*)?CN=Android Debug(?:,.*)?$", signature),
                 "An Android debug certificate cannot sign the Release artifact")
         certificate_sha256 = hashes[0].lower()
+        expected_certificate = os.environ.get("POCKETOPS_ANDROID_SIGNER_SHA256", "")
+        checked(SHA256.fullmatch(expected_certificate) and certificate_sha256 == expected_certificate,
+                "Release APK signer differs from the configured Android certificate pin")
         schemes = [line for line in signature.splitlines() if line.startswith("Verified using ")]
         signature = "\n".join([signing_type, *schemes, f"Certificate SHA-256: {certificate_sha256}"]) + "\n"
     command(tools / "zipalign", "-c", "-P", "16", "4", apk)
@@ -148,11 +155,22 @@ def verify(apk, version, code, report_dir):
                                   for load in loads),
                     f"ELF PT_LOAD alignment below 16 KiB: {item.filename}")
             dynamic = command("readelf", "-dW", library)
+            symbols = command("readelf", "--dyn-syms", "-W", library)
+            expat_symbols = {"defined": set(), "undefined": set()}
+            for line in symbols.splitlines():
+                match = re.fullmatch(
+                    r"\s*\d+:\s+[0-9a-fA-F]+\s+\d+\s+\S+\s+\S+\s+\S+\s+(\S+)\s+"
+                    r"(XML_(?:ParserCreate\w*|ParserFree|Parse|ParseBuffer))(?:[@\s].*)?", line,
+                )
+                if match:
+                    index, name = match.groups()
+                    expat_symbols["undefined" if index == "UND" else "defined"].add(name)
             soname = re.findall(r"\(SONAME\).*?\[([^\]]+)\]", dynamic)
             checked(len(soname) <= 1, f"Unexpected SONAME count: {item.filename}")
             elf[item.filename] = {
                 "abi": abi, "architecture": expected[abi], "soname": next(iter(soname), None),
                 "needed": re.findall(r"\(NEEDED\).*?\[([^\]]+)\]", dynamic),
+                "expatDynamicSymbols": {kind: sorted(names) for kind, names in expat_symbols.items()},
                 "loadAlignments": [int(load[-1], 16) for load in loads],
                 "sha256": digest,
             }
@@ -171,7 +189,7 @@ def verify(apk, version, code, report_dir):
         "legalAndFontAssets": assets,
         "flutterNoticesSha256": hashlib.sha256(bundled_notices).hexdigest(),
         "apkSha256": file_sha256(apk),
-        "payloadSha256": payload_sha256(apk_entries(apk)),
+        "payloadSha256": payload_digest,
         "alignmentCheckBytes": 16384,
     }, indent=2) + "\n")
     print(f"Verified {apk.name} and {len(libs)} native libraries")

@@ -239,11 +239,10 @@ internal class CredentialVault(private val activity: MainActivity) {
 
     private fun row(identity: Identity): Row? {
         val raw = try {
-            file(identity.id).readFully()
+            file(identity.id).readBounded(MAX_ROW)
         } catch (_: FileNotFoundException) {
             return null
         }
-        if (raw.size > MAX_ROW) throw IOException()
         val data = JSONObject(raw.toString(Charsets.UTF_8))
         val alias = data.getString("alias")
         if (data.getInt("version") != 1 || !alias.startsWith("$ALIAS_PREFIX${identity.id}.") ||
@@ -262,6 +261,10 @@ internal class CredentialVault(private val activity: MainActivity) {
     private fun decrypt(identity: Identity): ByteArray {
         val stored = row(identity) ?: throw IOException()
         val key = keyStore().getKey(stored.alias, null) as? SecretKey ?: throw GeneralSecurityException()
+        return decryptRow(identity, stored, key)
+    }
+
+    private fun decryptRow(identity: Identity, stored: Row, key: SecretKey): ByteArray {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, stored.iv))
         cipher.updateAAD(aad(identity, stored.alias, stored.publicKey))
@@ -274,12 +277,20 @@ internal class CredentialVault(private val activity: MainActivity) {
         var committed = false
         try {
             val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.ENCRYPT_MODE, generate(alias))
+            val key = generate(alias)
+            cipher.init(Cipher.ENCRYPT_MODE, key)
             cipher.updateAAD(aad(identity, alias, publicKey))
             val ciphertext = cipher.doFinal(plaintext)
+            val iv = cipher.iv
+            val verifiedPlaintext = decryptRow(identity, Row(alias, publicKey, iv, ciphertext), key)
+            try {
+                if (!verifiedPlaintext.contentEquals(plaintext)) throw GeneralSecurityException()
+            } finally {
+                verifiedPlaintext.fill(0)
+            }
             val newRow = JSONObject()
                 .put("version", 1).put("binding", identity.binding).put("alias", alias)
-                .put("iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
+                .put("iv", Base64.encodeToString(iv, Base64.NO_WRAP))
                 .put("ciphertext", Base64.encodeToString(ciphertext, Base64.NO_WRAP))
                 .put("publicKey", publicKey ?: "")
             if ((!directory.isDirectory && !directory.mkdirs())) throw IOException()
@@ -298,7 +309,7 @@ internal class CredentialVault(private val activity: MainActivity) {
                 throw error
             }
             val verified = try {
-                file.readFully().contentEquals(encoded)
+                file.readBounded(MAX_ROW).contentEquals(encoded)
             } catch (_: IOException) {
                 false
             } catch (_: SecurityException) {

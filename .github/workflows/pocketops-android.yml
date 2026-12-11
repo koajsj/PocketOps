@@ -21,8 +21,13 @@ on:
       - 'docs/pocketops/legacy-license-dispositions.csv'
       - 'docs/pocketops/zlib-source-selection.json'
       - 'docs/pocketops/maven-source-license-evidence.tsv'
+      - 'docs/pocketops/maven-verification-pins.tsv'
   workflow_dispatch:
     inputs:
+      evidence_only:
+        description: 'Collect release evidence on a fresh runner without entering the signing environment'
+        type: boolean
+        default: false
       source_evidence:
         description: 'Collect upstream source and notice evidence for compliance review'
         type: boolean
@@ -49,15 +54,21 @@ jobs:
     if: github.repository == 'koajsj/PocketOps' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
-    environment: pocketops-release-build
     outputs:
-      beta_artifact: ${{ steps.beta_handoff.outputs.artifact-id }}
-      beta_manifest: ${{ steps.freeze.outputs.manifest }}
-      beta_tag: ${{ steps.freeze.outputs.tag }}
+      handoff_artifact: ${{ steps.handoff_upload.outputs.artifact-id }}
+      handoff_sha256: ${{ steps.handoff_upload.outputs.artifact-digest }}
+    env:
+      POCKETOPS_SIGNING_HANDOFF_CERT: ${{ vars.POCKETOPS_SIGNING_HANDOFF_CERT }}
+      POCKETOPS_SIGNING_HANDOFF_CERT_SHA256: ${{ vars.POCKETOPS_SIGNING_HANDOFF_CERT_SHA256 }}
+      POCKETOPS_ANDROID_SIGNER_SHA256: ${{ vars.POCKETOPS_ANDROID_SIGNER_SHA256 }}
+      POCKETOPS_HAS_SOURCE_EVIDENCE: ${{ github.event_name == 'workflow_dispatch' && (inputs.evidence_only || inputs.source_evidence || inputs.publish_beta) }}
+      POCKETOPS_EVIDENCE_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.evidence_only }}
+      POCKETOPS_PUBLISH_BETA: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_beta }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          ref: ${{ github.sha }}
       - name: Confirm main source and prepare runner paths
         run: |
           set -euo pipefail
@@ -69,7 +80,12 @@ jobs:
           {
             echo "POCKETOPS_OUTPUT=$RUNNER_TEMP/pocketops-release"
             echo "PUB_CACHE=$RUNNER_TEMP/pocketops-pub"
+            echo "GRADLE_USER_HOME=$RUNNER_TEMP/pocketops-gradle-home"
           } >> "$GITHUB_ENV"
+          mkdir "$RUNNER_TEMP/pocketops-release"
+      - name: Verify pinned upstream Maven license originals
+        if: env.POCKETOPS_HAS_SOURCE_EVIDENCE == 'true'
+        run: python3 pocketops/ci/maven-notice-evidence.py "$POCKETOPS_OUTPUT"
       - name: Require committed release review inputs
         if: github.event_name == 'workflow_dispatch' && inputs.publish_beta
         run: |
@@ -78,22 +94,43 @@ jobs:
           for name in source-inputs.json sbom.cdx.json THIRD-PARTY-NOTICES.txt security-review.json; do
             git cat-file -e "$GITHUB_SHA:docs/pocketops/release/$name"
           done
+          git cat-file -e "$GITHUB_SHA:docs/pocketops/maven-verification-pins.tsv"
+          python3 pocketops/ci/gradle-verify.py prepare "$POCKETOPS_OUTPUT" --required
+      - name: Validate signing handoff configuration
+        id: signing
+        run: |
+          set -euo pipefail
+          if [[ "$POCKETOPS_EVIDENCE_ONLY" == true ]]; then
+            echo 'EVIDENCE_ONLY: APK evidence without signing or publishing.' >> "$GITHUB_STEP_SUMMARY"
+            [[ "$POCKETOPS_PUBLISH_BETA" != true ]]
+          elif [[ -z "$POCKETOPS_SIGNING_HANDOFF_CERT" && -z "$POCKETOPS_SIGNING_HANDOFF_CERT_SHA256" ]]; then
+            echo 'UNSIGNED_REPORTS_ONLY: signing handoff is not configured.' >> "$GITHUB_STEP_SUMMARY"
+            [[ "$POCKETOPS_PUBLISH_BETA" != true ]]
+          elif [[ -z "$POCKETOPS_SIGNING_HANDOFF_CERT" || ! "$POCKETOPS_SIGNING_HANDOFF_CERT_SHA256" =~ ^[a-f0-9]{64}$ ||
+                  ! "$POCKETOPS_ANDROID_SIGNER_SHA256" =~ ^[a-f0-9]{64}$ ]]; then
+            echo 'Signing requires the handoff certificate and pin, and the expected Android certificate pin.' >&2
+            exit 1
+          else
+            echo 'ready=true' >> "$GITHUB_OUTPUT"
+          fi
       - name: Cache verified SDK downloads
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ${{ runner.temp }}/pocketops-sdk-downloads
           key: pocketops-sdk-24.04-${{ runner.arch }}-${{ hashFiles('pocketops/ci/toolchain.sh', 'pocketops/android/gradle/wrapper/gradle-wrapper.properties') }}
       - name: Cache Pub and Maven downloads
+        if: env.POCKETOPS_HAS_SOURCE_EVIDENCE != 'true' || env.POCKETOPS_PUBLISH_BETA == 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: |
             ${{ env.PUB_CACHE }}
-            ~/.gradle/caches/modules-2
+            ${{ env.GRADLE_USER_HOME }}/caches/modules-2
           key: >-
             pocketops-release-deps-24.04-${{ runner.arch }}-${{
             hashFiles('.github/workflows/pocketops-android.yml', 'pocketops/ci/toolchain.sh',
                       'pocketops/pubspec.yaml', 'pocketops/pubspec.lock',
                       'pocketops/ci/gradle-runtime-evidence.gradle', 'pocketops/android/**/*.gradle',
+                      'docs/pocketops/maven-verification-pins.tsv', 'pocketops/ci/gradle-verify.py',
                       'pocketops/android/**/*.properties', 'pocketops/android/**/*.lockfile') }}
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
         with:
@@ -111,35 +148,154 @@ jobs:
       - name: Bootstrap Android SDK and the verified Gradle wrapper
         run: bash pocketops/ci/toolchain.sh android
       - name: Build the Android Release APK with R8 and record the resolved runtime
+        id: build_release
         run: bash pocketops/ci/build-android.sh release
-      - name: Finalize APK with the configured signing key if available
+      - name: Record observed checksums from the fresh Gradle file cache
+        if: ${{ !cancelled() && env.POCKETOPS_HAS_SOURCE_EVIDENCE == 'true' && env.POCKETOPS_PUBLISH_BETA == 'false' && (steps.build_release.outcome == 'success' || steps.build_release.outcome == 'failure') }}
+        continue-on-error: true
+        run: python3 pocketops/ci/gradle-verify.py observe "$POCKETOPS_OUTPUT"
+      - name: Inspect an unsigned APK on the build runner
+        id: unsigned_verification
+        run: |
+          set -euo pipefail
+          bash pocketops/ci/sign-android.sh unsigned "$POCKETOPS_OUTPUT"
+          bash pocketops/ci/verify-release.sh
+      - name: Collect upstream source evidence
+        if: ${{ !cancelled() && env.POCKETOPS_HAS_SOURCE_EVIDENCE == 'true' && steps.build_release.outcome == 'success' }}
+        run: bash pocketops/ci/source-bundle.sh evidence "$POCKETOPS_OUTPUT" "$POCKETOPS_OUTPUT/pocketops-source-evidence.json"
+      - name: Record candidate SBOM and verify source exclusions
+        if: ${{ !cancelled() && steps.unsigned_verification.outcome == 'success' && steps.signing.outputs.ready != 'true' }}
+        run: |
+          set -euo pipefail
+          output="$POCKETOPS_OUTPUT"
+          bash pocketops/ci/source-bundle.sh snapshot "$output" "$output/pocketops-source-snapshot.tar.gz"
+          python3 pocketops/ci/expat-evidence.py "$output/app-release.apk" "$output/app-release.json" \
+            "$output" "$output/expat-evidence.json"
+          python3 pocketops/ci/review-apk-closure.py "$output/app-release.apk" "$output/app-release.json" "$output" "$output"
+          python3 pocketops/ci/legacy-exclusions.py "$output/app-release.apk" "$output/pocketops-source-snapshot.tar.gz" \
+            "$output/sbom-apk.cdx.json" "$output/legacy-exclusions.json"
+      - name: Encrypt only the APK and the signing evidence
+        if: steps.signing.outputs.ready == 'true'
+        run: |
+          set -euo pipefail
+          flags=()
+          if [[ "$POCKETOPS_HAS_SOURCE_EVIDENCE" == true ]]; then flags+=(--sources); fi
+          python3 pocketops/ci/signing-handoff.py pack "$RUNNER_TEMP/pocketops-signing-handoff" \
+            "$POCKETOPS_OUTPUT" "${flags[@]}"
+      - name: Upload the bounded encrypted signing handoff
+        if: steps.signing.outputs.ready == 'true'
+        id: handoff_upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          path: ${{ runner.temp }}/pocketops-signing-handoff/pocketops-unsigned-handoff.cms
+          archive: false
+          if-no-files-found: error
+          retention-days: 3
+      - name: Require the signing artifact identity and digest
+        if: steps.signing.outputs.ready == 'true'
+        env:
+          ARTIFACT_ID: ${{ steps.handoff_upload.outputs.artifact-id }}
+          ARTIFACT_SHA256: ${{ steps.handoff_upload.outputs.artifact-digest }}
+        run: |
+          [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ && "$ARTIFACT_SHA256" =~ ^[a-f0-9]{64}$ ]]
+      - name: Upload unsigned build and source evidence reports
+        if: ${{ !cancelled() && env.POCKETOPS_OUTPUT != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ${{ steps.signing.outputs.ready == 'true' && 'PocketOps-Android-Release-inputs' || 'PocketOps-Android-Release-reports' }}-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ env.POCKETOPS_OUTPUT }}/*.json
+            ${{ env.POCKETOPS_OUTPUT }}/*.txt
+            ${{ env.POCKETOPS_OUTPUT }}/*.md
+            ${{ env.POCKETOPS_OUTPUT }}/*.tsv
+            ${{ env.POCKETOPS_OUTPUT }}/*.xml
+            ${{ env.POCKETOPS_OUTPUT }}/*.sha256
+            ${{ env.POCKETOPS_OUTPUT }}/*.lock
+            ${{ env.POCKETOPS_OUTPUT }}/*.lockfile
+            ${{ env.POCKETOPS_OUTPUT }}/source-license-evidence/
+            ${{ env.POCKETOPS_OUTPUT }}/maven-notice-originals/
+            ${{ env.POCKETOPS_OUTPUT }}/pocketops-source-snapshot.tar.gz
+          if-no-files-found: ignore
+          retention-days: 14
+
+  sign-release:
+    if: needs.release-build.outputs.handoff_artifact != ''
+    needs: release-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: pocketops-release-build
+    env:
+      POCKETOPS_HAS_SOURCE_EVIDENCE: ${{ github.event_name == 'workflow_dispatch' && (inputs.source_evidence || inputs.publish_beta) }}
+      POCKETOPS_PUBLISH_BETA: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_beta }}
+    outputs:
+      beta_artifact: ${{ steps.beta_handoff.outputs.artifact-id }}
+      beta_manifest: ${{ steps.freeze.outputs.manifest }}
+      beta_tag: ${{ steps.freeze.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.sha }}
+      - name: Confirm the exact signing checkout
+        env:
+          ARTIFACT_ID: ${{ needs.release-build.outputs.handoff_artifact }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REPOSITORY" == koajsj/PocketOps && "$GITHUB_REF" == refs/heads/main ]]
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          [[ "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]
+          python3 pocketops/ci/source-check.py
+          echo "POCKETOPS_OUTPUT=$RUNNER_TEMP/pocketops-release" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ needs.release-build.outputs.handoff_artifact }}
+          skip-decompress: true
+          digest-mismatch: error
+          path: ${{ runner.temp }}/pocketops-signing-handoff
+      - name: Decrypt and validate the exact signing handoff
+        id: unpack_handoff
+        env:
+          POCKETOPS_HANDOFF_SHA256: ${{ needs.release-build.outputs.handoff_sha256 }}
+          POCKETOPS_SIGNING_HANDOFF_CERT: ${{ vars.POCKETOPS_SIGNING_HANDOFF_CERT }}
+          POCKETOPS_SIGNING_HANDOFF_CERT_SHA256: ${{ vars.POCKETOPS_SIGNING_HANDOFF_CERT_SHA256 }}
+          POCKETOPS_SIGNING_HANDOFF_PRIVATE_KEY: ${{ secrets.POCKETOPS_SIGNING_HANDOFF_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          flags=()
+          if [[ "$POCKETOPS_HAS_SOURCE_EVIDENCE" == true ]]; then flags+=(--sources); fi
+          python3 pocketops/ci/signing-handoff.py unpack "$RUNNER_TEMP/pocketops-signing-handoff" \
+            "$POCKETOPS_OUTPUT" "${flags[@]}"
+          verification=()
+          if [[ "$POCKETOPS_PUBLISH_BETA" == true ]]; then verification+=(--required); fi
+          python3 pocketops/ci/gradle-verify.py verify "$POCKETOPS_OUTPUT" "${verification[@]}"
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: zulu
+          java-version: '21.0.10'
+      - name: Prepare the Android signing and APK inspection tools
+        run: bash pocketops/ci/toolchain.sh android-signing
+      - name: Restore checksum-pinned wrapper files as corresponding source inputs
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_beta
+        run: bash pocketops/ci/toolchain.sh restore-wrapper "$POCKETOPS_OUTPUT"
+      - name: Finalize the verified handoff with the configured Android signing key
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: bash pocketops/ci/sign-android.sh "$POCKETOPS_OUTPUT"
+        run: bash pocketops/ci/sign-android.sh sign "$POCKETOPS_OUTPUT"
       - name: Verify the final APK, certificate state, ABIs and 16 KiB alignment
-        run: |
-          set -euo pipefail
-          version=$(awk '/^version:/ {print $2}' pocketops/pubspec.yaml)
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+\+[1-9][0-9]*$ ]]
-          python3 pocketops/ci/verify-apk.py "$POCKETOPS_OUTPUT/app-release.apk" \
-            "${version%+*}" "${version##*+}" "$POCKETOPS_OUTPUT"
-          cd "$POCKETOPS_OUTPUT"
-          sha256sum app-release.apk > app-release.apk.sha256
-          {
-            echo '### RELEASE_BUILD_VERIFIED'
-            jq -r '"- 签名状态 `\(.signature)`", "- ABI \(.abis | join(", "))", "- ELF 与 ZIP 对齐 \(.alignmentCheckBytes) bytes", "- APK SHA-256 `\(.apkSha256)`"' app-release.json
-          } >> "$GITHUB_STEP_SUMMARY"
-      - name: Collect upstream source evidence
-        if: github.event_name == 'workflow_dispatch' && (inputs.source_evidence || inputs.publish_beta)
-        run: bash pocketops/ci/source-bundle.sh evidence "$POCKETOPS_OUTPUT" "$POCKETOPS_OUTPUT/pocketops-source-evidence.json"
+        env:
+          POCKETOPS_ANDROID_SIGNER_SHA256: ${{ vars.POCKETOPS_ANDROID_SIGNER_SHA256 }}
+        run: bash pocketops/ci/verify-release.sh
       - name: Record candidate SBOM and verify source exclusions
         if: github.event_name != 'workflow_dispatch' || !inputs.publish_beta
         run: |
           set -euo pipefail
           output="$POCKETOPS_OUTPUT"
+          python3 pocketops/ci/expat-evidence.py "$output/app-release.apk" "$output/app-release.json" \
+            "$output" "$output/expat-evidence.json"
           python3 pocketops/ci/review-apk-closure.py "$output/app-release.apk" "$output/app-release.json" "$output" "$output"
           bash pocketops/ci/source-bundle.sh snapshot "$output" "$output/pocketops-source-snapshot.tar.gz"
           python3 pocketops/ci/legacy-exclusions.py "$output/app-release.apk" "$output/pocketops-source-snapshot.tar.gz" \
@@ -203,7 +359,7 @@ jobs:
           set -euo pipefail
           if [[ -z "$POCKETOPS_ARTIFACT_KEY" ]]; then
             echo 'APK_ARTIFACT_KEY_NOT_CONFIGURED' >> "$GITHUB_STEP_SUMMARY"
-            exit 0
+            exit 1
           fi
           bundle="$RUNNER_TEMP/pocketops-release-delivery"
           mkdir -m 700 "$bundle"
@@ -220,7 +376,7 @@ jobs:
           compression-level: 0
           retention-days: 7
       - name: Upload Release reports
-        if: ${{ !cancelled() && env.POCKETOPS_OUTPUT != '' }}
+        if: ${{ !cancelled() && steps.unpack_handoff.outcome == 'success' && env.POCKETOPS_OUTPUT != '' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: PocketOps-Android-Release-reports-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -240,7 +396,7 @@ jobs:
 
   publish-beta:
     if: github.repository == 'koajsj/PocketOps' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.publish_beta
-    needs: release-build
+    needs: sign-release
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment: pocketops-beta-release
@@ -252,9 +408,10 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+          ref: ${{ github.sha }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          artifact-ids: ${{ needs.release-build.outputs.beta_artifact }}
+          artifact-ids: ${{ needs.sign-release.outputs.beta_artifact }}
           digest-mismatch: error
           merge-multiple: true
           path: ${{ runner.temp }}/pocketops-beta-assets
@@ -262,6 +419,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REVIEWED_COMMIT: ${{ github.sha }}
-          POCKETOPS_RELEASE_TAG: ${{ needs.release-build.outputs.beta_tag }}
-          POCKETOPS_MANIFEST_SHA256: ${{ needs.release-build.outputs.beta_manifest }}
+          POCKETOPS_RELEASE_TAG: ${{ needs.sign-release.outputs.beta_tag }}
+          POCKETOPS_MANIFEST_SHA256: ${{ needs.sign-release.outputs.beta_manifest }}
         run: python3 pocketops/ci/publish-beta.py "$RUNNER_TEMP/pocketops-beta-assets"

@@ -13,6 +13,7 @@ import 'package:dartssh2/src/sftp/sftp_packet.dart';
 import 'package:dartssh2/src/sftp/sftp_packet_ext.dart';
 import 'package:dartssh2/src/sftp/sftp_request_id.dart';
 import 'package:dartssh2/src/sftp/sftp_statvfs.dart';
+import 'package:dartssh2/src/sftp/sftp_status_code.dart';
 import 'package:dartssh2/src/sftp/sftp_stream_io.dart';
 import 'package:dartssh2/src/ssh_channel.dart';
 import 'package:dartssh2/src/ssh_transport.dart';
@@ -181,7 +182,9 @@ class SftpClient {
   /// Returns the absolute path of [path].
   Future<String> absolute(String path) async {
     final reply = await _sendRealPath(path);
-    if (reply is SftpNamePacket) return reply.names.first.filename;
+    if (reply is SftpNamePacket && reply.names.length == 1) {
+      return reply.names.single.filename;
+    }
     if (reply is! SftpStatusPacket) throw SftpError('Unexpected reply');
     throw SftpStatusError.fromStatus(reply);
   }
@@ -308,10 +311,10 @@ class SftpClient {
   /// there are no more entries.
   Future<List<SftpName>?> _readdir(Uint8List handle) async {
     final reply = await _sendReadDir(handle);
-    if (reply is SftpNamePacket) return reply.names;
+    if (reply is SftpNamePacket && reply.names.isNotEmpty) return reply.names;
     if (reply is! SftpStatusPacket) throw SftpError('Unexpected reply');
-    SftpStatusError.check(reply);
-    return null;
+    if (reply.code == SftpStatusCode.eof) return null;
+    throw SftpStatusError.fromStatus(reply);
   }
 
   Future<void> _close(Uint8List handle) async {
@@ -1079,10 +1082,15 @@ class SftpFile {
   Future<Uint8List?> _readChunk(int length, [int offset = 0]) async {
     _mustNotBeClosed();
     final reply = await _client._sendRead(_handle, offset, length);
-    if (reply is SftpDataPacket) return reply.data;
+    if (reply is SftpDataPacket) {
+      if (reply.data.isEmpty || reply.data.length > length) {
+        throw SftpError('Invalid read data length');
+      }
+      return reply.data;
+    }
     if (reply is! SftpStatusPacket) throw SftpError('Unexpected reply');
-    SftpStatusError.check(reply);
-    return null;
+    if (reply.code == SftpStatusCode.eof) return null;
+    throw SftpStatusError.fromStatus(reply);
   }
 
   void _mustNotBeClosed() {

@@ -14,8 +14,8 @@ from apk_evidence import (FLUTTER_ASSETS, FLUTTER_SHADER_INPUTS, FONT_SUFFIXES, 
                           apk_entries, file_sha256, notice_bytes, payload_sha256, read_json, sha256,
                           signature_entry, write_json)
 from material_icons import ICON_LICENSE, ICON_REF, icon_source_receipt
-from review_apk_notice import FLUTTER_NOTICE_REVIEW, notice_provenance, source_matches_notice
-from source_acquisition import ANDROID_ENGINE_INPUTS
+from review_apk_notice import FLUTTER_NOTICE_REVIEW, NOTICE_SOURCE_STATUSES, notice_provenance, source_matches_notice
+from source_acquisition import ANDROID_ENGINE_INPUTS, is_gitiles_archive
 
 ICON_LICENSE_ASSET = FLUTTER_ASSETS + ICON_LICENSE.relative_to("pocketops").as_posix()
 REVIEW = Path("docs/pocketops/release/source-inputs.json")
@@ -170,7 +170,8 @@ def native_origin(name, digest, build, maven_payloads):
         for item in outputs:
             if item["sha256"] == digest or (strip_matches and item["sha256"] in merged_digests):
                 transform = "agp-strip" if item["sha256"] != digest else None
-                return {"kind": "app-aot", "componentRefs": [ICON_REF], "output": item, "transform": transform}
+                return {"kind": "app-aot", "componentRefs": [ICON_REF], "includesApp": True,
+                        "output": item, "transform": transform}
         return {"kind": "unmatched-aot", "componentRefs": []}
     matches = maven_payloads.get((PurePosixPath(name).name, digest), [])
     transform = None
@@ -185,7 +186,10 @@ def native_origin(name, digest, build, maven_payloads):
     matches = [item for item in matches if abi in item["entry"].split("/") or
                item["ref"].startswith(f"pkg:maven/io.flutter/{abi.replace('-', '_')}_")]
     if matches:
-        return {"kind": "maven-payload", "componentRefs": sorted({item["ref"] for item in matches}),
+        refs = {item["ref"] for item in matches}
+        if PurePosixPath(name).name == "libflutter.so" and any(ref.startswith("pkg:maven/io.flutter/") for ref in refs):
+            refs.add("flutter-engine")
+        return {"kind": "maven-payload", "componentRefs": sorted(refs),
                 "artifacts": matches, "transform": transform}
     return {"kind": "unmatched-native", "componentRefs": []}
 
@@ -274,7 +278,9 @@ def observe_kotlin_source(rows, texts, source):
 
 def attach_maven_sources(rows, observed):
     with MAVEN_SOURCE_REVIEW.open(newline="", encoding="utf-8") as stream:
-        ledger = {record["component"]: record for record in csv.DictReader(stream, delimiter="\t")}
+        records = list(csv.DictReader(stream, delimiter="\t"))
+    ledger = {record["component"]: record for record in records}
+    require(len(records) == len(ledger), "Duplicate Maven source-license evidence")
     for ref, source in observed.items():
         if not ref.startswith("pkg:maven/") or ref not in rows or "sha256" not in source:
             continue
@@ -291,8 +297,19 @@ def attach_maven_sources(rows, observed):
         rows[ref]["mavenSourceEvidence"] = evidence
 
 
+def maven_notice_material(rows):
+    by_digest = defaultdict(set)
+    for ref, row in rows.items():
+        lead = row.get("mavenSourceEvidence", {}).get("licenseLead", {})
+        for key in ("license_or_pom_sha256", "notice_sha256"):
+            digest = lead.get(key, "")
+            if SHA256.fullmatch(digest):
+                by_digest[digest].add(ref)
+    return {digest: sorted(refs) for digest, refs in sorted(by_digest.items())}
+
+
 def check_review(report, rows, origins, android_payload, flutter_sections_by_label, flutter_bodies,
-                 provenance, closure_hash, legal_gaps):
+                 provenance, closure_hash, legal_gaps, support):
     if not REVIEW.is_file():
         return [
             *legal_gaps, f"Missing review: {REVIEW}",
@@ -342,21 +359,36 @@ def check_review(report, rows, origins, android_payload, flutter_sections_by_lab
             continue
         for digest, refs in mappings.items():
             if (not isinstance(refs, list) or not refs
-                    or any(not isinstance(ref, str) or ref not in sources for ref in refs)
-                    or not any(ref != "pkg:pub/sky_engine@0.0.0"
-                               and source_matches_notice(provenance[label][digest], sources[ref]) for ref in refs)):
+                    or any(not isinstance(ref, str) or ref not in sources or ref == "pkg:pub/sky_engine@0.0.0"
+                           or not source_matches_notice(provenance[label][digest], sources[ref]) for ref in refs)
+                    or len(set(refs)) != len(refs)):
                 gaps.append(f"Unverified source for Flutter notice: {label}/{digest}")
     notices_file = SOURCE_ROOT / "THIRD-PARTY-NOTICES.txt"
-    reviewed_notices = notices_file.read_bytes().decode("utf-8") if notices_file.is_file() else ""
+    reviewed_notices = notices_file.read_text(encoding="utf-8") if notices_file.is_file() else ""
     if not reviewed_notices.strip():
         gaps.append("Missing reviewed third-party notice text")
     missing_bodies = sorted(digest for digest, body in flutter_bodies.items() if body not in reviewed_notices)
     if missing_bodies:
         gaps.append(f"Reviewed notices omit {len(missing_bodies)} Flutter notice bodies: "
                     + ", ".join(missing_bodies[:5]))
+    for ref, items in support.items():
+        if ref.startswith("pkg:maven/"):
+            for name, content in items:
+                if content.decode("utf-8").replace("\r\n", "\n").strip() not in reviewed_notices:
+                    gaps.append(f"Reviewed notices omit original Maven attribution: {ref} {name}")
+    existing_notices = {file_sha256(path): path for path in sorted((SOURCE_ROOT.parent / "notices").glob("*.txt"))}
+    for digest in maven_notice_material(rows):
+        path = existing_notices.get(digest, SOURCE_ROOT / "maven-notices" / f"{digest}.txt")
+        if not path.is_file() or file_sha256(path) != digest:
+            gaps.append(f"Missing checksum-pinned Maven notice material: {digest}")
+        elif path.read_text(encoding="utf-8").strip() not in reviewed_notices:
+            gaps.append(f"Reviewed notices omit checksum-pinned Maven notice material: {digest}")
     for ref, row in rows.items():
         record = reviewed.get(ref, {})
         source = sources.get(ref, {})
+        if (ref.startswith("pkg:maven/") and not ref.startswith("pkg:maven/io.flutter/")
+                and row["artifactDigests"] and "licenseLead" not in row.get("mavenSourceEvidence", {})):
+            gaps.append(f"Missing pinned Maven source and license ledger match: {ref}")
         distribution = record.get("disposition")
         if row["disposition"] == "runtime-input":
             allowed = {"distributed", "conservative-redistribution"}
@@ -382,6 +414,58 @@ def check_review(report, rows, origins, android_payload, flutter_sections_by_lab
             if source["source"].startswith("https://"):
                 row["reviewedSourceUrl"] = source["source"]
     return gaps
+
+
+def write_review_candidate(output, report, metadata, evidence, receipt):
+    sources = {item["id"]: item for item in receipt["sources"]}
+    rows = evidence["components"]
+    mappings = {}
+    required_notices = maven_notice_material(rows)
+    for label, bodies in evidence["flutterNoticeProvenance"].items():
+        mappings[label] = {}
+        for digest, origin in bodies.items():
+            if origin.get("evidence_status") not in NOTICE_SOURCE_STATUSES:
+                mappings[label][digest] = []
+                continue
+            refs = sorted(ref for ref, source in sources.items() if source_matches_notice(origin, source))
+            if not refs:
+                url = origin["source_archive"]
+                revision = origin["revision"]
+                ref = "notice-origin:" + canonical_hash([url, revision, origin["archive_sha256_or_tree_sha256"]])
+                key = "archiveTreeSha256" if is_gitiles_archive(url, revision) else "sha256"
+                sources[ref] = {"id": ref, "source": url, "revision": revision,
+                                key: origin["archive_sha256_or_tree_sha256"], "status": "LEDGER_ONLY"}
+                refs = [ref]
+            mappings[label][digest] = refs
+    components = {
+        ref: {
+            "observedDisposition": row["disposition"], "observedLicense": row.get("observedLicense"),
+            "observedNoticeSha256": sorted({item["sha256"] for item in row["notices"]}
+                                           | set(row.get("flutterNoticeDigests", []))),
+        }
+        for ref, row in rows.items()
+    }
+    write_json(output / "release-review-candidate.json", {
+        "status": "NEEDS_REVIEW",
+        "reviewedSourceCommit": metadata["commit"], "apkSha256": report["apkSha256"],
+        "certificateSha256": report["certificateSha256"], "payloadSha256": evidence["payloadSha256"],
+        "flutterNoticeSourceLedgerSha256": evidence["flutterNoticeLedgerSha256"],
+        "dependencyPins": {
+            **{key: metadata[key] for key in ("pubLockSha256", "mavenLockSha256", "flutterFrameworkRevision",
+                                              "flutterEngineRevision", "dartssh2SourceManifestSha256")},
+            **{key: receipt[key] for key in ("gradleWrapper", "resolvedInventorySha256")},
+        },
+        "variantEvidence": {
+            "signature": report["signature"], "buildMode": report["buildMode"],
+            "closureSha256": evidence["closureSha256"], "flutterNoticesSha256": report["flutterNoticesSha256"],
+            "libraries": {name: digest for name, digest in report["libraries"].items()
+                          if evidence["nativeAndFontOrigins"][name]["kind"] != "app-aot"},
+            "legalAndFontAssets": report["legalAndFontAssets"], "components": components,
+            "androidPayload": evidence["androidPayloadOrigins"], "flutterNoticeLabels": mappings,
+        },
+        "mavenOriginalNoticeSha256": required_notices,
+        "sourceCandidates": sorted(sources.values(), key=lambda item: item["id"]),
+    })
 
 
 def write_reports(output, report, observed, maven, rows, support, gaps, evidence):
@@ -459,11 +543,20 @@ def write_reports(output, report, observed, maven, rows, support, gaps, evidence
     deps[0]["dependsOn"].sort()
     write_json(output / "sbom-apk.cdx.json", {
         "bomFormat": "CycloneDX", "specVersion": "1.5", "version": 1,
-        "metadata": {"component": {"name": "PocketOps Android", "type": "application", "bom-ref": app,
-                                   "purl": app, "version": report["version"],
-                                   "licenses": [{"license": {"name": "GNU Affero General Public License v3.0"}}],
-                                   "hashes": [{"alg": "SHA-256", "content": report["apkSha256"]}],
-                                   "components": assembly_files}},
+        "metadata": {
+            "lifecycles": [{"phase": "post-build"}],
+            "component": {
+                "name": "PocketOps Android", "type": "application", "bom-ref": app,
+                "purl": app, "version": report["version"],
+                "licenses": [{"license": {"name": "GNU Affero General Public License v3.0"}}],
+                "hashes": [{"alg": "SHA-256", "content": report["apkSha256"]}],
+                "components": assembly_files,
+                "properties": [
+                    {"name": "pocketops:apk:payload-sha256", "value": evidence["payloadSha256"]},
+                    {"name": "pocketops:apk:closure-sha256", "value": evidence["closureSha256"]},
+                ],
+            },
+        },
         "components": bom_components, "dependencies": deps,
         "compositions": [{"aggregate": "incomplete" if gaps else "complete", "assemblies": [app]}],
     })
@@ -557,8 +650,11 @@ def main():
     receipt_path = evidence_dir / "pocketops-source-evidence.json"
     source_receipt = read_json(receipt_path) if receipt_path.is_file() else {}
     if source_receipt:
-        require(source_receipt["commit"] == metadata["commit"], "Source receipt is for a different commit")
+        require(all(source_receipt[key] == metadata[key] for key in ("commit", "pubLockSha256", "mavenLockSha256"))
+                and source_receipt["resolvedInventorySha256"] == input_digests["sbom.cdx.json"],
+                "Source receipt is for a different commit or dependency inventory")
     source_inputs = {item["id"]: item for item in source_receipt.get("sources", [])}
+    require(len(source_inputs) == len(source_receipt.get("sources", [])), "Duplicate source receipt IDs")
     attach_maven_sources(rows, source_inputs)
     source_gaps = []
     icons = icon_source_receipt()
@@ -620,8 +716,6 @@ def main():
     for name, origin in {**origins, **asset_origins}.items():
         for ref in origin["componentRefs"]:
             rows[ref]["apkPaths"].append(name)
-            if name.endswith("/libflutter.so"):
-                rows["flutter-engine"]["apkPaths"].append(name)
     gaps = [f"缺少 APK 文件的字节级来源证明 `{name}`" for name, item in {**origins, **asset_origins}.items()
             if item["kind"].startswith("unmatched-")]
     gaps.extend(source_gaps)
@@ -662,7 +756,7 @@ def main():
     }
     closure_hash = canonical_hash(stable)
     gaps = check_review(report, rows, origins, android_payload, flutter_labels, flutter_bodies,
-                        provenance, closure_hash, gaps)
+                        provenance, closure_hash, gaps, support)
     evidence = {"apkSha256": report["apkSha256"], "certificateSha256": report["certificateSha256"],
                 "signature": report["signature"], "commit": metadata["commit"], "mode": mode,
                 "closureSha256": closure_hash, "inputDigests": input_digests, "entries": entries,
@@ -676,6 +770,8 @@ def main():
                 "materialIconSourceReceipt": icons,
                 "components": rows, "gaps": gaps, "status": "BLOCKED" if gaps else "REVIEWED"}
     write_reports(output, report, observed, maven, rows, support, gaps, evidence)
+    if source_receipt and report["signature"] == "RELEASE-KEY-SIGNED" and not args.enforce:
+        write_review_candidate(output, report, metadata, evidence, source_receipt)
     print(f"APK closure {evidence['status']}: {len(entries)} files, {len(rows)} components, {len(gaps)} gaps")
     if args.enforce and gaps:
         raise SystemExit("APK distribution closure is incomplete; see sbom-summary.md and apk-closure.json")

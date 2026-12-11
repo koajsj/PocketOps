@@ -62,7 +62,8 @@ SSHKeyPair _decodeOpenSsh(
     throw const FormatException();
   }
   final pair = pairs.getPrivateKeys(passphrase).single;
-  if ((pair is OpenSSHRsaKeyPair && pair.n.bitLength < 2048) ||
+  if ((pair is OpenSSHRsaKeyPair &&
+          !_validRsa(pair.n, pair.e, pair.d, pair.p, pair.q)) ||
       !listEquals(pair.toPublicKey().encode(), pairs.publicKeys.single)) {
     throw const FormatException();
   }
@@ -79,24 +80,48 @@ SSHKeyPair _decodeUnencryptedPem(SSHPem envelope, String? passphrase) {
   }
   if (envelope.content.length > 8192) throw const FormatException();
   final rsa = RsaKeyPair.decode(envelope).getPrivateKeys();
-  final bits = rsa.n.bitLength;
   if (rsa.version != BigInt.zero ||
-      bits < 2048 ||
-      bits > 8192 ||
-      rsa.e < BigInt.from(3) ||
-      rsa.e.isEven ||
-      rsa.e.bitLength > 32 ||
-      rsa.d <= BigInt.zero ||
-      rsa.d >= rsa.n ||
-      rsa.p <= BigInt.one ||
-      rsa.q <= BigInt.one ||
-      rsa.p >= rsa.n ||
-      rsa.q >= rsa.n ||
-      rsa.p == rsa.q ||
-      rsa.p * rsa.q != rsa.n) {
+      !_validRsa(rsa.n, rsa.e, rsa.d, rsa.p, rsa.q)) {
     throw const FormatException();
   }
   return rsa;
+}
+
+bool _validRsa(BigInt n, BigInt e, BigInt d, BigInt p, BigInt q) =>
+    n.sign > 0 &&
+    n.bitLength >= 2048 &&
+    n.bitLength <= 8192 &&
+    e >= BigInt.from(3) &&
+    e.isOdd &&
+    e.bitLength <= 32 &&
+    d > BigInt.zero &&
+    d < n &&
+    p > BigInt.one &&
+    q > BigInt.one &&
+    p < n &&
+    q < n &&
+    p != q &&
+    p * q == n;
+
+/// Signs outside the UI isolate using the stored, authenticated vault record.
+Future<Uint8List> signPrivateKeyCredential(
+  ({Uint8List secret, Uint8List key, Uint8List data, String type}) input,
+) async {
+  try {
+    final stored = utf8.decode(input.secret);
+    // Version 1 also permits the original unbundled OpenSSH PEM.
+    final record = stored.startsWith('{')
+        ? jsonDecode(stored) as Map<String, dynamic>
+        : null;
+    final pem = record == null ? stored : record['privateKey'] as String;
+    final passphrase = record == null ? null : record['passphrase'] as String?;
+    final pair = decodePrivateKeyCredential(pem, passphrase, input.key);
+    final signer = pair.signerFor(input.type);
+    if (signer == null) throw const FormatException();
+    return await signer.sign(input.data);
+  } finally {
+    input.secret.fillRange(0, input.secret.length, 0);
+  }
 }
 
 /// Called in a worker isolate on newly entered material before vault rotation.

@@ -4,7 +4,7 @@
 
 | 功能 | 入口与依赖 | 边界 |
 |---|---|---|
-| Flutter 初始化 | [main.dart](../../pocketops/lib/main.dart) → Flutter Material UI 1.13.0 及其中文本地化 → [CandidateHome](../../pocketops/lib/ui/candidate_home.dart) | 中文本地化，默认 Material 图标。框架、引擎、字体及其 notices 要与真实 APK 对账 |
+| Flutter 初始化 | [main.dart](../../pocketops/lib/main.dart) → Flutter Material UI 1.13.0 及其中文本地化 → [CandidateHome](../../pocketops/lib/ui/candidate_home.dart) | 中文本地化，固定 SVG 转成 Dart 图标路径。框架、引擎、其他字体输入及通知要与真实 APK 对账 |
 | SSH 和代际 | [workspace.dart](../../pocketops/lib/ssh/workspace.dart) → 固定 dartssh2、`dart:io`、crypto | 每跳指纹通过后才读凭据。未知或变更阻断，带外核对后由用户重拨 |
 | 凭据与 SAF | [MainActivity](../../pocketops/android/app/src/main/kotlin/dev/pocketops/candidate/MainActivity.kt) → Android Keystore、设备锁、SAF、AtomicFile | 原生 Kotlin，五条应用 MethodChannel，无社区原生插件声明。密钥和现有用户数据均未迁入新仓库 |
 | 终端 | [terminal_page.dart](../../pocketops/lib/terminal/terminal_page.dart) → xterm_plus 4.1.0 与固定 dartssh2 PTY | 一条连接的三会话、独立输入草稿与中文 IME 路由。保留真实 Tab |
@@ -21,7 +21,7 @@
 - Flutter SDK 固定框架提交 `ae9b586f34a8443573f82ef57c3bf914a908cbf7`，框架声明 characters、collection、listen、material_color_utilities、meta、vector_math 与 SDK sky_engine。本地化另声明 intl、path。 [Flutter 框架 Pub 清单](https://github.com/flutter/flutter/blob/ae9b586f34a8443573f82ef57c3bf914a908cbf7/packages/flutter/pubspec.yaml)、[Flutter 本地化清单](https://github.com/flutter/flutter/blob/ae9b586f34a8443573f82ef57c3bf914a908cbf7/packages/flutter_localizations/pubspec.yaml)。
 - xterm_plus 的固定 Pub 版声明 meta、quiver、zmodem、convert、Flutter、equatable、collection 和 material_ui。范围还可引入 typed_data、matcher、async、cupertino_ui 等。是否按版本与许可进入 APK 由后续锁、解析图、资源与二进制对账确定。 [xterm_plus 4.1.0 元数据](https://pub.dev/api/packages/xterm_plus/versions/4.1.0)。
 
-[源码级许可清单](dependency-license-inventory.tsv) 区分版本锁定、静态声明范围及缺证义务。独立发布分支的 `pubspec.lock` 来自 GitHub 托管解析，包含直接、传递和开发依赖。Maven 锁及实际运行证据见 [发布状态](PUBLICATION_STATUS.md)。ServerBox 根锁及历史资产清单可作为取证线索。使用它们代替 PocketOps 的解析结果会掩盖新旧依赖图差异。Android SDK/NDK、Gradle 插件、Flutter embedding/engine、Dart 运行时、Material 字体，以及 Maven AAR 和原生链接输入须按远端真实产物复核。
+[源码级许可清单](dependency-license-inventory.tsv) 区分版本锁定、静态声明范围及缺证义务。发布树的 `pubspec.lock` 来自 GitHub 托管解析，包含直接、传递和开发依赖。Maven 锁及实际运行证据见 [发布状态](PUBLICATION_STATUS.md)。ServerBox 根锁及历史资产清单可作为取证线索。Android SDK/NDK、Gradle 插件、Flutter embedding/engine、Dart 运行时、实际字体条目、Maven AAR 和原生链接输入须按当前签名制品复核。
 
 ## 从依赖锁对账到 APK
 

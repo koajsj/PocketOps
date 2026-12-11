@@ -1,22 +1,21 @@
 #!/usr/bin/env bash
 # Git snapshots and hosted corresponding source use the exact committed tree.
 set -euo pipefail
+: "${RUNNER_TEMP:?A GitHub-hosted runner is required}"
+[[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted &&
+   "${RUNNER_OS:-}" == Linux && "${GITHUB_REPOSITORY:-}" == koajsj/PocketOps &&
+   "${GITHUB_REF:-}" == refs/heads/main ]]
 mode=$1
 audit=$2
 destination=$3
 case "$mode" in
   evidence)
-    : "${RUNNER_TEMP:?A GitHub-hosted runner is required}"
-    [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_OS:-}" == Linux ]]
-    [[ "$GITHUB_REF" == refs/heads/main ]]
     exec python3 pocketops/ci/collect-source-evidence.py "$audit" "$destination"
     ;;
   snapshot) root=pocketops-source-snapshot ;;
   release)
-    : "${RUNNER_TEMP:?A GitHub-hosted runner is required}"
     : "${REVIEWED_COMMIT:?Exact commit approval is required}"
-    [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_OS:-}" == Linux &&
-        "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/main ]]
+    [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]
     [[ "${POCKETOPS_RELEASE_TAG:-}" =~ ^flutter-v[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*$ ]]
     [[ "$REVIEWED_COMMIT" == "$(git rev-parse HEAD)" ]]
     report=$4
@@ -24,7 +23,9 @@ case "$mode" in
     [[ "$(jq -er '.commit' "$audit/build-metadata.json")" == "$REVIEWED_COMMIT" ]]
     [[ "$(jq -er '.signature' "$report")" == RELEASE-KEY-SIGNED ]]
     [[ "$(jq -er '.apkSha256' "$report")" == "$(sha256sum "$apk" | cut -d ' ' -f1)" ]]
+    python3 pocketops/ci/gradle-verify.py verify "$audit" --required
     python3 pocketops/ci/review-security-evidence.py "$apk" "$report"
+    python3 pocketops/ci/expat-evidence.py "$apk" "$report" "$audit" "$audit/expat-evidence.json" --enforce
     audit=$(realpath "$audit")
     report=$(realpath "$report")
     release_evidence=$(dirname "$report")
@@ -33,7 +34,7 @@ case "$mode" in
   *) exit 2 ;;
 esac
 
-bundle=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/pocketops-source.XXXXXXXX")
+bundle=$(mktemp -d "$RUNNER_TEMP/pocketops-source.XXXXXXXX")
 trap 'rm -rf -- "$bundle"' EXIT
 
 revision=$(git rev-parse HEAD)
@@ -53,7 +54,8 @@ fi
     cmp pocketops/pubspec.lock "$audit/pubspec.lock"
     cmp pocketops/android/app/gradle.lockfile "$audit/gradle.lockfile"
     mkdir build-evidence
-    cp "$audit/build-metadata.json" "$audit/pub-dependencies.json" build-evidence/
+    python3 pocketops/ci/gradle-verify.py prepare "$audit" --required
+    cp "$audit"/{build-metadata.json,pub-dependencies.json,gradle-verification.json,expat-evidence.json} build-evidence/
     cp "$report" build-evidence/apk-report.json
     cp "$release_evidence"/{apk-closure.json,sbom-apk.cdx.json} build-evidence/
     printf '%s\n' "$POCKETOPS_RELEASE_TAG" > build-evidence/release-tag.txt

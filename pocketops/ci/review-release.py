@@ -9,7 +9,7 @@ from collections import defaultdict
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from apk_evidence import NOTICE_PATH, write_json
+from apk_evidence import NOTICE_PATH, require_hosted_main, signature_entry, write_json
 from material_icons import ICON_INDEX, ICON_LICENSE, ICON_REF, icon_source_receipt
 from review_apk_notice import FLUTTER_NOTICE_REVIEW, source_matches_notice
 from source_acquisition import (
@@ -19,24 +19,28 @@ from source_acquisition import (
     inspect_archive, is_gitiles_archive, locked_pub_sources, verify_observed_source,
 )
 
-def component_index(inventory):
-    rows = {item["bom-ref"]: item for item in inventory["components"]}
-    if len(rows) != len(inventory["components"]):
-        raise SystemExit("SBOM contains duplicate component IDs")
-    return rows
-
-
-def validate_apk_sbom(bom, components, closure):
+def validate_apk_sbom(bom, closure):
     app = bom["metadata"]["component"]
+    properties = {row["name"]: row["value"] for row in app["properties"]}
+    if (properties.get("pocketops:apk:payload-sha256") != closure["payloadSha256"]
+            or properties.get("pocketops:apk:closure-sha256") != closure["closureSha256"]):
+        raise SystemExit("APK SBOM has a different payload or closure digest")
     files = app["components"]
-    identifiers = [app["bom-ref"], *components, *(row["bom-ref"] for row in files)]
+    components = bom["components"]
+    component_refs = {row["bom-ref"] for row in components}
+    identifiers = [app["bom-ref"], *(row["bom-ref"] for row in components), *(row["bom-ref"] for row in files)]
     edges = {row["ref"]: row["dependsOn"] for row in bom["dependencies"]}
     if (len(set(identifiers)) != len(identifiers) or len(edges) != len(bom["dependencies"])
             or edges.keys() != set(identifiers)
             or any(len(deps) != len(set(deps)) or not set(deps) <= edges.keys() for deps in edges.values())):
         raise SystemExit("APK SBOM dependency graph contains duplicate or unresolved references")
-    expected_files = closure["nativeAndFontOrigins"] | closure["flutterAssetOrigins"] | closure["androidPayloadOrigins"]
-    if {row["name"] for row in files} != expected_files.keys() or len(files) != len(expected_files):
+    origins = [closure[key] for key in ("nativeAndFontOrigins", "flutterAssetOrigins", "androidPayloadOrigins")]
+    expected_files = origins[0] | origins[1] | origins[2]
+    payload = {name for name in closure["entries"] if not signature_entry(name)}
+    if (sum(map(len, origins)) != len(expected_files) or expected_files.keys() != payload
+            or {row["name"] for row in files} != payload or len(files) != len(payload)
+            or component_refs != closure["components"].keys()
+            or not {row["bom-ref"] for row in files} <= set(edges[app["bom-ref"]])):
         raise SystemExit("APK SBOM does not contain every inspected non-signature file")
     for row in files:
         name = row["name"]
@@ -48,21 +52,22 @@ def validate_apk_sbom(bom, components, closure):
     notice = next(row for row in files if row["name"] == NOTICE_PATH)
     if {"name": "pocketops:notice-source-ledger-sha256", "value": closure["flutterNoticeLedgerSha256"]} not in notice["properties"]:
         raise SystemExit("APK SBOM is missing its exact Flutter notice source ledger")
-    if not app["licenses"] or any(not component.get("licenses") for component in components.values()):
+    if not app["licenses"] or any(not component.get("licenses") for component in components):
         raise SystemExit("APK SBOM has a component without reviewed license information")
     return {"componentCount": len(identifiers), "libraryCount": len(components), "fileCount": len(files),
             "dependencyNodeCount": len(edges)}
 
 
+require_hosted_main()
 audit = Path(sys.argv[1])
 release = Path("docs/pocketops/release")
 revision = json.loads((audit / "build-metadata.json").read_text())
 review = json.loads((release / "source-inputs.json").read_text())
-bom = json.loads((release / "sbom.cdx.json").read_text())
 observed = json.loads((audit / "sbom.cdx.json").read_text())
 apk = json.loads(Path("build-evidence/apk-report.json").read_text())
 closure = json.loads(Path("build-evidence/apk-closure.json").read_text())
-final_bom = json.loads(Path("build-evidence/sbom-apk.cdx.json").read_text())
+final_bom_path = Path("build-evidence/sbom-apk.cdx.json")
+final_bom = json.loads(final_bom_path.read_text())
 source_receipt = json.loads((audit / "pocketops-source-evidence.json").read_text())
 
 if (closure["status"] != "REVIEWED" or closure["gaps"]
@@ -71,8 +76,9 @@ if (closure["status"] != "REVIEWED" or closure["gaps"]
 if digest(FLUTTER_NOTICE_REVIEW) != closure["flutterNoticeLedgerSha256"]:
     raise SystemExit("APK closure has a different Flutter notice source ledger")
 if (final_bom["metadata"]["component"]["hashes"] != [{"alg": "SHA-256", "content": apk["apkSha256"]}]
-        or final_bom["bomFormat"] != "CycloneDX" or not final_bom["compositions"]
-        or any(item["aggregate"] != "complete" for item in final_bom["compositions"])):
+        or final_bom["bomFormat"] != "CycloneDX" or final_bom["specVersion"] != "1.5"
+        or final_bom["compositions"] != [{"aggregate": "complete", "assemblies": [
+            final_bom["metadata"]["component"]["bom-ref"]]}]):
     raise SystemExit("Complete final SBOM must match the inspected APK")
 for key in ("commit", "pubLockSha256", "mavenLockSha256"):
     if source_receipt[key] != revision[key]:
@@ -93,11 +99,8 @@ for key in ("flutterFrameworkRevision", "flutterEngineRevision"):
 wrapper = file_checksums(Path("pocketops/android"))
 if wrapper != review["gradleWrapper"] or wrapper != source_receipt["gradleWrapper"]:
     raise SystemExit("Generated Gradle wrapper differs from the reviewed release inputs")
-if bom["bomFormat"] != "CycloneDX" or not bom["compositions"] or not all(
-        item["aggregate"] == "complete" for item in bom["compositions"]):
-    raise SystemExit("A reviewed, complete CycloneDX inventory is required")
-if digest(release / "sbom.cdx.json") != review["sbomSha256"]:
-    raise SystemExit("Reviewed SBOM checksum mismatch")
+if not digest(release / "sbom.cdx.json") == review["sbomSha256"] == digest(final_bom_path):
+    raise SystemExit("Regenerated APK SBOM is not byte-identical to the reviewed SBOM")
 
 notice_bytes = (release / "THIRD-PARTY-NOTICES.txt").read_bytes()
 if hashlib.sha256(notice_bytes).hexdigest() != review["noticesSha256"]:
@@ -106,18 +109,7 @@ notices = notice_bytes.decode("utf-8")
 if not notices.strip():
     raise SystemExit("Reviewed notices are missing")
 
-reviewed = component_index(bom)
-actual = component_index(final_bom)
-if set(reviewed) != set(actual) or bom["dependencies"] != final_bom["dependencies"]:
-    raise SystemExit("Reviewed components or dependency edges differ from the final APK inventory")
-for ref, item in actual.items():
-    for key in ("purl", "type", "name", "group", "version", "scope", "licenses"):
-        if reviewed[ref].get(key) != item.get(key):
-            raise SystemExit(f"Reviewed component does not match final SBOM: {ref} {key}")
-validation = validate_apk_sbom(final_bom, actual, closure)
-validate_apk_sbom(bom, reviewed, closure)
-if bom["metadata"]["component"]["hashes"] != final_bom["metadata"]["component"]["hashes"]:
-    raise SystemExit("Reviewed SBOM has different APK bytes")
+validation = validate_apk_sbom(final_bom, closure)
 if closure["mode"] != "release" or apk["buildMode"] != "release":
     raise SystemExit("Corresponding source requires an AOT Release build")
 
@@ -127,13 +119,17 @@ pub_sources = locked_pub_sources(audit / "pubspec.lock")
 expected = set(closure["components"]) | set(pub_sources) | {
     DARTSSH_REF, "flutter-engine", ICON_REF, "android-build-toolchain", WUFFS_SOURCE_ID,
 } | set(ANDROID_ENGINE_INPUTS)
-if len(indexed) != len(sources) or not expected <= indexed.keys():
+mappings = review["apkModes"][apk["signature"]]["flutterNoticeLabels"]
+notice_refs = {ref for bodies in mappings.values() for refs in bodies.values() for ref in refs}
+if len(indexed) != len(sources) or indexed.keys() != expected | notice_refs:
     raise SystemExit("Reviewed source references do not cover the inventory and toolchain")
 framework_refs = {"pkg:pub/flutter@0.0.0", "pkg:pub/flutter_localizations@0.0.0"}
 engine_refs = {"flutter-engine", "pkg:pub/sky_engine@0.0.0"} | {
     ref for ref in expected if ref.startswith("pkg:maven/io.flutter/")
 }
 observed_sources = {item["id"]: item for item in source_receipt["sources"]}
+if len(observed_sources) != len(source_receipt["sources"]):
+    raise SystemExit("Source evidence contains duplicate source IDs")
 icons = icon_source_receipt()
 if (icons != observed_sources[ICON_REF] or icons != closure["materialIconSourceReceipt"]
         or any(indexed[ICON_REF][key] != icons[key] for key in ("revision", "source", "sha256"))):
@@ -172,7 +168,8 @@ for asset in (
 required_sources = engine_refs | set(ANDROID_ENGINE_INPUTS) | {WUFFS_SOURCE_ID} | framework_refs | {
     component["purl"] for component in observed["components"]
     if component["purl"] in pub_sources and component.get("scope") == "required"
-}
+} | {ref for ref, row in closure["components"].items()
+     if ref.startswith("pkg:maven/") and row["artifactDigests"]}
 shader_files = defaultdict(dict)
 for asset in closure["flutterAssetOrigins"].values():
     if asset["kind"] == "compiled-flutter-shader":
@@ -184,7 +181,6 @@ for asset in closure["flutterAssetOrigins"].values():
             file = f"flutter-{revision['flutterFrameworkRevision']}/packages/flutter/{file}"
         shader_files[source][file] = shader["sha256"]
 notice_locations = defaultdict(set)
-mappings = review["apkModes"][apk["signature"]]["flutterNoticeLabels"]
 for label, sections in closure["flutterNoticeProvenance"].items():
     for body, origin in sections.items():
         for ref in mappings[label][body]:
@@ -243,6 +239,11 @@ for item in sorted(sources, key=lambda entry: entry["id"]):
             raise SystemExit(f"Maven metadata is not distributed source: {ref}")
         metadata_refs[ref] = item
         continue
+    if (ref.startswith("pkg:maven/") and not ref.startswith("pkg:maven/io.flutter/")
+            and ref in required_sources and (paths is not None
+                or observed_input.get("status") != "SOURCE_JAR_OBSERVED_PENDING_REVIEW"
+                or any(item[key] != observed_input.get(key) for key in ("source", "revision", "sha256")))):
+        raise SystemExit(f"Distributed Maven input requires its complete, checksum-pinned source JAR: {ref}")
     if paths is not None and (delivery != "archive" or not isinstance(paths, list) or not paths
                               or any(not isinstance(path, str) for path in paths)):
         raise SystemExit(f"Invalid selected archive paths: {ref}")
@@ -323,7 +324,9 @@ write_json(Path("build-evidence/sbom-validation.json"), {
     "status": "VERIFIED", "commit": revision["commit"], "apkSha256": apk["apkSha256"],
     "sbomSha256": digest(Path("build-evidence/sbom-apk.cdx.json")), "closureSha256": closure["closureSha256"],
     "flutterNoticeLedgerSha256": closure["flutterNoticeLedgerSha256"],
-    "checks": ["component-and-edge-agreement", "complete-composition", "apk-file-hashes-and-origins",
+    "gradleVerificationSha256": digest(Path("build-evidence/gradle-verification.json")),
+    "expatEvidenceSha256": digest(Path("build-evidence/expat-evidence.json")),
+    "checks": ["exact-reviewed-sbom-bytes", "component-and-edge-agreement", "complete-composition", "apk-file-hashes-and-origins",
                "reviewed-component-licenses", "locked-source-and-notice-agreement"],
     **validation,
 })

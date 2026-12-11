@@ -3,38 +3,58 @@ package dev.pocketops.candidate
 import android.app.Activity
 import android.app.KeyguardManager
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipDescription
+import android.content.ClipboardManager
 import android.content.ContentResolver
 import android.content.Intent
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
+import android.os.PersistableBundle
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import android.system.ErrnoException
 import android.system.Os
 import android.system.OsConstants
 import android.util.AtomicFile
+import android.util.JsonReader
+import android.util.JsonToken
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.InputStream
+import java.io.StringReader
 import java.nio.ByteBuffer
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 internal class LocalProfiles(private val activity: MainActivity) {
     private val file = AtomicFile(File(activity.noBackupFilesDir, "profiles-v1.json"))
     private val documentsWorker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
-    private var picker: MethodChannel.Result? = null
-    private var exportBytes: ByteArray? = null
-    private var privateKeyReadInProgress = false
-    private val privateKeyTimeout = Runnable {
-        val callback = picker
+    private data class Picker(
+        val request: Int,
+        val result: MethodChannel.Result,
+        val exportBytes: ByteArray?,
+        val cancelled: AtomicBoolean = AtomicBoolean(false),
+    )
+
+    private var picker: Picker? = null
+    private var reading = false
+    private val readTimeout = Runnable {
+        val pending = picker
         picker = null
-        callback?.error("private_key_timeout", null, null)
+        if (pending != null) {
+            pending.cancelled.set(true)
+            pending.result.error(
+                if (pending.request == IMPORT_PRIVATE_KEY) "private_key_timeout" else "import_timeout",
+                null, null,
+            )
+        }
     }
 
     private class DocumentTooLarge : IOException()
@@ -44,12 +64,11 @@ internal class LocalProfiles(private val activity: MainActivity) {
             when (call.method) {
                 "load" -> {
                     val bytes = try {
-                        file.readFully()
+                        file.readBounded(MAX_STATE)
                     } catch (error: FileNotFoundException) {
                         if (file.baseFile.exists()) throw error
                         null
                     }
-                    if (bytes != null && bytes.size > MAX_STATE) throw IOException()
                     val content = bytes?.let {
                         Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(it)).toString()
                     }
@@ -68,7 +87,7 @@ internal class LocalProfiles(private val activity: MainActivity) {
                         throw error
                     }
                     val verified = try {
-                        file.readFully().contentEquals(value)
+                        file.readBounded(MAX_STATE).contentEquals(value)
                     } catch (_: IOException) {
                         false
                     } catch (_: SecurityException) {
@@ -85,17 +104,22 @@ internal class LocalProfiles(private val activity: MainActivity) {
                         "appVersion" to "${app.versionName}+${app.longVersionCode}",
                     ))
                 }
-                "chooseImport" -> {
-                    chooseDocument(result, Intent(Intent.ACTION_OPEN_DOCUMENT), IMPORT_DOCUMENT)
+                "copyTerminalSelection" -> {
+                    val text = call.arguments<String>() ?: throw IOException()
+                    if (!activity.isResumedForLocalOperations || text.isEmpty() || text.length > MAX_CLIPBOARD) {
+                        result.error("terminal_clipboard", null, null)
+                    } else {
+                        val clip = ClipData.newPlainText("PocketOps", text)
+                        clip.description.extras = PersistableBundle().apply {
+                            putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+                        }
+                        val clipboard = activity.getSystemService(ClipboardManager::class.java) ?: throw IOException()
+                        clipboard.setPrimaryClip(clip)
+                        result.success(null)
+                    }
                 }
-                "choosePrivateKey" -> {
-                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
-                        .addCategory(Intent.CATEGORY_OPENABLE)
-                        .setType("*/*")
-                        .putExtra(Intent.EXTRA_LOCAL_ONLY, true)
-                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    chooseDocument(result, intent, IMPORT_PRIVATE_KEY)
-                }
+                "chooseImport" -> chooseInput(result, IMPORT_DOCUMENT, "application/json")
+                "choosePrivateKey" -> chooseInput(result, IMPORT_PRIVATE_KEY, "*/*")
                 "exportProfiles" -> {
                     val bytes = call.arguments<ByteArray>() ?: throw IOException()
                     if (bytes.isEmpty() || bytes.size > MAX_IMPORT) throw IOException()
@@ -110,36 +134,38 @@ internal class LocalProfiles(private val activity: MainActivity) {
         }
     }
 
+    private fun chooseInput(result: MethodChannel.Result, request: Int, mime: String) {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType(mime)
+            .putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        chooseDocument(result, intent, request)
+    }
+
     private fun chooseDocument(result: MethodChannel.Result, intent: Intent, request: Int, bytes: ByteArray? = null) {
-        if (picker != null || privateKeyReadInProgress) throw IOException()
+        if (picker != null || reading || !activity.isResumedForLocalOperations) throw IOException()
         try {
-            if (request == IMPORT_DOCUMENT) {
-                intent.addCategory(Intent.CATEGORY_OPENABLE).setType("application/json")
-            }
             activity.startActivityForResult(intent, request)
         } catch (error: ActivityNotFoundException) {
             throw IOException(error)
         }
-        picker = result
-        exportBytes = bytes
+        picker = Picker(request, result, bytes)
     }
 
     fun onActivityResult(request: Int, code: Int, data: Intent?): Boolean {
         if (request != IMPORT_DOCUMENT && request != EXPORT_DOCUMENT && request != IMPORT_PRIVATE_KEY) return false
-        val callback = picker ?: return true
-        val bytes = exportBytes
-        exportBytes = null
+        val pending = picker ?: return true
+        if (request != pending.request) return true
+        val callback = pending.result
         val uri = data?.data
         if (code != Activity.RESULT_OK || uri == null) {
             picker = null
             callback.success(null)
             return true
         }
-        if (request == IMPORT_PRIVATE_KEY) {
-            activity.whenResumed { if (picker === callback) readPrivateKey(uri, callback) }
-            return true
-        }
         if (request == EXPORT_DOCUMENT) {
+            val bytes = pending.exportBytes
             if (bytes == null || uri.scheme != "content" ||
                 uri.authority != "com.android.externalstorage.documents" || !DocumentsContract.isTreeUri(uri)) {
                 picker = null
@@ -149,6 +175,7 @@ internal class LocalProfiles(private val activity: MainActivity) {
             documentsWorker.execute {
                 val verified = try {
                     val resolver = activity.contentResolver
+                    if (!activity.isSystemDocumentProvider(EXTERNAL_STORAGE)) throw IOException()
                     val treeId = DocumentsContract.getTreeDocumentId(uri)
                     val parent = DocumentsContract.buildDocumentUriUsingTree(uri, treeId)
                     val flags = resolver.query(parent, arrayOf(Document.COLUMN_FLAGS), null, null, null)?.use {
@@ -192,7 +219,7 @@ internal class LocalProfiles(private val activity: MainActivity) {
                     false
                 }
                 activity.runOnUiThread {
-                    if (picker === callback) {
+                    if (picker === pending) {
                         picker = null
                         if (verified) callback.success(true) else callback.error("export_unknown", null, null)
                     }
@@ -200,72 +227,98 @@ internal class LocalProfiles(private val activity: MainActivity) {
             }
             return true
         }
+        activity.whenResumed { if (picker === pending) readDocument(uri, pending) }
+        return true
+    }
+
+    private fun readDocument(uri: Uri, pending: Picker) {
+        val privateKey = pending.request == IMPORT_PRIVATE_KEY
+        val limit = if (privateKey) MAX_PRIVATE_KEY else MAX_IMPORT
+        val errorCode = if (privateKey) "private_key_read" else "invalid_import"
+        reading = true
+        main.postDelayed(readTimeout, READ_TIMEOUT_MS)
         documentsWorker.execute {
-            val payload = try {
-                val input = activity.contentResolver.openInputStream(uri) ?: throw IOException()
-                input.use { readBounded(it, MAX_IMPORT) }
+            var payload: ByteArray? = null
+            val error = try {
+                val authority = uri.authority
+                if (uri.scheme != ContentResolver.SCHEME_CONTENT || authority == null ||
+                    !DocumentsContract.isDocumentUri(activity, uri)
+                ) throw IOException()
+                if (pending.cancelled.get() || authority !in LOCAL_PROVIDERS ||
+                    !activity.isSystemDocumentProvider(authority)
+                ) {
+                    throw IOException()
+                }
+                val descriptor = activity.contentResolver.openFileDescriptor(uri, "r") ?: throw IOException()
+                ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { input ->
+                    if (pending.cancelled.get()) throw IOException()
+                    val stat = Os.fstat(descriptor.fileDescriptor)
+                    if (!OsConstants.S_ISREG(stat.st_mode)) throw IOException()
+                    if (stat.st_size !in 1L..limit.toLong()) throw DocumentTooLarge()
+                    val bytes = readBounded(input, limit)
+                    payload = bytes
+                    if (bytes.isEmpty()) throw DocumentTooLarge()
+                    if (pending.cancelled.get()) throw IOException()
+                    if (!privateKey) checkImportJson(bytes)
+                }
+                null
+            } catch (_: DocumentTooLarge) {
+                if (privateKey) "private_key_size" else errorCode
             } catch (_: IOException) {
-                null
+                errorCode
             } catch (_: SecurityException) {
-                null
+                errorCode
+            } catch (_: ErrnoException) {
+                errorCode
+            } catch (_: IllegalArgumentException) {
+                errorCode
+            } catch (_: IllegalStateException) {
+                errorCode
             }
-            activity.runOnUiThread {
+            main.post {
                 try {
-                    if (picker === callback) {
+                    reading = false
+                    main.removeCallbacks(readTimeout)
+                    if (picker === pending) {
                         picker = null
-                        if (payload == null) callback.error("invalid_import", null, null)
-                        else callback.success(payload)
+                        if (error == null) pending.result.success(payload)
+                        else pending.result.error(error, null, null)
                     }
                 } finally {
                     payload?.fill(0)
                 }
             }
         }
-        return true
     }
 
-    private fun readPrivateKey(uri: Uri, callback: MethodChannel.Result) {
-        privateKeyReadInProgress = true
-        main.postDelayed(privateKeyTimeout, PRIVATE_KEY_TIMEOUT_MS)
-        documentsWorker.execute {
-            var payload: ByteArray? = null
-            val error = try {
-                if (uri.scheme != ContentResolver.SCHEME_CONTENT ||
-                    !DocumentsContract.isDocumentUri(activity, uri)
-                ) throw IOException()
-                val descriptor = activity.contentResolver.openFileDescriptor(uri, "r") ?: throw IOException()
-                ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { input ->
-                    val stat = Os.fstat(descriptor.fileDescriptor)
-                    if (!OsConstants.S_ISREG(stat.st_mode)) throw IOException()
-                    if (stat.st_size !in 1L..MAX_PRIVATE_KEY.toLong()) throw DocumentTooLarge()
-                    val bytes = readBounded(input, MAX_PRIVATE_KEY)
-                    if (bytes.isEmpty()) throw DocumentTooLarge()
-                    payload = bytes
+    private fun checkImportJson(bytes: ByteArray) {
+        val text = Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString()
+        JsonReader(StringReader(text)).use { reader ->
+            readJsonValue(reader, 0)
+            if (reader.peek() != JsonToken.END_DOCUMENT) throw IOException()
+        }
+    }
+
+    private fun readJsonValue(reader: JsonReader, depth: Int) {
+        when (reader.peek()) {
+            JsonToken.BEGIN_OBJECT -> {
+                if (depth >= 3) throw IOException()
+                val names = mutableSetOf<String>()
+                reader.beginObject()
+                while (reader.hasNext()) {
+                    if (!names.add(reader.nextName())) throw IOException()
+                    readJsonValue(reader, depth + 1)
                 }
-                null
-            } catch (_: DocumentTooLarge) {
-                "private_key_size"
-            } catch (_: IOException) {
-                "private_key_read"
-            } catch (_: SecurityException) {
-                "private_key_read"
-            } catch (_: ErrnoException) {
-                "private_key_read"
-            } catch (_: IllegalArgumentException) {
-                "private_key_read"
+                reader.endObject()
             }
-            main.post {
-                try {
-                    privateKeyReadInProgress = false
-                    main.removeCallbacks(privateKeyTimeout)
-                    if (picker === callback) {
-                        picker = null
-                        if (error == null) callback.success(payload) else callback.error(error, null, null)
-                    }
-                } finally {
-                    payload?.fill(0)
-                }
+            JsonToken.BEGIN_ARRAY -> {
+                if (depth >= 3) throw IOException()
+                reader.beginArray()
+                while (reader.hasNext()) readJsonValue(reader, depth + 1)
+                reader.endArray()
             }
+            JsonToken.STRING, JsonToken.NUMBER, JsonToken.BOOLEAN, JsonToken.NULL -> reader.skipValue()
+            else -> throw IOException()
         }
     }
 
@@ -286,19 +339,22 @@ internal class LocalProfiles(private val activity: MainActivity) {
         }
     }
 
-    fun suspendPrivateKeyRead() {
-        if (!privateKeyReadInProgress) return
-        main.removeCallbacks(privateKeyTimeout)
-        val callback = picker
+    fun suspendDocumentRead() {
+        if (!reading) return
+        main.removeCallbacks(readTimeout)
+        val pending = picker
         picker = null
-        callback?.success(null)
+        pending?.cancelled?.set(true)
+        pending?.result?.success(null)
     }
 
     fun close() {
-        main.removeCallbacks(privateKeyTimeout)
-        picker?.success(null)
+        main.removeCallbacks(readTimeout)
+        picker?.let {
+            it.cancelled.set(true)
+            it.result.success(null)
+        }
         picker = null
-        exportBytes = null
         documentsWorker.shutdownNow()
     }
 
@@ -308,7 +364,14 @@ internal class LocalProfiles(private val activity: MainActivity) {
         const val IMPORT_PRIVATE_KEY = 7295
         const val MAX_IMPORT = 256 * 1024
         const val MAX_PRIVATE_KEY = 64 * 1024
-        const val PRIVATE_KEY_TIMEOUT_MS = 30_000L
+        const val READ_TIMEOUT_MS = 30_000L
+        const val MAX_CLIPBOARD = 64 * 1024
+        const val EXTERNAL_STORAGE = "com.android.externalstorage.documents"
+        val LOCAL_PROVIDERS = setOf(
+            EXTERNAL_STORAGE,
+            "com.android.providers.downloads.documents",
+            "com.android.providers.media.documents",
+        )
         const val MAX_STATE = 2 * 1024 * 1024
     }
 }

@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:dartssh2/dartssh2.dart';
 import 'package:flutter/foundation.dart';
@@ -19,6 +18,17 @@ part 'management_probe.dart';
 const _dialTimeout = Duration(seconds: 12);
 const _channelTimeout = Duration(seconds: 12);
 const _hostAlgorithms = SSHAlgorithms(
+  // Group exchange accepts peer-chosen DH parameters before host verification.
+  kex: [
+    SSHKexType.x25519Rfc,
+    SSHKexType.x25519,
+    SSHKexType.nistp521,
+    SSHKexType.nistp384,
+    SSHKexType.nistp256,
+    SSHKexType.dh18Sha512,
+    SSHKexType.dh16Sha512,
+    SSHKexType.dh14Sha256,
+  ],
   // This transport does not negotiate strict KEX. Use AES-GCM or
   // AES-CTR with the standard SHA-2 MACs.
   cipher: [
@@ -250,6 +260,7 @@ class SshWorkspace extends ChangeNotifier {
         username: profile.username,
         algorithms: _hostAlgorithms,
         deferAuthentication: true,
+        requireCredentialAuthentication: true,
         handshakeTimeout: _dialTimeout,
         authTimeout: const Duration(seconds: 45),
         maxAuthAttempts: 4,
@@ -301,9 +312,16 @@ class SshWorkspace extends ChangeNotifier {
                     in publicKey.algorithm == 'ssh-rsa'
                         ? ['rsa-sha2-512', 'rsa-sha2-256']
                         : [publicKey.algorithm])
-                  _VaultSigner(publicKey, algorithm, unlock, () {
-                    credentialError ??= ConnectionError.credentialUnavailable;
-                  }),
+                  _VaultSigner(
+                    publicKey,
+                    algorithm,
+                    unlock,
+                    () => authorized && attempt.canUseRoute(_store),
+                    () {
+                      credentialError ??=
+                          ConnectionError.credentialUnavailable;
+                    },
+                  ),
               ],
       );
     } catch (_) {
@@ -505,9 +523,15 @@ class _Attempt {
 }
 
 class _VaultSigner implements SSHSigner {
-  _VaultSigner(PublicKeyIdentity key, this.type, this._unlock, this._invalid)
-    : publicKey = base64.decode(key.blob).asUnmodifiableView();
+  _VaultSigner(
+    PublicKeyIdentity key,
+    this.type,
+    this._unlock,
+    this._isCurrent,
+    this._invalid,
+  ) : publicKey = base64.decode(key.blob).asUnmodifiableView();
   final Future<Uint8List?> Function() _unlock;
+  final bool Function() _isCurrent;
   final VoidCallback _invalid;
   @override
   final String type;
@@ -519,20 +543,14 @@ class _VaultSigner implements SSHSigner {
     final bytes = await _unlock();
     if (bytes == null) throw const _Cancelled();
     try {
-      final stored = utf8.decode(bytes);
-      // Legacy entries contain the raw PEM. New entries bundle the PEM and
-      // optional passphrase inside the same Keystore-encrypted credential.
-      final record = stored.startsWith('{')
-          ? jsonDecode(stored) as Map<String, dynamic>
-          : null;
-      final pem = record == null ? stored : record['privateKey'] as String;
-      final passphrase = record == null
-          ? null
-          : record['passphrase'] as String?;
-      final pair = decodePrivateKeyCredential(pem, passphrase, publicKey);
-      final signer = pair.signerFor(type);
-      if (signer == null) throw const FormatException();
-      return await signer.sign(data);
+      final signature = await compute(signPrivateKeyCredential, (
+        secret: bytes,
+        key: publicKey,
+        data: data,
+        type: type,
+      ));
+      if (!_isCurrent()) throw const _Cancelled();
+      return signature;
     } on FormatException {
       _invalid();
       throw const _ConnectFailure(ConnectionError.credentialUnavailable);
@@ -581,6 +599,7 @@ class VerifiedConnection {
   final _channels = <_ChannelKind, int>{};
   final _leases = <VoidCallback>{};
   CommandIntent? _pending;
+  bool _approvalGranted = false;
   int _approvalRevision = 0;
 
   bool get isActive => _attempt.canUseRoute(_store);
@@ -689,6 +708,18 @@ class VerifiedConnection {
   CommandIntent createIntent(String command, {required CommandSource source}) =>
       _prepareCommand(this, command, source);
 
+  bool approveIntent(CommandIntent intent, {required bool impactConfirmed}) {
+    if (!identical(_pending, intent) ||
+        _approvalGranted ||
+        !isActive ||
+        !intent._isFresh ||
+        (intent.highRisk && !impactConfirmed)) {
+      return false;
+    }
+    _approvalGranted = true;
+    return true;
+  }
+
   Future<BashCompletion> completeBash(
     String prefix, {
     required bool path,
@@ -697,11 +728,10 @@ class VerifiedConnection {
 
   void revokeApproval() {
     _pending = null;
+    _approvalGranted = false;
     _approvalRevision++;
   }
 
-  Future<CommandResult> executeApproved(
-    CommandIntent intent, {
-    required bool impactConfirmed,
-  }) => _executeCommand(this, intent, impactConfirmed);
+  Future<CommandResult> executeApproved(CommandIntent intent) =>
+      _executeCommand(this, intent);
 }

@@ -1,4 +1,5 @@
 """Publish the already accepted draft APK after a GitHub deployment review."""
+import hashlib
 import json
 import os
 import re
@@ -9,7 +10,7 @@ from pathlib import Path
 from urllib.error import URLError
 from urllib.request import Request, urlopen
 
-from apk_evidence import SHA256, file_sha256, read_json
+from apk_evidence import SHA256, file_sha256, read_json, require_hosted_main
 
 REPO = "koajsj/PocketOps"
 ENVIRONMENT = "pocketops-beta-release"
@@ -80,21 +81,33 @@ def check_target(api, tag, commit, *, published=False):
         raise SystemExit("Release tag does not identify the reviewed commit")
 
 
-def confirm_public_download(url):
-    request = Request(url, headers={"Range": "bytes=0-3"})
+def confirm_public_download(url, expected_digest, expected_size):
+    if not 1 <= expected_size <= 256 * 1024 ** 2:
+        raise SystemExit("Public APK size is outside the inspection bounds")
+    request = Request(url, headers={"Accept-Encoding": "identity"})
     for attempt in range(3):
         try:
+            digest = hashlib.sha256()
+            remaining = expected_size
+            deadline = time.monotonic() + 120
             with urlopen(request, timeout=20) as response:
-                if response.read(4) != b"PK\x03\x04":
-                    raise SystemExit("Public download does not start with an APK ZIP header")
+                while remaining and time.monotonic() < deadline:
+                    chunk = response.read(min(1024 ** 2, remaining))
+                    if not chunk:
+                        break
+                    digest.update(chunk)
+                    remaining -= len(chunk)
+                if remaining or response.read(1) or digest.hexdigest() != expected_digest:
+                    raise SystemExit("Public APK bytes differ from the accepted release")
             return
-        except URLError:
+        except (URLError, TimeoutError):
             if attempt == 2:
-                raise SystemExit(f"Release was published but public download could not be verified: {url}")
+                raise SystemExit(f"Release was published but public download could not be verified: {url}") from None
             time.sleep(3 * (attempt + 1))
 
 
 def main(directory):
+    require_hosted_main()
     commit = os.environ["REVIEWED_COMMIT"]
     tag = os.environ["POCKETOPS_RELEASE_TAG"]
     if (os.environ["GITHUB_REPOSITORY"] != REPO or os.environ["GITHUB_REF"] != "refs/heads/main"
@@ -114,7 +127,8 @@ def main(directory):
             or report["apkSha256"] != expected[APK] or review["apkSha256"] != expected[APK]
             or review["certificateSha256"] != report["certificateSha256"]
             or validation["status"] != "VERIFIED" or validation["commit"] != commit
-            or validation["apkSha256"] != expected[APK] or validation["sbomSha256"] != expected["sbom.cdx.json"]):
+            or validation["apkSha256"] != expected[APK] or validation["sbomSha256"] != expected["sbom.cdx.json"]
+            or not all(SHA256.fullmatch(validation[key]) for key in ("gradleVerificationSha256", "expatEvidenceSha256"))):
         raise SystemExit("Release evidence is not bound to the accepted APK and reviewed SBOM")
 
     draft_id = review["draftReleaseId"]
@@ -169,7 +183,7 @@ def main(directory):
             assets.keys() != expected.keys() or assets[APK]["browser_download_url"] != url):
         raise SystemExit("Published assets do not match the accepted release")
     check_target(api, tag, commit, published=True)
-    confirm_public_download(url)
+    confirm_public_download(url, expected[APK], expected_sizes[APK])
     print(f"Verified public Android APK: {url}")
     with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as summary:
         summary.write(f"\n[下载已验收的签名 APK]({url})\n")
