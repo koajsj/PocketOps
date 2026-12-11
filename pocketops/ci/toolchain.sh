@@ -39,26 +39,49 @@ case "$1" in
   android)
     gradle="$RUNNER_TEMP/gradle-9.8.0/bin/gradle"
     sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-    "$sdkmanager" 'platforms;android-37.0' 'build-tools;36.1.0' 'ndk;28.2.13676358'
+    packages=()
+    [[ -s "$ANDROID_HOME/platforms/android-37.0/android.jar" &&
+       -s "$ANDROID_HOME/platforms/android-37.0/source.properties" ]] || packages+=('platforms;android-37.0')
+    [[ -x "$ANDROID_HOME/build-tools/36.1.0/apksigner" &&
+       -x "$ANDROID_HOME/build-tools/36.1.0/zipalign" &&
+       -s "$ANDROID_HOME/build-tools/36.1.0/source.properties" ]] || packages+=('build-tools;36.1.0')
+    [[ -s "$ANDROID_HOME/ndk/28.2.13676358/source.properties" ]] || packages+=('ndk;28.2.13676358')
+    if (( ${#packages[@]} )); then
+      "$sdkmanager" "${packages[@]}"
+    fi
     archive="$downloads/gradle-9.8.0-all.zip"
     url=https://services.gradle.org/distributions/gradle-9.8.0-all.zip
     properties=pocketops/android/gradle/wrapper/gradle-wrapper.properties
     grep -Fxq 'distributionUrl=https\://services.gradle.org/distributions/gradle-9.8.0-all.zip' "$properties"
     grep -Fxq "distributionSha256Sum=$gradle_hash" "$properties"
     download "$url" "$gradle_hash" "$archive"
-    unzip -q "$archive" -d "$RUNNER_TEMP"
-    mkdir -p "$RUNNER_TEMP/pocketops-wrapper"
-    printf "rootProject.name = 'pocketops-wrapper'\n" > "$RUNNER_TEMP/pocketops-wrapper/settings.gradle"
-    "$gradle" --no-daemon -p "$RUNNER_TEMP/pocketops-wrapper" wrapper --gradle-version 9.8.0 \
-      --distribution-type all --gradle-distribution-sha256-sum "$gradle_hash"
-    cp "$RUNNER_TEMP/pocketops-wrapper/gradlew" pocketops/android/
-    cp "$RUNNER_TEMP/pocketops-wrapper/gradle/wrapper/gradle-wrapper.jar" pocketops/android/gradle/wrapper/
+    cached_wrapper="$downloads/wrapper-9.8.0"
+    verify_wrapper() (
+      cd "$cached_wrapper"
+      sha256sum --status --check <<'SHA256'
+a5a5c199ba02189ae8c46a334223371a20599d9c298ef65e7540ede4a3f72d59  gradlew
+238e777fcddd7e34f9708186085def2abd6e08e658505b38718d79d74c21abd5  gradle-wrapper.jar
+SHA256
+    )
+    mkdir -p "$cached_wrapper"
+    if [[ ! -s "$cached_wrapper/gradlew" || ! -s "$cached_wrapper/gradle-wrapper.jar" ]] || ! verify_wrapper; then
+      unzip -q "$archive" -d "$RUNNER_TEMP"
+      mkdir -p "$RUNNER_TEMP/pocketops-wrapper"
+      printf "rootProject.name = 'pocketops-wrapper'\n" > "$RUNNER_TEMP/pocketops-wrapper/settings.gradle"
+      "$gradle" --no-daemon -p "$RUNNER_TEMP/pocketops-wrapper" wrapper --gradle-version 9.8.0 \
+        --distribution-type all --gradle-distribution-sha256-sum "$gradle_hash"
+      cp "$RUNNER_TEMP/pocketops-wrapper/gradlew" "$cached_wrapper/"
+      cp "$RUNNER_TEMP/pocketops-wrapper/gradle/wrapper/gradle-wrapper.jar" "$cached_wrapper/"
+      verify_wrapper
+      rm -rf -- "$RUNNER_TEMP/gradle-9.8.0" "$RUNNER_TEMP/pocketops-wrapper"
+    fi
+    install -m 755 "$cached_wrapper/gradlew" pocketops/android/gradlew
+    install -m 644 "$cached_wrapper/gradle-wrapper.jar" pocketops/android/gradle/wrapper/gradle-wrapper.jar
     # The pinned Wrapper's PathAssembler uses the base-36 MD5 of the distribution URL.
     # Give it the verified ZIP so it can install and verify the same bytes without downloading twice.
     wrapper_dist="${GRADLE_USER_HOME:-$HOME/.gradle}/wrapper/dists/gradle-9.8.0-all/619e6l8zt76uzaekhqdol0b60"
     mkdir -p "$wrapper_dist"
     cp --reflink=auto "$archive" "$wrapper_dist/gradle-9.8.0-all.zip"
-    rm -rf -- "$RUNNER_TEMP/gradle-9.8.0" "$RUNNER_TEMP/pocketops-wrapper"
     printf 'sdk.dir=%s\nflutter.sdk=%s\n' "$ANDROID_HOME" "$POCKETOPS_FLUTTER" > pocketops/android/local.properties
     ;;
   *) exit 2 ;;

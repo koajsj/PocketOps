@@ -72,6 +72,15 @@ def verify_maven(module):
                 "id": ref, "revision": version, "source": url, "sha256": digest(archive),
                 "noticeSha256": checksums, "status": "SOURCE_JAR_OBSERVED_PENDING_REVIEW",
             }, notices
+        pom_sha256 = (module["pom"] or {}).get("sha256")
+        if ref not in maven_artifact_refs and pom_sha256:
+            for base in module["repositories"]:
+                url = f"{base.rstrip('/')}/{artifact}.pom"
+                if not download(url, archive, timeout=15) and digest(archive) == pom_sha256:
+                    return {
+                        "id": ref, "revision": version, "source": url, "sha256": pom_sha256,
+                        "kind": "maven-pom", "status": "METADATA_ONLY_VERIFIED",
+                    }, {}
     return {"id": ref, "revision": version, "sourcesAttempted": urls, "status": "NEEDS_EXACT_SOURCE"}, {}
 
 
@@ -94,6 +103,7 @@ def observe_input(label, revision, url, *, source_archive=False):
 
 maven = {}
 graph = json.loads((audit / "release-maven-evidence.json").read_text(encoding="utf-8"))
+maven_artifact_refs = {item["ref"] for item in graph["artifacts"]}
 repositories = [item["url"] for item in graph["repositoryCandidates"] if item["url"].startswith("https://")]
 for module in graph["modules"]:
     group = module["group"]

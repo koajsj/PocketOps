@@ -1,17 +1,20 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../profiles/profile_store.dart';
+import '../ssh/open_ssh_credential.dart';
 import '../ssh/workspace.dart';
 import 'workspace_icon.dart';
 
-Future<Profile?> editProfile(BuildContext context) => showDialog<Profile>(
-  context: context,
-  builder: (_) => const _NewProfileDialog(),
-);
+Future<Profile?> editProfile(BuildContext context, {Profile? profile}) =>
+    showDialog<Profile>(
+      context: context,
+      builder: (_) => _ProfileDialog(profile: profile),
+    );
 
 Future<({Uint8List bytes, String? publicKey})?> editCredential(
   BuildContext context,
@@ -21,39 +24,35 @@ Future<({Uint8List bytes, String? publicKey})?> editCredential(
   builder: (_) => _CredentialDialog(profile: profile),
 );
 
-Future<({String name, String group})?> renameProfile(
-  BuildContext context,
-  Profile profile,
-) => showDialog(
-  context: context,
-  builder: (_) => _ProfileLabelDialog(profile: profile),
-);
-
 Future<String?> reviewHostKey(BuildContext context, TrustChallenge challenge) =>
     showDialog(
       context: context,
       builder: (_) => _TrustDialog(challenge: challenge),
     );
 
-class _NewProfileDialog extends StatefulWidget {
-  const _NewProfileDialog();
+class _ProfileDialog extends StatefulWidget {
+  const _ProfileDialog({this.profile});
+  final Profile? profile;
 
   @override
-  State<_NewProfileDialog> createState() => _NewProfileDialogState();
+  State<_ProfileDialog> createState() => _ProfileDialogState();
 }
 
-class _NewProfileDialogState extends State<_NewProfileDialog> {
-  final _name = TextEditingController();
-  final _group = TextEditingController();
-  final _host = TextEditingController();
-  final _port = TextEditingController(text: '22');
-  final _user = TextEditingController();
-  CredentialKind _kind = CredentialKind.password;
+class _ProfileDialogState extends State<_ProfileDialog> {
+  late final _name = TextEditingController(text: widget.profile?.name);
+  late final _group = TextEditingController(text: widget.profile?.group);
+  late final _host = TextEditingController(text: widget.profile?.endpoint.host);
+  late final _port = TextEditingController(
+    text: (widget.profile?.endpoint.port ?? 22).toString(),
+  );
+  late final _user = TextEditingController(text: widget.profile?.username);
+  late CredentialKind _kind = widget.profile?.kind ?? CredentialKind.password;
   String? _error;
 
   void _save() {
     try {
       final profile = Profile.create(
+        id: widget.profile?.id,
         name: _name.text,
         group: _group.text,
         host: _host.text,
@@ -77,7 +76,7 @@ class _NewProfileDialogState extends State<_NewProfileDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('添加服务器'),
+    title: Text(widget.profile == null ? '添加服务器' : '编辑服务器'),
     scrollable: true,
     content: Column(
       mainAxisSize: MainAxisSize.min,
@@ -111,6 +110,11 @@ class _NewProfileDialogState extends State<_NewProfileDialog> {
           ],
           onChanged: (value) => setState(() => _kind = value!),
         ),
+        if (widget.profile != null)
+          const Padding(
+            padding: EdgeInsets.only(top: 12),
+            child: Text('更改端点、账号或认证方式后，需要重新录入凭据。'),
+          ),
         if (_error != null) _failure(context, _error!),
       ],
     ),
@@ -119,52 +123,9 @@ class _NewProfileDialogState extends State<_NewProfileDialog> {
         onPressed: () => Navigator.pop(context),
         child: const Text('取消'),
       ),
-      FilledButton(onPressed: _save, child: const Text('添加')),
-    ],
-  );
-}
-
-class _ProfileLabelDialog extends StatefulWidget {
-  const _ProfileLabelDialog({required this.profile});
-  final Profile profile;
-
-  @override
-  State<_ProfileLabelDialog> createState() => _ProfileLabelDialogState();
-}
-
-class _ProfileLabelDialogState extends State<_ProfileLabelDialog> {
-  late final _name = TextEditingController(text: widget.profile.name);
-  late final _group = TextEditingController(text: widget.profile.group);
-
-  @override
-  void dispose() {
-    _name.dispose();
-    _group.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('编辑服务器名称与分组'),
-    scrollable: true,
-    content: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _field(_name, '名称', 100),
-        _field(_group, '分组（可选）', 100),
-        Text(widget.profile.targetLabel),
-        const Text('更改端点、账号或认证方式时，请添加新配置并重新录入凭据。'),
-      ],
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('取消'),
-      ),
       FilledButton(
-        onPressed: () =>
-            Navigator.pop(context, (name: _name.text, group: _group.text)),
-        child: const Text('保存'),
+        onPressed: _save,
+        child: Text(widget.profile == null ? '添加' : '保存'),
       ),
     ],
   );
@@ -185,6 +146,7 @@ class _CredentialDialogState extends State<_CredentialDialog> {
   String? _privateKey;
   String? _error;
   bool _readingClipboard = false;
+  bool _checkingKey = false;
 
   Future<void> _pastePrivateKey() async {
     setState(() {
@@ -220,9 +182,11 @@ class _CredentialDialogState extends State<_CredentialDialog> {
     });
   }
 
-  void _save() {
+  Future<void> _save() async {
+    if (_checkingKey || _readingClipboard) return;
     final useKey = widget.profile.kind != CredentialKind.password;
     final text = useKey ? _privateKey ?? '' : _secret.text;
+    final passphrase = _passphrase.text;
     try {
       final key = useKey ? PublicKeyIdentity.parse(_publicKey.text) : null;
       if (text.isEmpty ||
@@ -233,12 +197,37 @@ class _CredentialDialogState extends State<_CredentialDialog> {
         throw const FormatException();
       }
       final stored = useKey
-          ? jsonEncode({'privateKey': text, 'passphrase': _passphrase.text})
+          ? jsonEncode({'privateKey': text, 'passphrase': passphrase})
           : text;
       final bytes = const Utf8Encoder().convert(stored);
       if (bytes.length > 65536 || utf8.decode(bytes) != stored) {
         bytes.fillRange(0, bytes.length, 0);
         throw const FormatException();
+      }
+      if (key != null) {
+        setState(() {
+          _checkingKey = true;
+          _error = null;
+        });
+        var valid = false;
+        try {
+          valid = await compute(validateNewPrivateKey, (
+            pem: text,
+            passphrase: passphrase,
+            publicBlob: key.blob,
+          ));
+        } finally {
+          if (!valid || !mounted) bytes.fillRange(0, bytes.length, 0);
+          if (mounted) setState(() => _checkingKey = false);
+        }
+        if (!mounted || ModalRoute.of(context)?.isCurrent != true) {
+          bytes.fillRange(0, bytes.length, 0);
+          return;
+        }
+        if (!valid) {
+          setState(() => _error = '私钥无法解锁或与公钥不匹配。已保存的凭据未更改。');
+          return;
+        }
       }
       _secret.clear();
       _passphrase.clear();
@@ -271,10 +260,13 @@ class _CredentialDialogState extends State<_CredentialDialog> {
         children: [
           Text(widget.profile.targetLabel),
           const SizedBox(height: 12),
-          if (useKey) _field(_publicKey, '对应公钥（.pub 单行）', 6000),
+          if (useKey)
+            _field(_publicKey, '对应公钥（.pub 单行）', 6000, readOnly: _checkingKey),
           if (useKey)
             OutlinedButton.icon(
-              onPressed: _readingClipboard ? null : _pastePrivateKey,
+              onPressed: _readingClipboard || _checkingKey
+                  ? null
+                  : _pastePrivateKey,
               icon: const WorkspaceIcon(WorkspaceGlyph.paste),
               label: Text(
                 _readingClipboard
@@ -301,6 +293,7 @@ class _CredentialDialogState extends State<_CredentialDialog> {
           if (useKey)
             TextField(
               controller: _passphrase,
+              readOnly: _checkingKey,
               maxLength: 4096,
               maxLines: 1,
               obscureText: true,
@@ -310,9 +303,7 @@ class _CredentialDialogState extends State<_CredentialDialog> {
               decoration: const InputDecoration(labelText: '私钥口令（如有）'),
             ),
           if (useKey)
-            const Text(
-              '支持 OpenSSH Ed25519、RSA 和 ECDSA。私钥与口令一起加密保存。解析与公私钥检查在主机校验成功后进行。',
-            ),
+            const Text('支持 OpenSSH Ed25519、RSA 和 ECDSA。先在本机核对新私钥、口令和公钥，再加密保存。'),
           const SizedBox(height: 8),
           const Text('保存时需要系统锁屏授权。'),
           if (_error != null) _failure(context, _error!),
@@ -324,8 +315,8 @@ class _CredentialDialogState extends State<_CredentialDialog> {
           child: const Text('取消'),
         ),
         FilledButton(
-          onPressed: _readingClipboard ? null : _save,
-          child: const Text('加密保存'),
+          onPressed: _readingClipboard || _checkingKey ? null : _save,
+          child: Text(_checkingKey ? '正在核对私钥' : '加密保存'),
         ),
       ],
     );
@@ -404,12 +395,14 @@ Widget _field(
   int max, {
   TextInputType? keyboard,
   String? identifier,
+  bool readOnly = false,
 }) => Padding(
   padding: const EdgeInsets.only(bottom: 12),
   child: Semantics(
     identifier: identifier,
     child: TextField(
       controller: controller,
+      readOnly: readOnly,
       maxLength: max,
       keyboardType: keyboard,
       autocorrect: false,

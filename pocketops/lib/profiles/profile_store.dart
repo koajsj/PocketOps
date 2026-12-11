@@ -233,6 +233,7 @@ class ProfileStore {
   static const _channel = MethodChannel('dev.pocketops.candidate/local');
   List<Profile> _profiles = const [];
   Map<Endpoint, HostTrust> _trust = const {};
+  Map<String, List<String>> _routes = const {};
   Set<String> _pendingCredentialDeletes = const {};
   bool _updating = false;
   bool _requiresReload = false;
@@ -243,6 +244,13 @@ class ProfileStore {
   bool contains(Profile profile) =>
       !_requiresReload && _profiles.contains(profile);
 
+  List<Profile> jumpHostsFor(Profile? target) => target == null
+      ? const []
+      : [
+          for (final id in _routes[target.id] ?? const <String>[])
+            _profiles.firstWhere((profile) => profile.id == id),
+        ];
+
   Future<void> load() async {
     if (_updating) throw PlatformException(code: 'storage_busy');
     _updating = true;
@@ -252,6 +260,7 @@ class ProfileStore {
       if (input == null) {
         _profiles = const [];
         _trust = const {};
+        _routes = const {};
         _pendingCredentialDeletes = const {};
         _requiresReload = false;
         return;
@@ -269,6 +278,10 @@ class ProfileStore {
       final pending = (object['pendingCredentialDeletes'] as List? ?? const [])
           .cast<String>()
           .toSet();
+      final routes = (object['routes'] as Map<String, dynamic>? ?? const {})
+          .map(
+            (id, hops) => MapEntry(id, List<String>.unmodifiable(hops as List)),
+          );
       final ids = profiles.map((profile) => profile.id).toSet();
       if (profiles.length > 200 ||
           ids.length != profiles.length ||
@@ -280,9 +293,25 @@ class ProfileStore {
           pending.any((id) => !_idPattern.hasMatch(id) || ids.contains(id))) {
         throw const FormatException();
       }
+      final byId = {for (final profile in profiles) profile.id: profile};
+      for (final route in routes.entries) {
+        final target = byId[route.key];
+        if (target == null ||
+            route.value.isEmpty ||
+            route.value.length > 4 ||
+            route.value.any((id) => !byId.containsKey(id)) ||
+            {
+                  target.endpoint,
+                  for (final id in route.value) byId[id]!.endpoint,
+                }.length !=
+                route.value.length + 1) {
+          throw const FormatException();
+        }
+      }
       _profiles = List.unmodifiable(profiles);
       _trust = Map.unmodifiable({for (final pin in pins) pin.endpoint: pin});
       _pendingCredentialDeletes = Set.unmodifiable(pending);
+      _routes = Map.unmodifiable(routes);
       _requiresReload = false;
     } finally {
       _updating = false;
@@ -293,22 +322,26 @@ class ProfileStore {
     List<Profile> profiles,
     Map<Endpoint, HostTrust> trust, {
     Set<String>? pendingCredentialDeletes,
+    Map<String, List<String>>? routes,
   }) async {
     if (_requiresReload) throw PlatformException(code: 'storage_unconfirmed');
     if (_updating) throw StateError('Local update in progress');
     final pending = pendingCredentialDeletes ?? _pendingCredentialDeletes;
+    final selectedRoutes = routes ?? _routes;
     _updating = true;
     try {
       final input = jsonEncode({
         'version': 1,
         'profiles': profiles,
         'trust': trust.values.toList(),
+        if (selectedRoutes.isNotEmpty) 'routes': selectedRoutes,
         if (pending.isNotEmpty) 'pendingCredentialDeletes': pending.toList(),
       });
       await _channel.invokeMethod<void>('save', input);
       _profiles = List.unmodifiable(profiles);
       _trust = Map.unmodifiable(trust);
       _pendingCredentialDeletes = Set.unmodifiable(pending);
+      _routes = Map.unmodifiable(selectedRoutes);
     } on PlatformException catch (failure) {
       if (failure.code == 'storage_unconfirmed') _requiresReload = true;
       rethrow;
@@ -334,31 +367,77 @@ class ProfileStore {
     return _save([..._profiles, ...pending], trust);
   }
 
-  Future<void> renameProfile(Profile profile, String name, String group) {
-    if (!contains(profile)) throw const FormatException();
-    final updated = Profile.create(
-      id: profile.id,
-      name: name,
-      group: group,
-      host: profile.endpoint.host,
-      port: profile.endpoint.port,
-      username: profile.username,
-      kind: profile.kind,
-    );
-    return _save(
-      _profiles.map((row) => row == profile ? updated : row).toList(),
+  Future<Profile> updateProfile(Profile profile, Profile updated) async {
+    if (!contains(profile) ||
+        _profiles.any(
+          (row) => row != profile && row.targetLabel == updated.targetLabel,
+        )) {
+      throw const FormatException();
+    }
+    final changedBinding = updated.binding != profile.binding;
+    final routes = {..._routes};
+    var pending = _pendingCredentialDeletes;
+    if (changedBinding) {
+      _requireUnusedHop(profile);
+      final hops = jumpHostsFor(profile);
+      if (hops.any((hop) => hop.endpoint == updated.endpoint)) {
+        throw PlatformException(code: 'route_endpoint_conflict');
+      }
+      if (pending.length >= 200) {
+        throw PlatformException(code: 'credential_cleanup_pending');
+      }
+      updated = Profile.create(
+        name: updated.name,
+        group: updated.group,
+        host: updated.endpoint.host,
+        port: updated.endpoint.port,
+        username: updated.username,
+        kind: updated.kind,
+      );
+      final route = routes.remove(profile.id);
+      if (route != null) routes[updated.id] = route;
+      pending = {...pending, profile.id};
+    }
+    await _save(
+      _profiles.map((row) => identical(row, profile) ? updated : row).toList(),
       _trust,
+      routes: routes,
+      pendingCredentialDeletes: pending,
     );
+    return updated;
+  }
+
+  Future<void> saveRoute(Profile target, List<Profile> hops) {
+    if (!contains(target) ||
+        hops.length > 4 ||
+        !hops.every(contains) ||
+        {target.endpoint, for (final hop in hops) hop.endpoint}.length !=
+            hops.length + 1) {
+      throw const FormatException();
+    }
+    final routes = {..._routes}..remove(target.id);
+    if (hops.isNotEmpty) {
+      routes[target.id] = List.unmodifiable(hops.map((hop) => hop.id));
+    }
+    return _save(_profiles, _trust, routes: routes);
+  }
+
+  void _requireUnusedHop(Profile profile) {
+    if (_routes.values.any((hops) => hops.contains(profile.id))) {
+      throw PlatformException(code: 'profile_used_as_jump');
+    }
   }
 
   Future<void> deleteProfile(Profile profile) {
     if (!contains(profile)) throw const FormatException();
+    _requireUnusedHop(profile);
     if (_pendingCredentialDeletes.length >= 200) {
       throw PlatformException(code: 'credential_cleanup_pending');
     }
     return _save(
       _profiles.where((row) => row.id != profile.id).toList(),
       _trust,
+      routes: {..._routes}..remove(profile.id),
       pendingCredentialDeletes: {..._pendingCredentialDeletes, profile.id},
     );
   }

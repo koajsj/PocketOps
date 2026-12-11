@@ -1,10 +1,10 @@
 # GitHub Release 构建与对应源码
 
-[Android 工作流](../../.github/workflows/pocketops-android.yml) 只在本仓库 `main` 上执行一个 `release-build` Job。应用、构建配置和许可输入变更自动触发。README 和常规文档变更跳过构建。也可以在 **Actions → PocketOps Android Release → Run workflow** 选择 `main` 手动运行。新运行可取消同分支较旧的运行。
+[Android 工作流](../../.github/workflows/pocketops-android.yml) 只从本仓库 `main` 构建。应用、构建配置和许可输入变更自动触发候选构建。README 和常规文档变更跳过构建。也可以在 **Actions → PocketOps Android Release → Run workflow** 选择 `main` 手动运行。候选构建可取消较旧候选，正式发布使用独立的并发组。
 
 同一个 Ubuntu 24.04 runner 校验提交与源码、解析固定 Pub 和 Android Release Maven 图、检查 Dart、编译一次 Release，并核对 APK 的真实内容。构建入口是 `flutter build apk --release --no-pub --target-platform android-arm64,android-x64`。报告核验 R8 mapping、APK ID、版本、合并 Manifest、证书状态、两种 ABI、原生 ELF 与 ZIP 16 KiB 对齐。报表保留 14 天。手动勾选 `source_evidence` 时，同一次构建额外采集上游固定源码与通知，供合规审查。候选 SBOM 的缺口仍以 `incomplete` 标记。 [工具链](toolchain.md) · [审查清单](release-build-audit.md)
 
-缓存仅保存按摘要复核的 SDK 归档、Pub 和 Maven 下载。依赖缓存键含宿主架构、工具链、配置和锁摘要，使用精确键。Gradle 的相同发行 ZIP 用于生成项目 wrapper 及其首次安装。独立的 Gradle 依赖取证遇到可识别的 Maven 限流、5xx 或网络瞬断时最多尝试三次，使用指数退避和抖动。APK 构建沿用 Flutter 自带的一次 Gradle 重试上限。SDK 下载由 curl 处理瞬态 HTTP 状态和 Retry-After。固定摘要、签名和锁错误不由项目脚本重试。
+缓存保存按摘要复核的 SDK 归档、Pub 和 Maven 下载。依赖缓存键含宿主架构、工具链、配置和锁摘要。已存在的固定 Android SDK 组件直接复用。Gradle 的同一发行 ZIP 用于生成项目 wrapper 及其首次安装。Release Maven 取证随 `assembleRelease` 在同一次 Gradle 调用中执行。构建脚本仅对可识别的瞬态依赖失败退避重试，固定摘要、签名和锁错误直接报告。
 
 ## 配置签名与私有工件
 
@@ -40,12 +40,18 @@ tar -xf pocketops-release-apk.tar -C pocketops-release-apk
 
 ## 人工安全证据
 
-独立审核人依据 [手工验收矩阵](acceptance-matrix.md) 确认与正式包负载一致的候选。只有取得实际证据后才登记 `docs/pocketops/release/security-review.json`。
+在 `main` 选择 `source_evidence` 构建候选后，把其中核验过的未加密签名 `app-release.apk` 放进以候选完整 SHA 为目标的未发布预发行草稿。草稿中先只放 APK。验收人下载该文件，依据 [手工验收矩阵](acceptance-matrix.md) 完成实际检查，再登记 `docs/pocketops/release/security-review.json`。
 
 - `sourceCommit` 使用已审阅候选的完整 SHA，与 `source-inputs.json.reviewedSourceCommit` 相同。该 SHA 必须是最终提交的祖先，两者在发布证据目录之外的 Git 树必须相同。
-- `payloadSha256` 取自同一候选的 `apk-closure.json`。它比对非签名 ZIP 条目的路径、大小及内容摘要。正式 APK 的证书和完整文件 SHA-256 由独立报告核对。
+- `payloadSha256` 取自同一候选的 `apk-closure.json`。它比对非签名 ZIP 条目的路径、大小及内容摘要。`apkSha256` 和 `certificateSha256` 取自该候选的签名报告。`draftReleaseId` 是 GitHub Release 的数字 ID，可在 `gh release view <草稿标签> --repo koajsj/PocketOps --json databaseId` 查看。
 - `reviewer` 记录可辨认的审核人标识。`areas` 须包含 `sshTrust`、`keystore`、`commandApproval`、`terminalClipboard`、`sftp`、`coldStart`。每项只有实审完成后才填 `status: VERIFIED`，并附 `evidenceReference` 指向脱敏证据。当前证据缺失时阻断发布。
-- 公开分发另需独立批准同一个最终审阅 SHA，并逐项核对拟公开的 APK、证书、人工记录、对应源码、许可和 SBOM 的摘要。当前工作流仅交付加密工件，公开发布仍关闭。
+
+## 独立审批与公开下载
+
+1. 在 **Settings → Environments** 新建 `pocketops-beta-release`。仅允许 `main`，添加独立审核人为 **Required reviewers**，勾选 **Prevent self-review**，关闭管理员绕过。签名机密继续留在 `pocketops-release-build`。
+2. 审阅完成后，把四份真实证据加入 `docs/pocketops/release/`。证据之外有代码或文档变更时，先对新候选重新验收。然后从 `main` 手动发起新的 `publish_beta` 运行。
+3. 审核人在运行摘要核对完整提交、草稿 ID、APK、证书及制品清单摘要。完成审阅后在 **Review deployments** 批准。发布 Job 会向 GitHub 查询该次环境审批身份并核对制品。复用草稿里的同一份 APK，补充校验值、对应源码和 SBOM 后再公开。失败可在核对草稿状态后发起新的运行。
+4. 公开后工作流核对标签指向、全部资产摘要及匿名 APK 直链。用户从 Releases 下载单个 `app-release.apk` 即可安装。 [GitHub 环境审批](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/review-deployments)
 
 ## Android 启动图标
 
@@ -58,12 +64,12 @@ tar -xf pocketops-release-apk.tar -C pocketops-release-apk
 | 接口 | 依据与输出 |
 |---|---|
 | `snapshot AUDIT ARCHIVE` | 按精确 `HEAD` 归档 Git 文件，包含 PocketOps、原生 Kotlin、固定 dartssh2 源码、锁和归属。用于记录源修订和验证历史排除项。 |
-| `evidence AUDIT JSON` | 仅在 GitHub 托管 runner 上运行。对照锁和已解析 Pub 文件读取原始包，对 Maven 记录可取得的源 JAR，采集固定 Flutter 框架与引擎、引擎 DEPS、Dart、Skia 和 Material SVG 输入。结果保留来源、SHA-256、可复核的通知及待核对项。 |
-| `release AUDIT ARCHIVE APK_REPORT` | 保留供将来经单独授权的发布流程使用。要求注释标签下人工批准的精确提交，并校验正式签名报告、APK 哈希、人工证据、锁、完整 SBOM 和组件审核记录。当前构建只生成候选源码快照。 |
+| `evidence AUDIT JSON` | 在 GitHub 托管 runner 上对照 Pub 锁、Maven 源 JAR、Flutter 框架与引擎、引擎 DEPS、Dart、Skia 和 Material SVG。没有运行时制品的 Maven 节点可用与已解析摘要完全一致的 POM 证明元数据身份。 |
+| `release AUDIT ARCHIVE APK_REPORT` | 从 `main` 的手动发布运行生成正式对应源码。校验正式签名、已验收 APK、人工证据、锁、完整 SBOM 和组件审核记录。归档核对通过后才进入独立审批。 |
 
 发布审阅保存在 `docs/pocketops/release/`。该目录的审阅文件须由真实候选制品和源码资料支持。
 
-- `sbom.cdx.json` 是审核过的组件基线。构建时另行生成绑定实际 APK SHA-256 的 SBOM，并对账组件身份、范围和许可。已解析的清单保留 Release Maven、Pub 与构建输入，由 `resolvedInventorySha256` 绑定。
+- `sbom.cdx.json` 是绑定已验收 APK 的审核基线。构建时重新生成并对账组件身份、范围、许可、APK 文件摘要和归属。已解析的清单保留 Release Maven、Pub 与构建输入，由 `resolvedInventorySha256` 绑定。
 - `THIRD-PARTY-NOTICES.txt` 提供实际分发所需的版权、许可正文及 NOTICE。验证器与实际 APK、上游档案及嵌入 dartssh2 的通知对照。
 - `source-inputs.json` 绑定 `pubLockSha256`、`mavenLockSha256`、`flutterFrameworkRevision`、`flutterEngineRevision`、`gradleWrapper`、`sbomSha256`、`noticesSha256`、`dartssh2SourceManifestSha256` 和 `resolvedInventorySha256`。以签名类型登记已复核的构建变体和 `apkModes` 闭包材料。每项 `sources` 填固定 `revision`、公共 HTTPS `source`、`sha256`、`license`、`copyright` 及可匹配 `notice`。Android 引擎的已定位源依赖按固定 DEPS 核验并纳入对应源码。Material Icons SVG 以 `delivery: embedded` 记录。源索引、上游许可和 Dart 转换结果随精确提交快照交付。图标组件 ID 为 `material-icons-svg`，摘要使用 [矢量源索引](../../pocketops/third_party/material_icons/sources.json) 的 SHA-256。对同版本原仓库或源码 JAR 的引用记录其适用范围。 [Android 构建源与处置](ANDROID_DEPENDENCY_CLOSURE.md)
 
@@ -74,6 +80,8 @@ tar -xf pocketops-release-apk.tar -C pocketops-release-apk
 `delivery` 表明如何提供源码，`deliveryBasis` 说明依据。嵌入的 dartssh2 用 `embedded`，并绑定其逐文件清单。归档配送用 `archive`，支持记录确切的 `sourcePaths` 并核对每项已落盘。允许公开固定外部来源的输入用 `reference`，仍实际确认可访问与摘要。可执行原生库、嵌套制品、密钥样式文件和历史排除项会被拒绝。生成的标准 Gradle wrapper 按三文件摘要审核，随对应源码附带。归档内的工具链说明与构建脚本提供构建入口。 [固定工具链](toolchain.md)
 
 RapidJSON 的固定源树包含仅供测试的 gtest 子模块声明。Android 对应源码采用 `sourcePaths`，保留 `include/rapidjson`、`BUILD.gn`、`LICENSE` 和 `license.txt`。先核对整个上游源树，再提取选定路径。`BUILD.gn` 自带 The Fuchsia Authors 的 BSD-3-Clause 声明，作为构建源码一并保留。 [固定 GN 文件](https://flutter.googlesource.com/third_party/rapidjson/+/47253cab97e9cfe99dbd6b90836fc11589d7d802/BUILD.gn)
+
+zlib 的正式归档核验固定源树摘要、上游许可及 156 个可分发源文件。过滤后的目录须同时保留已映射通知的原始位置。 [源码选择清单](zlib-source-selection.json) · [原始许可](notices/zlib-7eda07b.Zlib.txt)
 
 历史取证已用归档安全检查实读 ICU、FreeType、HarfBuzz 的候选源码选择，以及完整的 libjpeg-turbo 源树。ICU 对应源码还需保留数据生成涉及的 `filters`、`cast/patch_locale.sh` 和 `cast/brkitr.patch`。选择仍须按实际发布的引擎生成入口复核。 [Android 引擎输入及通知](ANDROID_DEPENDENCY_CLOSURE.md)
 

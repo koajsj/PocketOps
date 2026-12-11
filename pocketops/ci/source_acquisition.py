@@ -222,6 +222,8 @@ def inspect_archive(path, *, check_distribution=False, collect_notices=False, no
                 if hashlib.file_digest(content, "sha256").hexdigest() != pending_files.pop(name):
                     raise SystemExit(f"Source file differs from the recorded build input: {name}")
         if name in pending_notices and kind == "file":
+            if check_distribution and prefixes and not selected:
+                raise SystemExit(f"Selected source omits a reviewed notice location: {name}")
             pending_notices.remove(name)
         if check_distribution and (not prefixes or selected):
             if kind not in {"file", "directory"} or EXCLUDED.search(name):

@@ -121,6 +121,20 @@ abstract interface class SSHRsaKeyPair implements SSHKeyPair {
 }
 
 class OpenSSHKeyPairs {
+  /// Check that the decoded private key can sign for its embedded public key.
+  static bool verifyPrivateKey(SSHKeyPair pair) {
+    final message = Uint8List.fromList(utf8.encode('OpenSSH key consistency'));
+    final publicKey = pair.toPublicKey();
+    final signature = pair.sign(message);
+    return switch ((publicKey, signature)) {
+      (SSHEd25519PublicKey key, SSHEd25519Signature sig) =>
+        key.verify(message, sig),
+      (SSHRsaPublicKey key, SSHRsaSignature sig) => key.verify(message, sig),
+      (SSHEcdsaPublicKey key, SSHEcdsaSignature sig) => key.verify(message, sig),
+      _ => false,
+    };
+  }
+
   static const magic = 'openssh-key-v1';
 
   /// Name of the algorithm used to encrypt the private key. 'none' means no

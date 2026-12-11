@@ -63,8 +63,14 @@ internal class LocalProfiles(private val activity: MainActivity) {
                     if (verified) result.success(null)
                     else result.error("storage_unconfirmed", null, null)
                 }
-                "androidApi" -> result.success(android.os.Build.VERSION.SDK_INT)
-                "secureScreenLock" -> result.success(activity.getSystemService(KeyguardManager::class.java)?.isDeviceSecure)
+                "diagnostics" -> {
+                    val app = activity.packageManager.getPackageInfo(activity.packageName, 0)
+                    result.success(mapOf(
+                        "androidApi" to android.os.Build.VERSION.SDK_INT,
+                        "secureScreenLock" to activity.getSystemService(KeyguardManager::class.java)?.isDeviceSecure,
+                        "appVersion" to "${app.versionName}+${app.longVersionCode}",
+                    ))
+                }
                 "chooseImport" -> {
                     chooseDocument(result, Intent(Intent.ACTION_OPEN_DOCUMENT), IMPORT_DOCUMENT)
                 }

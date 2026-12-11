@@ -102,8 +102,19 @@ enum ManagementProbe {
   final ManagementArea area;
   final String label;
   final String _command;
+
+  bool acceptsResourceId(String id) => switch (this) {
+    processes ||
+    processesByMemory ||
+    processesByPid => _processId.matchAsPrefix(id)?.end == id.length,
+    dockerContainers ||
+    podmanContainers => _containerId.matchAsPrefix(id)?.end == id.length,
+    _ => false,
+  };
 }
 
+final _processId = RegExp(r'^[1-9][0-9]{0,9}$');
+final _containerId = RegExp(r'^[0-9a-f]{64}$');
 const _docker =
     'env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME=/nonexistent '
     'LC_ALL=C docker --host unix:///var/run/docker.sock';
@@ -163,15 +174,47 @@ final _probeControls = RegExp(
 );
 
 extension ManagementQueries on VerifiedConnection {
-  Future<ProbeResult> query(ManagementProbe probe, Future<void> cancel) async {
+  Future<ProbeResult> query(ManagementProbe probe, Future<void> cancel) =>
+      _queryManagement(
+        probe._command,
+        cancel,
+        uniqueLines: probe == ManagementProbe.podmanCompose,
+      );
+
+  Future<ProbeResult> queryResource(
+    ManagementProbe probe,
+    String id,
+    Future<void> cancel,
+  ) {
+    if (!probe.acceptsResourceId(id)) {
+      return Future.value(const ProbeResult(ProbeStatus.unavailable));
+    }
+    // Only a PID or full container ID from the accepted grammar enters argv.
+    // Inspect only named fields, excluding environment, mounts and secrets.
+    const fields =
+        "'{{.Id}}\n{{.Name}}\n{{.State.Status}}\n{{.State.StartedAt}}'";
+    final command = switch (probe) {
+      ManagementProbe.dockerContainers =>
+        '$_docker container inspect --format $fields $id',
+      ManagementProbe.podmanContainers =>
+        '$_podman container inspect --format $fields $id',
+      _ => 'ps -p $id -o pid,ppid,user,stat,etime,pcpu,pmem,comm',
+    };
+    return _queryManagement(command, cancel);
+  }
+
+  Future<ProbeResult> _queryManagement(
+    String command,
+    Future<void> cancel, {
+    bool uniqueLines = false,
+  }) async {
     if (!isActive) return const ProbeResult(ProbeStatus.expired);
     if ((_channels[_ChannelKind.command] ?? 0) != 0)
       return const ProbeResult(ProbeStatus.busy);
-    // The command comes solely from the fixed enum and contains no endpoint,
-    // resource name, remote text or editable draft.
+    // No free-form arguments or editable drafts enter management commands.
     final capture = await _captureExec(
       this,
-      'export LC_ALL=C PAGER=cat; ${probe._command}',
+      'export LC_ALL=C PAGER=cat; $command',
       cancel: cancel,
       separateStderr: true,
     );
@@ -208,7 +251,7 @@ extension ManagementQueries on VerifiedConnection {
       ),
       _ => '',
     };
-    final display = probe == ManagementProbe.podmanCompose
+    final display = uniqueLines
         ? const LineSplitter()
               .convert(text)
               .map((line) => line.trim())

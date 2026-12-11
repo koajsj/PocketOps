@@ -21,6 +21,9 @@ ICON_LICENSE_ASSET = FLUTTER_ASSETS + ICON_LICENSE.relative_to("pocketops").as_p
 REVIEW = Path("docs/pocketops/release/source-inputs.json")
 SOURCE_ROOT = REVIEW.parent
 PUB_LICENSE_REVIEW = Path("docs/pocketops/pub-license-evidence.json")
+MAVEN_SOURCE_REVIEW = Path("docs/pocketops/maven-source-license-evidence.tsv")
+ZLIB_SELECTION = Path("docs/pocketops/zlib-source-selection.json")
+ZLIB_NOTICE = Path("docs/pocketops/notices/zlib-7eda07b.Zlib.txt")
 KOTLIN_STDLIB_REF = "pkg:maven/org.jetbrains.kotlin/kotlin-stdlib@2.4.10"
 KOTLIN_STDLIB_SOURCE_SHA256 = "5c4fa84ec945a63453e64bc0141c222ece806a2026c2961fe76b0be483896323"
 KOTLIN_STDLIB_LICENSE = "Apache-2.0 AND BSD-3-Clause"
@@ -269,10 +272,33 @@ def observe_kotlin_source(rows, texts, source):
     row["observedLicenseBasis"] = "Pinned Kotlin source JAR and upstream GWT and ThreeTenBP attribution"
 
 
+def attach_maven_sources(rows, observed):
+    with MAVEN_SOURCE_REVIEW.open(newline="", encoding="utf-8") as stream:
+        ledger = {record["component"]: record for record in csv.DictReader(stream, delimiter="\t")}
+    for ref, source in observed.items():
+        if not ref.startswith("pkg:maven/") or ref not in rows or "sha256" not in source:
+            continue
+        evidence = {key: source[key] for key in ("source", "sha256", "status")}
+        record = ledger.get(ref)
+        if (record and record["source_jar_sha256"] == source["sha256"]
+                and record["source_jar_url"] == source["source"]):
+            evidence["licenseLead"] = {
+                key: record[key] for key in (
+                    "status", "license_or_pom_url", "license_or_pom_sha256", "notice_url", "notice_sha256",
+                    "copyright_evidence",
+                )
+            }
+        rows[ref]["mavenSourceEvidence"] = evidence
+
+
 def check_review(report, rows, origins, android_payload, flutter_sections_by_label, flutter_bodies,
                  provenance, closure_hash, legal_gaps):
     if not REVIEW.is_file():
-        return [*legal_gaps, f"Missing review: {REVIEW}"]
+        return [
+            *legal_gaps, f"Missing review: {REVIEW}",
+            *(f"Incomplete component review: {ref}" for ref in sorted(rows)),
+            *(f"Unreviewed Android payload origin: {name}" for name in sorted(android_payload)),
+        ]
     approval = read_json(REVIEW)
     expected = approval.get("apkModes", {}).get(report["signature"])
     if not expected or expected.get("buildMode") != report["buildMode"]:
@@ -293,13 +319,19 @@ def check_review(report, rows, origins, android_payload, flutter_sections_by_lab
     for name, origin in android_payload.items():
         record = reviewed_payload.get(name, {})
         refs = record.get("componentRefs")
+        byte_matches = {match["ref"] for match in origin["mavenByteMatches"]}
         if (not isinstance(refs, list) or not refs or len(set(refs)) != len(refs)
                 or not set(refs) <= (rows.keys() | {"pocketops-application"})
+                or (byte_matches and not byte_matches.intersection(refs))
                 or not record.get("basis", "").strip()):
             gaps.append(f"Unreviewed Android payload origin: {name}")
         else:
-            origin.update(kind="reviewed-android-payload", componentRefs=sorted(set(refs) - {"pocketops-application"}),
+            origin.update(kind="reviewed-android-payload",
+                          componentRefs=sorted(set(refs) - {"pocketops-application"}),
+                          includesApp="pocketops-application" in refs,
                           basis=record["basis"])
+            for ref in origin["componentRefs"]:
+                rows[ref]["apkPaths"].append(name)
     flutter_labels = expected.get("flutterNoticeLabels", {})
     if set(flutter_labels) != set(flutter_sections_by_label):
         gaps.append("Reviewed Flutter attribution labels differ from the exact APK notices")
@@ -370,6 +402,9 @@ def write_reports(output, report, observed, maven, rows, support, gaps, evidence
             properties.extend({"name": "pocketops:maven:variant-artifact-sha256", "value": digest}
                               for digest in row["artifactDigests"])
             properties.append({"name": "pocketops:dex:matched-class-count", "value": str(len(row["dexClassMatches"]))})
+        if source := row.get("mavenSourceEvidence"):
+            properties.extend({"name": f"pocketops:maven:source:{key}", "value": source[key]}
+                              for key in ("source", "sha256", "status"))
         if "reviewedLicense" in row:
             component["licenses"] = [{"license": {"name": row["reviewedLicense"]}}]
             properties.append({"name": "pocketops:apk:reviewed-disposition", "value": row["reviewedDisposition"]})
@@ -411,6 +446,8 @@ def write_reports(output, report, observed, maven, rows, support, gaps, evidence
         if name == NOTICE_PATH:
             item["properties"].append({"name": "pocketops:notice-source-ledger-sha256",
                                        "value": evidence["flutterNoticeLedgerSha256"]})
+        if origin.get("includesApp"):
+            item["properties"].append({"name": "pocketops:apk:application-input", "value": "true"})
         if elf:
             item["properties"].extend(
                 {"name": "pocketops:elf:" + key, "value": value}
@@ -522,6 +559,7 @@ def main():
     if source_receipt:
         require(source_receipt["commit"] == metadata["commit"], "Source receipt is for a different commit")
     source_inputs = {item["id"]: item for item in source_receipt.get("sources", [])}
+    attach_maven_sources(rows, source_inputs)
     source_gaps = []
     icons = icon_source_receipt()
     require(icons == build["materialIcons"], "Icon sources differ from the recorded build inputs")
@@ -546,19 +584,36 @@ def main():
             continue
         engine_sources[ref] = {"revision": source["revision"], "source": source["source"],
                                "contentSha256": archive_digest}
+        if ref == "zlib":
+            selection = read_json(ZLIB_SELECTION)
+            if all(source.get(key) == selection[key] for key in ("revision", "source", "archiveTreeSha256")):
+                original = ZLIB_NOTICE.read_bytes()
+                require(sha256(original) == selection["licenseSha256"] == source["noticeSha256"]["LICENSE"],
+                        "Pinned zlib source notice differs")
+                support[ref].append(("LICENSE", original))
+                rows[ref]["notices"].append({"name": "LICENSE", "sha256": sha256(original)})
+            else:
+                source_gaps.append("zlib 已变更，需重新核对可分发源码路径和通知")
     support["APK"] = [*sorted(apk_legal.items()), (NOTICE_PATH + " (decompressed)", flutter)]
     maven_payloads = defaultdict(list)
+    maven_android_payloads = defaultdict(list)
     for artifact in maven["artifacts"]:
         for inner in artifact["payloads"]:
             maven_payloads[(PurePosixPath(inner["name"]).name, inner["sha256"])].append({
                 "ref": artifact["ref"], "artifact": artifact["filename"], "artifactSha256": artifact["sha256"],
                 "entry": inner["name"], "entrySha256": inner["sha256"],
             })
+        for inner in artifact["androidPayloads"]:
+            maven_android_payloads[(inner["name"], inner["sha256"])].append({
+                "ref": artifact["ref"], "artifact": artifact["filename"],
+                "artifactSha256": artifact["sha256"], **inner,
+            })
     origins = {name: native_origin(name, digest, build, maven_payloads) for name, digest in actual_native.items()}
     origins.update({name: font_origin(name, entry["sha256"], maven_payloads)
                     for name, entry in payload.items() if PurePosixPath(name).suffix.lower() in FONT_SUFFIXES})
     asset_origins = flutter_asset_origins(payload, build, origins, apk_legal)
-    android_payload = {name: {"kind": "unreviewed-android-payload", "componentRefs": []}
+    android_payload = {name: {"kind": "unreviewed-android-payload", "componentRefs": [],
+                              "mavenByteMatches": maven_android_payloads.get((name, entries[name]["sha256"]), [])}
                        for name in sorted(payload.keys() - origins.keys() - asset_origins.keys())}
     for row in rows.values():
         row["apkPaths"] = []

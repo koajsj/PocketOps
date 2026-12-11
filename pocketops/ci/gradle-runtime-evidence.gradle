@@ -44,6 +44,7 @@ Map artifactEvidence(artifact, boolean inspectContents) {
     File file = artifact.file
     def notices = []
     def payloads = []
+    def androidPayloads = []
     def classes = [] as Set
     if (inspectContents && (file.name.endsWith('.jar') || file.name.endsWith('.aar'))) {
         new ZipFile(file).withCloseable { archive ->
@@ -55,6 +56,10 @@ Map artifactEvidence(artifact, boolean inspectContents) {
                     payloads.add([name: entry.name, size: entry.size,
                         sha256: archive.getInputStream(entry).withCloseable { sha256(it) }])
                 }
+                if (!entry.directory && androidPayloadEntry(entry.name)) {
+                    androidPayloads.add([name: entry.name, sha256:
+                        archive.getInputStream(entry).withCloseable { sha256(it) }])
+                }
                 if (entry.name.endsWith('.class')) {
                     classes.add(entry.name)
                 }
@@ -63,6 +68,8 @@ Map artifactEvidence(artifact, boolean inspectContents) {
                         for (def inner = jar.nextEntry; inner != null; inner = jar.nextEntry) {
                             if (!inner.directory && legalEntry(inner.name)) {
                                 notices.add(entryNotice("${entry.name}!/${inner.name}", jar))
+                            } else if (!inner.directory && androidPayloadEntry(inner.name)) {
+                                androidPayloads.add([name: inner.name, container: entry.name, sha256: sha256(jar)])
                             }
                             if (inner.name.endsWith('.class')) {
                                 classes.add(inner.name)
@@ -75,7 +82,15 @@ Map artifactEvidence(artifact, boolean inspectContents) {
     }
     [ref: componentRef(component), filename: file.name, size: file.length(),
         sha256: file.withInputStream { sha256(it) }, notices: notices.sort { it.name },
-        payloads: payloads.sort { it.name }, classes: classes.sort()]
+        payloads: payloads.sort { it.name }, androidPayloads: androidPayloads.sort { first, next ->
+            (first.name <=> next.name) ?: ((first.container ?: '') <=> (next.container ?: ''))
+        },
+        classes: classes.sort()]
+}
+
+boolean androidPayloadEntry(String path) {
+    path.startsWith('kotlin/') || path.startsWith('assets/') || path.startsWith('res/') ||
+        (path.startsWith('META-INF/') && !legalEntry(path) && !path.endsWith('/MANIFEST.MF'))
 }
 
 Map graphEvidence(configuration, boolean runtime) {
@@ -134,7 +149,7 @@ Map graphEvidence(configuration, boolean runtime) {
         modules: modules, artifacts: artifacts]
 }
 
-tasks.register('pocketopsRuntimeEvidence') {
+def pocketopsRuntimeEvidence = tasks.register('pocketopsRuntimeEvidence') {
     description = 'Capture the Release runtime graph, build classpaths, artifact bytes and notice evidence'
     doLast {
         def output = new File(providers.environmentVariable('POCKETOPS_OUTPUT').get())
@@ -153,5 +168,11 @@ tasks.register('pocketopsRuntimeEvidence') {
         }
         new File(output, 'gradle-build-evidence.json').setText(
             JsonOutput.prettyPrint(JsonOutput.toJson([gradle: gradle.gradleVersion, classpaths: classpaths])) + '\n', 'UTF-8')
+    }
+}
+
+if (providers.environmentVariable('POCKETOPS_OUTPUT').isPresent()) {
+    tasks.matching { it.name == 'assembleRelease' }.configureEach {
+        finalizedBy(pocketopsRuntimeEvidence)
     }
 }

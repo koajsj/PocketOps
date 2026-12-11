@@ -48,22 +48,16 @@ case "$1" in
       flutter pub get --enforce-lockfile
     )
     ;;
-  evidence)
+  release)
     (cd pocketops && flutter pub deps --json) > "$POCKETOPS_OUTPUT/pub-dependencies.json"
     cp pocketops/android/app/gradle.lockfile "$POCKETOPS_OUTPUT/gradle.lockfile"
     (
-      cd pocketops/android
-      retry_dependencies ./gradlew --daemon --console=plain \
-        -Ptarget-platform=android-arm64,android-x64 :app:pocketopsRuntimeEvidence
+      cd pocketops
+      # assembleRelease also records the resolved runtime evidence in this invocation.
+      retry_dependencies flutter build apk --release --no-pub \
+        --target-platform android-arm64,android-x64
     )
     python3 pocketops/ci/inventory.py "$POCKETOPS_OUTPUT"
-    ;;
-  release)
-    (
-      cd pocketops
-      # Flutter handles bounded retries for its Gradle invocation.
-      flutter build apk --release --no-pub --target-platform android-arm64,android-x64
-    )
     apk=pocketops/build/app/outputs/flutter-apk/app-release.apk
     test -s "$apk"
     cp "$apk" "$POCKETOPS_OUTPUT/app-release-unsigned.apk"

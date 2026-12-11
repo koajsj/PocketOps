@@ -326,6 +326,9 @@ class SSHTransport {
 
   /// Packets queued during key exchange that will be sent after NEW_KEYS
   final List<Uint8List> _rekeyPendingPackets = [];
+  static const _maxRekeyPendingBytes = 256 * 1024;
+  int _rekeyPendingBytes = 0;
+  Completer<void>? _rekeyDrained;
 
   Timer? _reKeyTimer;
   final Duration _reKeyInterval;
@@ -339,7 +342,13 @@ class SSHTransport {
     }
 
     if (_kexInProgress && !_shouldBypassRekeyBuffer(data)) {
+      if (data.length > _maxRekeyPendingBytes - _rekeyPendingBytes) {
+        closeWithError(SSHStateError('SSH rekey send buffer exceeded'));
+        return;
+      }
       _rekeyPendingPackets.add(Uint8List.fromList(data));
+      _rekeyPendingBytes += data.length;
+      _rekeyDrained ??= (Completer<void>()..future.ignore());
       return;
     }
 
@@ -563,6 +572,7 @@ class SSHTransport {
     _socketSubscription = null;
     _reKeyTimer?.cancel();
     _reKeyTimer = null;
+    _discardRekeyPackets(SSHStateError('Transport closed before rekey finished'));
     _localAead = _remoteAead = null;
     _doneCompleter.complete();
     socket.destroy();
@@ -574,6 +584,9 @@ class SSHTransport {
     _clearEphemeralKexSecrets();
     _socketSubscription?.cancel();
     _socketSubscription = null;
+    _reKeyTimer?.cancel();
+    _reKeyTimer = null;
+    _discardRekeyPackets(error, stackTrace);
     _localAead = _remoteAead = null;
     _doneCompleter.completeError(error, stackTrace ?? StackTrace.current);
     socket.destroy();
@@ -581,7 +594,18 @@ class SSHTransport {
 
   /// Force flush any buffered outgoing data to the socket.
   Future<void> flush() async {
+    while (_rekeyDrained != null) {
+      await _rekeyDrained!.future;
+    }
+    if (isClosed) throw SSHStateError('Transport closed before flush completed');
     await socket.flush();
+  }
+
+  void _discardRekeyPackets(SSHError error, [StackTrace? stackTrace]) {
+    _rekeyPendingPackets.clear();
+    _rekeyPendingBytes = 0;
+    _rekeyDrained?.completeError(error, stackTrace);
+    _rekeyDrained = null;
   }
 
   /// Subscribes to the underlying socket stream to handle incoming data and status events.
@@ -2157,8 +2181,14 @@ class SSHTransport {
     // Flush any pending packets
     final pending = List<Uint8List>.from(_rekeyPendingPackets);
     _rekeyPendingPackets.clear();
+    _rekeyPendingBytes = 0;
     for (final packet in pending) {
       sendPacket(packet);
+      if (isClosed) return;
+    }
+    if (_rekeyPendingPackets.isEmpty) {
+      _rekeyDrained?.complete();
+      _rekeyDrained = null;
     }
 
     // Reset the rekey timer.

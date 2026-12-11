@@ -41,7 +41,9 @@ def validate_apk_sbom(bom, components, closure):
     for row in files:
         name = row["name"]
         if (row["hashes"] != [{"alg": "SHA-256", "content": closure["entries"][name]["sha256"]}]
-                or edges[row["bom-ref"]] != expected_files[name]["componentRefs"]):
+                or edges[row["bom-ref"]] != expected_files[name]["componentRefs"]
+                or ({"name": "pocketops:apk:application-input", "value": "true"} in row.get("properties", []))
+                != expected_files[name].get("includesApp", False)):
             raise SystemExit(f"APK SBOM contradicts the file evidence: {name}")
     notice = next(row for row in files if row["name"] == NOTICE_PATH)
     if {"name": "pocketops:notice-source-ledger-sha256", "value": closure["flutterNoticeLedgerSha256"]} not in notice["properties"]:
@@ -113,6 +115,9 @@ for ref, item in actual.items():
         if reviewed[ref].get(key) != item.get(key):
             raise SystemExit(f"Reviewed component does not match final SBOM: {ref} {key}")
 validation = validate_apk_sbom(final_bom, actual, closure)
+validate_apk_sbom(bom, reviewed, closure)
+if bom["metadata"]["component"]["hashes"] != final_bom["metadata"]["component"]["hashes"]:
+    raise SystemExit("Reviewed SBOM has different APK bytes")
 if closure["mode"] != "release" or apk["buildMode"] != "release":
     raise SystemExit("Corresponding source requires an AOT Release build")
 
@@ -159,6 +164,7 @@ for asset in (
     ICON_LICENSE,
     Path("docs/pocketops/notices/kotlin-stdlib-2.4.10-gwt.APACHE-2.0.txt"),
     Path("docs/pocketops/notices/kotlin-stdlib-2.4.10-threetenbp.BSD-3-Clause.txt"),
+    Path("docs/pocketops/notices/zlib-7eda07b.Zlib.txt"),
 ):
     if asset.read_text(encoding="utf-8").strip() not in notices:
         raise SystemExit(f"Reviewed notices omit original attribution: {asset}")
@@ -190,6 +196,8 @@ for label, sections in closure["flutterNoticeProvenance"].items():
             notice_locations[origin["source_archive"]].add(path)
 archives = {}
 receipt = []
+metadata_refs = {}
+zlib_selection = json.loads(Path("docs/pocketops/zlib-source-selection.json").read_bytes())
 for item in sorted(sources, key=lambda entry: entry["id"]):
     ref = item["id"]
     license_id = item["license"].strip()
@@ -220,6 +228,21 @@ for item in sorted(sources, key=lambda entry: entry["id"]):
     if ref in required_sources and delivery != "archive":
         raise SystemExit(f"Required source must ship inside the archive: {ref}")
     paths = item.get("sourcePaths")
+    if ref == "zlib" and any(item.get(key) != zlib_selection[key]
+                             for key in ("revision", "source", "archiveTreeSha256", "sourcePaths")):
+        raise SystemExit("Reviewed zlib paths differ from the pinned source selection")
+    observed_input = observed_sources.get(ref, {})
+    if ref == "zlib" and observed_input["noticeSha256"]["LICENSE"] != zlib_selection["licenseSha256"]:
+        raise SystemExit("The zlib license differs from the pinned source selection")
+    if observed_input.get("kind") == "maven-pom":
+        row = closure["components"][ref]
+        if (row["disposition"] != "metadata-only" or row["apkPaths"] or row["artifactDigests"]
+                or delivery != "reference" or paths is not None
+                or any(item[key] != observed_input[key] for key in ("source", "revision", "sha256"))
+                or item["sha256"] != row["pom"]["sha256"]):
+            raise SystemExit(f"Maven metadata is not distributed source: {ref}")
+        metadata_refs[ref] = item
+        continue
     if paths is not None and (delivery != "archive" or not isinstance(paths, list) or not paths
                               or any(not isinstance(path, str) for path in paths)):
         raise SystemExit(f"Invalid selected archive paths: {ref}")
@@ -240,6 +263,11 @@ for item in sorted(sources, key=lambda entry: entry["id"]):
 included = Path("upstream-sources")
 with tempfile.TemporaryDirectory() as scratch:
     archive = Path(scratch) / "source"
+    for ref, item in sorted(metadata_refs.items()):
+        if download(item["source"], archive, timeout=30) or digest(archive) != item["sha256"]:
+            raise SystemExit(f"Resolved Maven metadata is unavailable or changed: {ref}")
+        receipt.append({**item, "materializedPath": None, "downloadedSha256": item["sha256"]})
+        archive.unlink()
     for url, entries in sorted(archives.items()):
         gitiles = is_gitiles_archive(url, entries[0]["revision"])
         hash_key = "archiveTreeSha256" if gitiles else "sha256"

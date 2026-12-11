@@ -25,13 +25,17 @@ class _ManagementPageState extends State<ManagementPage> {
   final _samples = <SystemSample>[];
   final _search = TextEditingController();
   ManagementProbe _selected = ManagementProbe.system;
+  ({String id, ProbeResult result})? _resource;
   Completer<void>? _request;
   Timer? _staleTimer;
   int _diskWarningPercent = 90;
 
   void _select(ManagementProbe probe) {
     _search.clear();
-    setState(() => _selected = probe);
+    setState(() {
+      _selected = probe;
+      _resource = null;
+    });
     _updateStaleTimer();
   }
 
@@ -53,7 +57,10 @@ class _ManagementPageState extends State<ManagementPage> {
     if (_request != null) return;
     final request = Completer<void>();
     final probe = _selected;
-    setState(() => _request = request);
+    setState(() {
+      _request = request;
+      _resource = null;
+    });
     final result = await widget.connection.query(probe, request.future);
     if (!mounted) return;
     setState(() {
@@ -81,6 +88,51 @@ class _ManagementPageState extends State<ManagementPage> {
       }
     });
     _updateStaleTimer();
+  }
+
+  Future<void> _queryResource(Map<String, String> choices) async {
+    final probe = _selected;
+    final id = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('选择要查看的资源'),
+        children: [
+          for (final entry in choices.entries)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, entry.key),
+              child: Text(
+                entry.value,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+        ],
+      ),
+    );
+    if (!mounted || id == null || _request != null || _selected != probe)
+      return;
+    final request = Completer<void>();
+    setState(() {
+      _request = request;
+      _resource = null;
+    });
+    final result = await widget.connection.queryResource(
+      probe,
+      id,
+      request.future,
+    );
+    if (!mounted) return;
+    setState(() {
+      _request = null;
+      if (_selected == probe) {
+        _resource = (
+          id: id,
+          result: request.isCompleted
+              ? const ProbeResult(ProbeStatus.cancelled)
+              : result,
+        );
+      }
+    });
   }
 
   void _cancel() {
@@ -114,6 +166,16 @@ class _ManagementPageState extends State<ManagementPage> {
               .split('\n')
               .where((line) => line.toLowerCase().contains(search))
               .join('\n');
+    final choices = <String, String>{};
+    if (!stale) {
+      for (final line in visible.split('\n')) {
+        final entry = line.trimLeft();
+        final id = entry.split(RegExp(r'\s+')).first;
+        if (_selected.acceptsResourceId(id))
+          choices.putIfAbsent(id, () => entry);
+        if (choices.length == 50) break;
+      }
+    }
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -297,6 +359,30 @@ class _ManagementPageState extends State<ManagementPage> {
             ),
           ),
         ],
+        if (choices.isNotEmpty)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              onPressed: _request == null
+                  ? () => _queryResource(choices)
+                  : null,
+              child: const Text('查看当前列表中的资源'),
+            ),
+          ),
+        if (_resource case final detail?)
+          WorkspaceNotice(
+            icon: WorkspaceGlyph.infoOutline,
+            message: '资源详情 · ${detail.id}',
+            description: switch (detail.result.status) {
+              ProbeStatus.ready || ProbeStatus.tooLarge => detail.result.output,
+              ProbeStatus.cancelled => '已取消等待详情。',
+              ProbeStatus.permission => '当前 SSH 账号没有读取权限。',
+              ProbeStatus.timedOut => '读取详情超时。',
+              ProbeStatus.expired => '连接已失效。',
+              ProbeStatus.busy => '命令通道正忙，请稍后重试。',
+              _ => '资源已退出、不可用或无法读取，请刷新列表。',
+            },
+          ),
         if (text.isNotEmpty) ...[
           const SizedBox(height: 12),
           if (visible.isEmpty)

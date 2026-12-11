@@ -8,12 +8,12 @@
 | 逐跳 SSH、信任变更、连接代际 | IMPLEMENTED | [工作区](../../pocketops/lib/ssh/workspace.dart)。最多四台显式跳板及一个目标，新增当前跳数、迟到转发销毁和待完成等待器清理。带外原始公钥匹配后保存，再显式重拨。 |
 | Keystore 和用户私钥 | PARTIAL | [原生密文](../../pocketops/android/app/src/main/kotlin/dev/pocketops/candidate/CredentialVault.kt)与[惰性签名](../../pocketops/lib/ssh/workspace.dart)。密码及 OpenSSH Ed25519、RSA、ECDSA，支持受限 bcrypt 和同密文中的可选口令。SHA-1、PKCS#1/SEC1/PKCS#8、生物识别保持关闭。 |
 | 离线助手与审批 | IMPLEMENTED | [准确目标和单次提交](../../pocketops/lib/ssh/command_approval.dart)。38 个模板、11 个常见任务向导入口、受限 systemd 参数向导、收藏与模板 ID/时间历史。 |
-| Bash 补全 | PARTIAL | [有界补全](../../pocketops/lib/ssh/bash_completion.dart)。首个命令名及简单路径，支持取消、去重、版本与光标复核。支持安全字符范围内的单引号含空格路径。Unicode 路径、可编程参数、Zsh 和 Fish 继续走真实 Tab。 |
+| Bash 补全 | PARTIAL | [有界补全](../../pocketops/lib/ssh/bash_completion.dart)。首个命令名及简单路径，支持取消、去重、版本与光标复核。支持有界的 UTF-8 字面路径和含空格的单引号路径。复杂路径、可编程参数、Zsh 和 Fish 继续走真实 Tab。 |
 | 三 PTY 与中文草稿 | PARTIAL | [标签状态、键盘与剪贴板](../../pocketops/lib/terminal/terminal_page.dart)。独立粘贴按钮显示读取结果，文本先放进本标签单行草稿，用户显式发送。支持选中复制、回到最新及清除本地显示。中文 IME、键盘、ANSI 和旋转待实机验证。 |
 | SFTP 浏览与下载 | IMPLEMENTED | [文件浏览](../../pocketops/lib/files/file_browser_page.dart)支持名称、大小、时间排序、过滤隐藏文件及空状态，可预览 128 KiB 内的严格 UTF-8 文本，系统返回先关闭预览。[读取限额](../../pocketops/lib/files/read_only_files.dart)为单操作、1,000 项、单文件 32 MiB、32 KiB/块、传输和发布窗口 120 秒。[SAF 发布](../../pocketops/android/app/src/main/kotlin/dev/pocketops/candidate/DownloadDocuments.kt)执行本地暂存和回读。 |
 | SFTP 远端写入 | BLOCKED | 只读能力类型无写操作。SFTP v3 缺少可证明的条件发布与无竞态 no-follow。上传、覆盖、删除、移动、改名、改权限、编辑保存、批量写保持关闭。 |
-| 配置合并、导出与诊断 | PARTIAL | [配置验证](../../pocketops/lib/profiles/profile_store.dart)、[Android SAF](../../pocketops/android/app/src/main/kotlin/dev/pocketops/candidate/LocalProfiles.kt)和[脱敏预览](../../pocketops/lib/ui/candidate_home.dart)。v1 UTF-8、256 KiB/200 条，重复或超限整批拒绝。合并清除导入端点旧信任，可另行确认清理无档案引用的信任。导出可预览，仅含标签、分组、端点、账号、认证方式。整库替换、路由与设置保存还未接。 |
-| Linux、Docker / Podman | PARTIAL | [管理查询](../../pocketops/lib/ssh/management_probe.dart)与[管理页](../../pocketops/lib/management/management_page.dart)提供系统、进程、systemd、网络、包清单、引擎及容器资源的手动快照。Docker 用宿主 Unix socket，Podman 用本地模式。含按 CPU、内存或 PID 排序的进程查询、最近系统日志与 Docker/Podman 引擎信息。单个资源详情、变更动作及权限差异验证待后续。 |
+| 配置合并、导出与诊断 | PARTIAL | [配置验证](../../pocketops/lib/profiles/profile_store.dart)、[Android SAF](../../pocketops/android/app/src/main/kotlin/dev/pocketops/candidate/LocalProfiles.kt)和[脱敏预览](../../pocketops/lib/ui/candidate_home.dart)。v1 UTF-8、256 KiB/200 条，重复或超限整批拒绝。合并清除导入端点旧信任，可另行确认清理无档案引用的信任。导出可预览，仅含标签、分组、端点、账号、认证方式。每个目标在本机保存自己的跳板顺序。端点、账号或认证方式变更经确认后换用新凭据标识，旧凭据按持久清理队列处理。整库替换与其他设置保存待后续。 |
+| Linux、Docker / Podman | PARTIAL | [管理查询](../../pocketops/lib/ssh/management_probe.dart)与[管理页](../../pocketops/lib/management/management_page.dart)提供系统、进程、systemd、网络、包清单、引擎及容器资源的手动快照。Docker 用宿主 Unix socket，Podman 用本地模式。含按 CPU、内存或 PID 排序的进程查询、最近系统日志与 Docker/Podman 引擎信息。支持从当前快照选取单个进程或容器，仅读取固定字段。变更动作保持关闭，权限差异及字段兼容性待真机核对。 |
 | 按需监测 | PARTIAL | [样本解析](../../pocketops/lib/management/system_sample.dart)与[图表](../../pocketops/lib/management/management_page.dart)展示本连接最多 24 个 CPU、内存、根盘样本，附按远端单调时间计算的网络平均速率、当前连接可调的根盘阈值、读取时间和旧快照提示。样本只在当前内存。持久阈值、长时间历史和后台监控未启用。 |
 | Port Forward、Mosh、Restic、Rust/FRB | DEFERRED | 候选运行链未接入这些组件，发布树排除相应上游源。当前 Android 应用使用 Flutter/Dart 和 Android 原生 Kotlin，未发现生产 Rust/FRB 调用链。 |
 | AI/MCP、远端 Agent、自动重连/执行、云同步 | DEFERRED | 候选清单没有上游代理、模型、同步及监控依赖和入口。 |
@@ -27,7 +27,7 @@ Android 仅接受用户选择的本机 ExternalStorageProvider 目录，在该�
 
 ### 配置与查询语义
 
-Android 通过系统目录选择器导出配置，限本机 ExternalStorageProvider。在所选目录创建新文档，同名时允许新文件带后缀。写入前确认文件为空且为普通文件，使用 append，写后按字节回读。回读失败或发布中断时用户需核对所选新文档。配置表保留内部 v1，旧应用通过原非秘密格式迁移。路由、审批、凭据和信任不进入导出。
+Android 通过系统目录选择器导出配置，限本机 ExternalStorageProvider。在所选目录创建新文档，同名时允许新文件带后缀。写入前确认文件为空且为普通文件，使用 append，写后按字节回读。回读失败或发布中断时用户需核对所选新文档。配置表保留内部 v1，旧应用通过原非秘密格式迁移。路由只保存在内部 v1 配置。路由、审批、凭据和信任不进入导出。
 
 固定查询使用当前 SSH 账号，兼容性取决于远端工具、Linux 发行版和 socket 权限。系统概览使用 ServerBox 同类 procfs 字段，直接读取数据，不引入上游 Rust 运行时。管理页每次手动触发占用一个共享命令槽，最多 32 KiB 及 20 秒读取，过量回报截断；取消只结束本地等待，远端程序可能仍在运行。两分钟后快照标记为过期。
 

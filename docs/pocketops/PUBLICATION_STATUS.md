@@ -10,10 +10,15 @@
 | Android 声明范围 | PARTIAL | 原有安全和主要产品调用链的源码保留。当前是 Flutter + Dart SSH + Kotlin 平台桥。Pub 与 Maven 运行时已用 GitHub 托管解析结果锁定。与最终 APK 对应的完整 Android 许可闭包仍需复核。详见 [Android 闭包](ANDROID_DEPENDENCY_CLOSURE.md) |
 | Rust / FRB | EXCLUDED | Android 功能沿 Flutter/Dart SSH 与 Kotlin 平台桥实现。生产入口与构建声明没有 Rust/FRB 调用链。 |
 | 第三方许可与对应源码 | PARTIAL / BLOCKED | 本地固定许可、原文和归属已提供，dartssh2 已逐文件嵌入。缺实际解析的完整第三方来源、审核通知、SBOM 与对应源码记录。详见 [许可](LICENSE_COMPLIANCE.md) |
-| 远端工作流 | PARTIAL | Release-only 工作流在本地完成静态审查，远端仍运行上一版工作流。历史证据仅适用于原 SHA。当前设备行为待人工核对。 [远端流程](SOURCE_BUNDLE.md) |
+| 远端工作流 | 签名核验通过 · 真机 NOT_RUN | `main` 的 Release-only 工作流已构建正式签名 APK，核验了签名、两种 ABI 和 16 KiB 对齐。当前签名包的设备行为待人工核对。 [远端构建](https://github.com/koajsj/PocketOps/actions/runs/48735276091) |
 
 ## 当前审查
 
+本地源码已接通从 `main` 复核候选并发布已验收草稿的流程，首次托管验证仍为 **NOT_RUN**。当前签名记录属于 `5a9fca4`，后续代码改动需重新取证并重新验收。四份正式审阅输入未具备，公开发布保持阻断。 [发布操作](SOURCE_BUNDLE.md)
+
+- `5a9fca4` 两次 GitHub 托管取证的签名 APK 字节一致，SHA-256 为 `2faa2783f4aedee66f56ca86d21a369a4c01f7a50960eb6bf26930c1f11120f9`。第二次取得 zlib 固定源码，候选闭包仍因缺少正式的 `source-inputs.json` 标记 `BLOCKED`。 [构建与来源报告](https://github.com/koajsj/PocketOps/actions/runs/48735276091/artifacts/16497135877)
+- zlib `7eda07b` 的 GitHub 和本机取证均得到树摘要 `60d6f6c79395a557fd49fc031c1ff3c4e51c7723d9a53f3a42edcc87f0e42aef`。从完整树筛出 156 个源文件，保留构建入口、许可和 16 条通知对应的源文件，排除 28 个上游 ZIP 测试夹具。筛选归档已逐文件回读，仍待纳入正式对应源码。 [固定源归档](https://chromium.googlesource.com/chromium/src/third_party/zlib/+archive/7eda07b1e067ef3fd7eea0419c88b5af45c9a776.tar.gz)
+- 同一签名 APK 的候选 SBOM 含 98 条组件记录、66 个 APK 文件条目和 165 个依赖节点。文件摘要与闭包报告一致，244 个候选源码快照文件通过清单核验。候选 SBOM 有 34 个组件带许可证据，52 个 Android 文件条目仍待分配组件归属。正式组件许可、SBOM 和完整对应源码仍待审核。 [候选 SBOM 与源码证据](https://github.com/koajsj/PocketOps/actions/runs/48735276091/artifacts/16497135877)
 - `2f2f3c8` 的分支运行在工作区图标的 Flutter Material 弃用导入和主题文件格式检查处失败，Android job 被前置失败跳过。已改用 Widgets 导入并调整主题格式。 [基线运行](https://github.com/koajsj/PocketOps/actions/runs/48695928609)
 - `8ee75b2` 的 Release 演练已完成编译、临时签名、APK 和加密交接核验。后置设备验收在输入法显示时找不到「服务器」。根据新验收政策，当前工作流删除自动化运行步骤。启动、Keystore、SSH、终端和 SFTP 的人工复核仍是发布门槛。 [历史 Release 演练](https://github.com/koajsj/PocketOps/actions/runs/48524860161)
 

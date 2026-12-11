@@ -55,6 +55,6 @@ Material Icons 原始 OTF 已与固定 Flutter 字体归档和 APK 字体裁剪�
 
 ## 发布所需证据
 
-[APK 闭包核验脚本](../../pocketops/ci/review-apk-closure.py) 为候选 APK 产出实际材料清单、CycloneDX、许可矩阵和待补证据。原始 LICENSE、NOTICE 和 AAR/JAR 内嵌文本先按摘要记录。POM 许可声明用于追溯，最终结论还须有实际制品与对应发布源码支持。Flutter 生成的 APK 通知必须按实际解压内容逐标签复核，字体剪裁前后的散列需要保留。历史记录由 APK、有效依赖图和归档实际路径再核对。来源候选不具备 CLEARED 状态。
+[APK 闭包核验脚本](../../pocketops/ci/review-apk-closure.py) 为候选 APK 产出实际材料清单、CycloneDX、许可矩阵和待补证据。原始 LICENSE、NOTICE 和 AAR/JAR 内嵌文本先按摘要记录。POM 许可声明用于追溯，最终结论还须有实际制品与对应发布源码支持。Flutter 生成的 APK 通知必须按实际解压内容逐标签复核，字体剪裁前后的散列需要保留。历史记录由 APK、有效依赖图和归档实际路径再核对。来源候选保持待审阅。候选报告提供 Maven 制品字节匹配和源 JAR 证据，无法直接匹配的资源继续人工对账。zlib 固定源码选择及原始许可已接入对应源码校验。[固定源码选择](zlib-source-selection.json)
 
 将解析出的 Pub、Gradle、Flutter 引擎、Android 工具链及字体逐一对到固定源、许可证原文、版权和通知。区分 build-only 与实际 APK 组件，保留 AAR/Maven 和引擎原生库证明。比对实际 APK 的许可证包、资源路径、证书、ABI 和 SHA-256。经人工审查后才登记完整 SBOM、逐组件对应源码索引、适用通知与版本化来源，再按 [对应源码流程](SOURCE_BUNDLE.md)生成归档。当前完整依赖许可、SBOM、对应源码可取得性与运行时法律声明验收均为 **BLOCKED / NOT_VERIFIED**。

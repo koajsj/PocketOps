@@ -796,7 +796,9 @@ class SSHClient {
 
   /// Open a new SFTP session. Returns a [SftpClient] that can be used to
   /// interact with the remote side.
-  Future<SftpClient> sftp() async {
+  Future<SftpClient> sftp({
+    int maxPacketSize = SftpClient.defaultMaxPacketSize,
+  }) async {
     await _authenticated.future;
 
     final channelController = await _openSessionChannel();
@@ -809,6 +811,7 @@ class SSHClient {
       channelController.channel,
       printDebug: printDebug,
       printTrace: printTrace,
+      maxPacketSize: maxPacketSize,
     );
   }
 

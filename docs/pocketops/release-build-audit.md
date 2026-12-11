@@ -25,7 +25,7 @@
 | `pocketops/ci/toolchain.sh` | 工作流调用，安装固定 Flutter、SDK、NDK 和生成 Gradle wrapper | 必需。去除发布 Job 专用的第二次 Build Tools 安装，复用已验证 Gradle ZIP。 |
 | `pocketops/ci/build-android.sh` | 工作流调用，Pub 获取、Maven 取证与唯一 APK 构建 | 必需。移除 Debug、preview 和标签分支，删除重复 classpath 打印任务。 |
 | `pocketops/ci/gradle-runtime-evidence.gradle` | app Gradle 脚本加载，取证任务记录锁定图、类、POM、许可和构建 classpath | 必需。仅解析 Release runtime，不生成 Debug 报告。 |
-| `pocketops/ci/inventory.py` | `build-android.sh evidence` 读取 Gradle 和 Pub 证据，核对锁并记录已解析 SBOM | 必需。单配置校验取代两变体图合并。 |
+| `pocketops/ci/inventory.py` | `build-android.sh release` 读取同一次 Gradle 构建生成的证据和 Pub 图，核对锁并记录已解析 SBOM | 必需。单配置校验取代两变体图合并。 |
 | `pocketops/ci/record-apk-inputs.py` | APK 构建结束后记录未签名负载、R8、引擎和 SDK 输入 | 必需。非空 Release mapping 是强制证据。 |
 | `pocketops/ci/sign-android.sh` | 工作流对齐 APK，有完整签名配置时使用维护者密钥 | 必需。移除临时证书生成及旧模式，区分未配置和配置错误。 |
 | `pocketops/ci/verify-apk.py` | 工作流实读最终 APK、签名或未签名状态、Manifest、ELF、校验摘要 | 必需。移除 Debug 与预览文件名映射。 |
@@ -43,7 +43,7 @@
 | `pocketops/ci/legacy-exclusions.py` | 工作流核对 APK 与源码快照中的历史排除项 | 必需，保留。 |
 | `pocketops/ci/material_icons.py` | 源码检查、构建和许可证据脚本核对原始 SVG 与归属 | 必需，保留。 |
 | `pocketops/ci/fetch-publication-history.sh` | 旧 Job 分别拉取历史和发布标签 | **REMOVED**。唯一 Job 在 checkout 后只补齐 main 历史。 |
-| `pocketops/ci/publish-beta.py` | 旧 publish Job 写 GitHub 草稿并公开发布 | **REMOVED**。无发布 Job，工作流仅用 `contents: read`。 |
+| `pocketops/ci/publish-beta.py` | 旧 publish Job 写 GitHub 草稿并公开发布 | **旧实现已移除**。当前发布入口复用已验收草稿，只在独立审批后上传核验材料及公开。 |
 | `pocketops/android/settings.gradle` | 固定 Flutter 插件加载、AGP、Kotlin 和插件仓库 | 必需，保留。 |
 | `pocketops/android/build.gradle` | Gradle 仓库与实际应用输出目录 | 必需，保留。 |
 | `pocketops/android/gradle.properties` | AndroidX、JVM 参数、AGP 9 Kotlin 兼容 | 必需，保留。 |

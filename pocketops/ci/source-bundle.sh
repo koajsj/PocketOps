@@ -15,17 +15,16 @@ case "$mode" in
   release)
     : "${RUNNER_TEMP:?A GitHub-hosted runner is required}"
     : "${REVIEWED_COMMIT:?Exact commit approval is required}"
-    [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_OS:-}" == Linux && "$GITHUB_REF_TYPE" == tag ]]
-    tag=refs/pocketops/reviewed-tag
-    [[ "$(git cat-file -t "$tag")" == tag ]]
-    [[ "$(git rev-parse "$tag^{commit}")" == "$(git rev-parse HEAD)" ]]
+    [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_OS:-}" == Linux &&
+        "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/main ]]
+    [[ "${POCKETOPS_RELEASE_TAG:-}" =~ ^flutter-v[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*$ ]]
     [[ "$REVIEWED_COMMIT" == "$(git rev-parse HEAD)" ]]
     report=$4
     apk="$audit/$(basename "$report" .json).apk"
     [[ "$(jq -er '.commit' "$audit/build-metadata.json")" == "$REVIEWED_COMMIT" ]]
     [[ "$(jq -er '.signature' "$report")" == RELEASE-KEY-SIGNED ]]
     [[ "$(jq -er '.apkSha256' "$report")" == "$(sha256sum "$apk" | cut -d ' ' -f1)" ]]
-    python3 pocketops/ci/review-security-evidence.py "$apk"
+    python3 pocketops/ci/review-security-evidence.py "$apk" "$report"
     audit=$(realpath "$audit")
     report=$(realpath "$report")
     release_evidence=$(dirname "$report")
@@ -57,7 +56,7 @@ fi
     cp "$audit/build-metadata.json" "$audit/pub-dependencies.json" build-evidence/
     cp "$report" build-evidence/apk-report.json
     cp "$release_evidence"/{apk-closure.json,sbom-apk.cdx.json} build-evidence/
-    printf '%s\n' "$GITHUB_REF_NAME" > build-evidence/release-tag.txt
+    printf '%s\n' "$POCKETOPS_RELEASE_TAG" > build-evidence/release-tag.txt
     cp docs/pocketops/release/security-review.json build-evidence/
     PYTHONDONTWRITEBYTECODE=1 python3 pocketops/ci/review-release.py "$audit"
   fi

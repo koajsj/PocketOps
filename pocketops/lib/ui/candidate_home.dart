@@ -52,11 +52,11 @@ class _CandidateHomeState extends State<CandidateHome> {
   final _store = ProfileStore();
   final _vault = CredentialVault();
   late final _workspace = ssh.SshWorkspace(_store, _vault);
-  final _jumpHosts = <Profile>[];
   final _serverSearch = TextEditingController();
   final _serverScroll = ScrollController();
   final _visited = <int>{0};
   Profile? _target;
+  List<Profile> get _jumpHosts => _store.jumpHostsFor(_target);
   ssh.VerifiedConnection? _connection;
   bool _loading = true;
   bool _storageReady = false;
@@ -87,14 +87,7 @@ class _CandidateHomeState extends State<CandidateHome> {
           final current = {
             for (final profile in _store.profiles) profile.id: profile,
           };
-          final jumps = _jumpHosts
-              .map((profile) => current[profile.id])
-              .nonNulls
-              .toList();
           _target = current[_target?.id];
-          _jumpHosts
-            ..clear()
-            ..addAll(jumps);
           _loading = false;
           _storageReady = true;
           _message = cleaned ? null : '部分已移除服务器的凭据仍待清理，可以重试。';
@@ -184,6 +177,8 @@ class _CandidateHomeState extends State<CandidateHome> {
         'credential_unavailable' || 'device_locked' => '设备凭据不可用，请重新授权或录入。',
         'credential_unconfirmed' => '凭据保存结果未知。请重新授权保存后再连接。',
         'credential_cleanup_pending' => '待清理的凭据过多。请先重试清理。',
+        'profile_used_as_jump' => '此服务器仍被其他连接路径用作跳板。请先调整对应路径。',
+        'route_endpoint_conflict' => '新地址与当前连接路径上的跳板相同。请先调整路径。',
         'storage_unconfirmed' => '本地保存结果未能确认。请重新读取配置后核对。',
         'invalid_import' => '无法读取 UTF-8 配置文件，文件上限为 256 KiB。',
         'export_provider' => '请选择支持创建文件的设备本地目录。',
@@ -203,16 +198,41 @@ class _CandidateHomeState extends State<CandidateHome> {
     _message = '已添加服务器。请录入凭据后连接。';
   });
 
-  Future<void> _rename(Profile profile) => _localChange(() async {
-    final labels = await renameProfile(context, profile);
-    if (labels == null) return;
+  Future<void> _edit(Profile profile) => _localChange(() async {
+    final draft = await editProfile(context, profile: profile);
+    if (draft == null || !mounted) return;
+    if (draft.binding != profile.binding) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('更换连接身份'),
+          content: Text(
+            '${profile.targetLabel} → ${draft.targetLabel}\n'
+            '保存后会清理原配置的凭据。请为新连接身份重新录入。',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('确认更换'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+    }
     _workspace.dismissChallenge();
-    await _store.renameProfile(profile, labels.name, labels.group);
-    final updated = _store.profiles.firstWhere((row) => row.id == profile.id);
+    final updated = await _store.updateProfile(profile, draft);
     if (_target == profile) _target = updated;
-    final position = _jumpHosts.indexOf(profile);
-    if (position >= 0) _jumpHosts[position] = updated;
-    _message = '已更新服务器名称和分组。';
+    if (updated.id == profile.id) {
+      _message = '已更新服务器配置。';
+    } else {
+      final cleaned = await _clearRemovedCredentials();
+      _message = cleaned ? '已更新连接身份，请录入新凭据。' : '请录入新凭据。旧凭据清理仍可重试。';
+    }
   });
 
   Future<void> _saveCredential(Profile profile) => _localChange(() async {
@@ -252,7 +272,6 @@ class _CandidateHomeState extends State<CandidateHome> {
     if (choice != true) return;
     _workspace.dismissChallenge();
     await _store.deleteProfile(profile);
-    _jumpHosts.remove(profile);
     if (_target == profile) _target = null;
     final cleaned = await _clearRemovedCredentials();
     _message = cleaned ? '已移除本地连接配置及凭据。' : '已移除本地连接配置，部分凭据仍待清理。';
@@ -421,12 +440,14 @@ class _CandidateHomeState extends State<CandidateHome> {
       });
 
   Future<void> _addJump() => _localChange(() async {
-    if (_jumpHosts.length >= 4) return;
+    final target = _target;
+    final hops = _jumpHosts;
+    if (target == null || hops.length >= 4) return;
     final allowed = _store.profiles
         .where(
           (p) =>
-              p.endpoint != _target?.endpoint &&
-              !_jumpHosts.any((hop) => hop.endpoint == p.endpoint),
+              p.endpoint != target.endpoint &&
+              !hops.any((hop) => hop.endpoint == p.endpoint),
         )
         .toList();
     final choice = await showDialog<Profile>(
@@ -453,9 +474,19 @@ class _CandidateHomeState extends State<CandidateHome> {
     );
     if (choice != null) {
       _workspace.dismissChallenge();
-      _jumpHosts.add(choice);
+      await _store.saveRoute(target, [...hops, choice]);
     }
   });
+
+  Future<void> _moveJump(Profile target, int index, String action) =>
+      _localChange(() async {
+        final hops = _store.jumpHostsFor(target);
+        final moved = hops.removeAt(index);
+        if (action == 'up') hops.insert(index - 1, moved);
+        if (action == 'down') hops.insert(index + 1, moved);
+        _workspace.dismissChallenge();
+        await _store.saveRoute(target, hops);
+      });
 
   Future<void> _connect() async {
     final target = _target;
@@ -482,12 +513,22 @@ class _CandidateHomeState extends State<CandidateHome> {
   }
 
   Future<void> _diagnose() async {
-    final api = await _local.invokeMethod<int>('androidApi');
-    final secureLock = await _local.invokeMethod<bool>('secureScreenLock');
+    Map<String, Object?>? device;
+    try {
+      device = await _local
+          .invokeMapMethod<String, Object?>('diagnostics')
+          .timeout(const Duration(seconds: 3));
+    } on PlatformException {
+      // Connection and file state are still available from this workspace.
+    } on TimeoutException {
+      // Leave unavailable device fields unreported in the preview.
+    }
     if (!mounted) return;
+    final api = device?['androidApi'];
+    final secureLock = device?['secureScreenLock'] as bool?;
     final connection = _connection;
     final data = [
-      'PocketOps Flutter · Android Beta 候选',
+      'PocketOps ${device?['appVersion'] ?? "版本未知"}',
       'Android API ${api ?? "未知"}',
       '安全锁屏：${secureLock == null
           ? "未知"
@@ -521,7 +562,20 @@ class _CandidateHomeState extends State<CandidateHome> {
         ],
       ),
     );
-    if (copy == true) await Clipboard.setData(ClipboardData(text: data));
+    if (copy != true || !mounted) return;
+    var message = '已复制脱敏诊断。';
+    try {
+      await Clipboard.setData(ClipboardData(text: data))
+          .timeout(const Duration(seconds: 3));
+    } on PlatformException {
+      message = '无法复制诊断，请重试。';
+    } on TimeoutException {
+      message = '无法确认是否已复制，请检查剪贴板。';
+    }
+    if (mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+    }
   }
 
   @override
@@ -935,14 +989,7 @@ class _CandidateHomeState extends State<CandidateHome> {
                   icon: const WorkspaceIcon(WorkspaceGlyph.moreVert),
                   enabled: !_locked,
                   tooltip: '调整第 ${index + 1} 跳',
-                  onSelected: (action) {
-                    _workspace.dismissChallenge();
-                    setState(() {
-                      final moved = _jumpHosts.removeAt(index);
-                      if (action == 'up') _jumpHosts.insert(index - 1, moved);
-                      if (action == 'down') _jumpHosts.insert(index + 1, moved);
-                    });
-                  },
+                  onSelected: (action) => _moveJump(target, index, action),
                   itemBuilder: (_) => [
                     if (index > 0)
                       const PopupMenuItem(value: 'up', child: Text('移到上一跳')),
@@ -1001,7 +1048,6 @@ class _CandidateHomeState extends State<CandidateHome> {
     if (_target?.id != profile.id) _workspace.disconnect();
     setState(() {
       _target = profile;
-      _jumpHosts.removeWhere((hop) => hop.endpoint == profile.endpoint);
       _message = null;
     });
     _serverScroll.jumpTo(0);
@@ -1035,11 +1081,11 @@ class _CandidateHomeState extends State<CandidateHome> {
           tooltip: '${profile.name} 的本地配置操作',
           onSelected: (action) => switch (action) {
             'credential' => _saveCredential(profile),
-            'rename' => _rename(profile),
+            'edit' => _edit(profile),
             _ => _remove(profile),
           },
           itemBuilder: (_) => const [
-            PopupMenuItem(value: 'rename', child: Text('编辑名称与分组')),
+            PopupMenuItem(value: 'edit', child: Text('编辑服务器')),
             PopupMenuItem(value: 'credential', child: Text('录入或更换凭据')),
             PopupMenuItem(value: 'remove', child: Text('移除服务器和凭据')),
           ],

@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 
 import '../platform/credential_vault.dart';
 import '../profiles/profile_store.dart';
+import 'open_ssh_credential.dart';
 
 part 'command_approval.dart';
 part 'bash_completion.dart';
@@ -528,32 +529,9 @@ class _VaultSigner implements SSHSigner {
       final passphrase = record == null
           ? null
           : record['passphrase'] as String?;
-      if (!pem.startsWith('-----BEGIN OPENSSH PRIVATE KEY-----')) {
-        throw const FormatException();
-      }
-      final encoded = SSHPem.decode(pem);
-      final keyData = OpenSSHKeyPairs.decode(encoded.content);
-      final options = keyData.kdfOptions;
-      if (keyData.publicKeys.length != 1 ||
-          (keyData.isEncrypted &&
-              (options is! OpenSSHBcryptKdfOptions ||
-                  options.rounds < 1 ||
-                  options.rounds > 64))) {
-        throw const FormatException();
-      }
-      final encrypted = keyData.isEncrypted;
-      if (encrypted != (passphrase != null && passphrase.isNotEmpty)) {
-        throw const FormatException();
-      }
-      final pair = SSHKeyPair.fromPem(
-        pem,
-        encrypted ? passphrase : null,
-      ).single;
-      if (pair is OpenSSHRsaKeyPair && pair.n.bitLength < 2048)
-        throw const FormatException();
+      final pair = decodeOpenSshCredential(pem, passphrase, publicKey);
       final signer = pair.signerFor(type);
-      if (signer == null || !listEquals(signer.publicKey, publicKey))
-        throw const FormatException();
+      if (signer == null) throw const FormatException();
       return await signer.sign(data);
     } on FormatException {
       _invalid();
@@ -630,7 +608,7 @@ class VerifiedConnection {
 
   Future<ChannelLease<ReadOnlySftpChannel>> openFiles() =>
       _open(_ChannelKind.files, 1, () async {
-        final sftp = await _client.sftp();
+        final sftp = await _client.sftp(maxPacketSize: 512 * 1024);
         sftp.handshake.ignore();
         return ReadOnlySftpChannel._(sftp);
       }, (files) => files._client.close());

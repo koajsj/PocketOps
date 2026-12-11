@@ -63,10 +63,9 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
 
   static final _plainPrefix = RegExp(r'^[ ]*(?:[a-zA-Z0-9_.+/-]+[ ]+)*$');
   static final _quotedPath = RegExp(
-    r"(?:^| )('(?:/|\./|\.\./)[a-zA-Z0-9_.+/ -]*')(?= |$)",
+    r"(?:^| )('(?:/|\./|\.\./)[^'\r\n]*')(?= |$)",
   );
   static final _word = RegExp(r'^[a-zA-Z0-9_][a-zA-Z0-9_.+-]*$');
-  static final _path = RegExp(r'^(?:/|\./|\.\./)[a-zA-Z0-9_.+/-]*$');
 
   @override
   void initState() {
@@ -265,7 +264,12 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
       }
     }
     final token = text.substring(start, end);
-    final path = quoted || _path.hasMatch(token);
+    final path = quoted
+        ? isBashLiteralPath(
+            token.substring(1, token.length - 1),
+            allowSpaces: true,
+          )
+        : isBashLiteralPath(token);
     final previous = text.substring(0, start);
     final prefix = text.substring(start + (quoted ? 1 : 0), cursor);
     if (prefix.isEmpty ||

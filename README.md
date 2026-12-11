@@ -6,7 +6,7 @@ PocketOps 是面向 Android 的 SSH 工作台，用手机连接 VPS 或 Linux �
 
 ## 下载与发布状态
 
-**源码已公开，安装包尚未发布。** 预发行版须完成 APK 核验、隔离安全验收及第三方许可与对应源码审查。GitHub Actions 的分支运行用于验证，提供构建与核验报告。安装包发布后可从 Releases 下载，并按同一发行版附带的 `SHA256SUMS` 校验。 [Releases](https://github.com/koajsj/PocketOps/releases) · [发布状态](docs/pocketops/PUBLICATION_STATUS.md)
+**源码已公开，安装包尚未发布。** 完成正式签名核验、隔离安全验收、第三方许可与对应源码审查及独立审批后，GitHub Releases 将提供独立的 `app-release.apk`。在手机上下载并打开这一份文件即可进入 Android 安装界面。需要校验下载时，可查看同一发行版附带的 `SHA256SUMS`。 [Releases](https://github.com/koajsj/PocketOps/releases) · [发布状态](docs/pocketops/PUBLICATION_STATUS.md)
 
 应用要求 Android 9（API 28）及以上，构建目标为 `arm64-v8a` 和 `x86_64`。应用 ID 为 `dev.pocketops.candidate`，可与原 Kotlin 版分别安装。原生 Keystore、中文输入和各设备的兼容性仍需实机验收。 [设备验收矩阵](docs/pocketops/acceptance-matrix.md)
 
@@ -14,11 +14,11 @@ PocketOps 是面向 Android 的 SSH 工作台，用手机连接 VPS 或 Linux �
 
 | 功能 | 当前范围 |
 | --- | --- |
-| SSH 与跳板 | 支持直连和最多四台跳板。每跳先核对主机公钥，再请求该跳的凭据。密码和受支持的 OpenSSH 私钥由 Android Keystore 加密保存。 |
+| SSH 与跳板 | 支持直连和最多四台跳板，可按目标保存连接路径。每跳先核对主机公钥，再请求该跳的凭据。新录入的 OpenSSH 私钥在轮换前先本地核验，凭据由 Android Keystore 加密保存。 |
 | 多会话终端 | 同一连接最多打开三个终端，每个终端有独立会话、滚动缓冲和输入草稿。支持真实 Tab 和常用终端按键。 |
 | 只读 SFTP | 浏览、排序和预览 UTF-8 文本。单文件下载上限 32 MiB，保存到用户选择的本机目录，并回读校验。目录超过 1,000 项会标记截断。 |
 | 离线命令助手 | 内置 38 个中文模板，支持收藏、草稿及按需 Bash 补全。执行前审阅目标、账号和命令，使用一次性审批提交。 |
-| Linux 与容器 | 手动查看 CPU、内存、磁盘、进程、systemd、Docker 和 Podman 的只读快照。查询范围由服务器工具和 SSH 账号权限决定。 |
+| Linux 与容器 | 手动查看 CPU、内存、磁盘、进程、systemd、Docker 和 Podman 的只读快照，可从当前列表查看单个进程或容器的有限详情。 |
 | 配置与诊断 | 预览并合并或导出连接配置。凭据和主机信任需在新设备上重建。脱敏诊断可以先预览，再由用户复制。 |
 
 SFTP 上传与编辑、服务和容器变更、后台监控、自动重连和命令重放均未启用。 [安全边界](docs/pocketops/security-model.md) · [实施状态](docs/pocketops/implementation-status.md)
@@ -41,7 +41,7 @@ SFTP 上传与编辑、服务和容器变更、后台监控、自动重连和命
 - [`pocketops/`](pocketops/) 保存 Flutter 应用、Android Kotlin 平台代码及依赖锁。
 - [`packages/dartssh2/`](packages/dartssh2/) 保存固定版本的 SSH 库源码及其许可。
 - [`docs/pocketops/`](docs/pocketops/) 收录架构、安全、验收及发布文档。
-- [`PocketOps Android Release`](.github/workflows/pocketops-android.yml) 在 GitHub 托管 runner 上从 `main` 构建并核验一个 Release APK。README 和常规文档变更跳过构建。签名与加密工件配置见 [构建与对应源码](docs/pocketops/SOURCE_BUNDLE.md)。
+- [`PocketOps Android Release`](.github/workflows/pocketops-android.yml) 在 GitHub 托管 runner 上从 `main` 构建、签名并取证。README 和常规文档变更跳过构建。验收、独立审批及公开 APK 的交接见 [构建与对应源码](docs/pocketops/SOURCE_BUNDLE.md)。
 
 提交问题时可提供版本、Android 版本、复现步骤、预期与实际结果。构建问题附上 Actions 运行链接和失败步骤。请先遮盖地址、账号、指纹、凭据及远端输出中的敏感信息。 [GitHub Issues](https://github.com/koajsj/PocketOps/issues)
 

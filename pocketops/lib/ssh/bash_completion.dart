@@ -36,8 +36,8 @@ case "$kind" in
     action=command
     ;;
   path)
-    pattern="^(/|\./|\.\./)[A-Za-z0-9_.+/ -]*$"
-    [[ "$query" =~ $pattern && "${#query}" -le 128 ]] || exit 125
+    pattern="^(/|\./|\.\./)"
+    [[ "$query" =~ $pattern && ! "$query" =~ [[:cntrl:]] && "${#query}" -le 128 ]] || exit 125
     action=file
     ;;
   *) exit 125;;
@@ -47,6 +47,7 @@ count=0
 while IFS= builtin read -r item; do
   [[ "$item" =~ $pattern && "$item" == "$query"* && "${#item}" -le 220 ]] || continue
   if [[ "$kind" == path ]]; then
+    [[ ! "$item" =~ [[:cntrl:]] ]] || continue
     [[ -e "$item" || -L "$item" ]] || continue
   fi
   builtin printf "%s\n" "$item"
@@ -56,7 +57,14 @@ done < <(builtin compgen -A "$action" -- "$query")
 ' ''';
 final _prefix = RegExp(r'^[a-zA-Z0-9_][a-zA-Z0-9_.+-]{0,63}$');
 final _candidate = RegExp(r'^[a-zA-Z0-9_][a-zA-Z0-9_.+-]{0,127}$');
-final _path = RegExp(r'^(?:/|\./|\.\./)[a-zA-Z0-9_.+/ -]*$');
+final _path = RegExp(
+  r'^(?:/|\./|\.\./)[\p{L}\p{M}\p{N}\p{So}_.+/ -]*$',
+  unicode: true,
+);
+
+bool isBashLiteralPath(String path, {bool allowSpaces = false}) =>
+    _path.matchAsPrefix(path)?.end == path.length &&
+    (allowSpaces || !path.contains(' '));
 
 Future<BashCompletion> _completeBash(
   VerifiedConnection connection,
@@ -67,7 +75,8 @@ Future<BashCompletion> _completeBash(
   const expired = BashCompletion(CompletionStatus.expired);
   if (!connection.isActive) return expired;
   if (path
-      ? prefix.length > 128 || !_path.hasMatch(prefix)
+      ? utf8.encode(prefix).length > 128 ||
+            !isBashLiteralPath(prefix, allowSpaces: true)
       : !_prefix.hasMatch(prefix)) {
     return const BashCompletion(CompletionStatus.unsupported);
   }
@@ -145,7 +154,9 @@ Future<BashCompletion> _completeBash(
             .where(
               (value) =>
                   value.length <= 220 &&
-                  (path ? _path : _candidate).hasMatch(value) &&
+                  (path
+                      ? isBashLiteralPath(value, allowSpaces: true)
+                      : _candidate.hasMatch(value)) &&
                   value.startsWith(prefix),
             )
             .toSet()

@@ -19,10 +19,16 @@ on:
       - 'docs/pocketops/flutter-notice-source-evidence.tsv'
       - 'docs/pocketops/notices/**'
       - 'docs/pocketops/legacy-license-dispositions.csv'
+      - 'docs/pocketops/zlib-source-selection.json'
+      - 'docs/pocketops/maven-source-license-evidence.tsv'
   workflow_dispatch:
     inputs:
       source_evidence:
         description: 'Collect upstream source and notice evidence for compliance review'
+        type: boolean
+        default: false
+      publish_beta:
+        description: 'Publish only the signed APK already accepted in a private draft'
         type: boolean
         default: false
 
@@ -30,8 +36,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: pocketops-android-release-${{ github.ref }}
-  cancel-in-progress: true
+  group: pocketops-android-release-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && inputs.publish_beta && 'publish' || 'candidate' }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' || !inputs.publish_beta }}
 
 env:
   CI: 'true'
@@ -44,6 +50,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     environment: pocketops-release-build
+    outputs:
+      beta_artifact: ${{ steps.beta_handoff.outputs.artifact-id }}
+      beta_manifest: ${{ steps.freeze.outputs.manifest }}
+      beta_tag: ${{ steps.freeze.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -60,6 +70,14 @@ jobs:
             echo "POCKETOPS_OUTPUT=$RUNNER_TEMP/pocketops-release"
             echo "PUB_CACHE=$RUNNER_TEMP/pocketops-pub"
           } >> "$GITHUB_ENV"
+      - name: Require committed release review inputs
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_beta
+        run: |
+          set -euo pipefail
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          for name in source-inputs.json sbom.cdx.json THIRD-PARTY-NOTICES.txt security-review.json; do
+            git cat-file -e "$GITHUB_SHA:docs/pocketops/release/$name"
+          done
       - name: Cache verified SDK downloads
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
@@ -92,9 +110,7 @@ jobs:
           dart format --output=none --set-exit-if-changed lib
       - name: Bootstrap Android SDK and the verified Gradle wrapper
         run: bash pocketops/ci/toolchain.sh android
-      - name: Resolve and record the locked Release runtime classpath
-        run: bash pocketops/ci/build-android.sh evidence
-      - name: Build the Android Release APK with R8
+      - name: Build the Android Release APK with R8 and record the resolved runtime
         run: bash pocketops/ci/build-android.sh release
       - name: Finalize APK with the configured signing key if available
         env:
@@ -117,9 +133,10 @@ jobs:
             jq -r '"- 签名状态 `\(.signature)`", "- ABI \(.abis | join(", "))", "- ELF 与 ZIP 对齐 \(.alignmentCheckBytes) bytes", "- APK SHA-256 `\(.apkSha256)`"' app-release.json
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Collect upstream source evidence
-        if: github.event_name == 'workflow_dispatch' && inputs.source_evidence
+        if: github.event_name == 'workflow_dispatch' && (inputs.source_evidence || inputs.publish_beta)
         run: bash pocketops/ci/source-bundle.sh evidence "$POCKETOPS_OUTPUT" "$POCKETOPS_OUTPUT/pocketops-source-evidence.json"
       - name: Record candidate SBOM and verify source exclusions
+        if: github.event_name != 'workflow_dispatch' || !inputs.publish_beta
         run: |
           set -euo pipefail
           output="$POCKETOPS_OUTPUT"
@@ -127,7 +144,58 @@ jobs:
           bash pocketops/ci/source-bundle.sh snapshot "$output" "$output/pocketops-source-snapshot.tar.gz"
           python3 pocketops/ci/legacy-exclusions.py "$output/app-release.apk" "$output/pocketops-source-snapshot.tar.gz" \
             "$output/sbom-apk.cdx.json" "$output/legacy-exclusions.json"
+      - name: Freeze reviewed Beta assets for the accepted draft
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_beta
+        id: freeze
+        env:
+          REVIEWED_COMMIT: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+          audit="$POCKETOPS_OUTPUT"
+          assets="$RUNNER_TEMP/pocketops-beta-assets"
+          mkdir "$assets"
+          report="$audit/app-release.json"
+          version=$(jq -er .version "$report")
+          code=$(jq -er .versionCode "$report")
+          export POCKETOPS_RELEASE_TAG="flutter-v$version-beta.$code"
+          python3 pocketops/ci/review-apk-closure.py "$audit/app-release.apk" "$report" "$audit" "$audit" --enforce
+          bash pocketops/ci/source-bundle.sh release "$audit" "$assets/pocketops-corresponding-source.tar.gz" "$report"
+          python3 pocketops/ci/legacy-exclusions.py "$audit/app-release.apk" "$assets/pocketops-corresponding-source.tar.gz" \
+            "$audit/sbom-apk.cdx.json" "$assets/legacy-exclusions.json"
+          tar -xOf "$assets/pocketops-corresponding-source.tar.gz" \
+            pocketops-corresponding-source/build-evidence/sbom-validation.json > "$assets/sbom-validation.json"
+          tar -xOf "$assets/pocketops-corresponding-source.tar.gz" \
+            pocketops-corresponding-source/SOURCE_MANIFEST.sha256 > "$assets/SOURCE_MANIFEST.sha256"
+          cp "$audit"/{app-release.json,app-release.signature.txt} "$assets/"
+          cp "$audit/sbom-apk.cdx.json" "$assets/sbom.cdx.json"
+          cp docs/pocketops/release/THIRD-PARTY-NOTICES.txt "$assets/"
+          cp docs/pocketops/beta-release-notes.md "$assets/"
+          (cd "$assets" && sha256sum -- *) > "$assets/SHA256SUMS"
+          cat "$audit/app-release.apk.sha256" >> "$assets/SHA256SUMS"
+          {
+            echo "manifest=$(sha256sum "$assets/SHA256SUMS" | cut -d' ' -f1)"
+            echo "tag=$POCKETOPS_RELEASE_TAG"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo '### Beta awaiting independent approval'
+            echo "- Commit: $REVIEWED_COMMIT"
+            echo "- Tag: $POCKETOPS_RELEASE_TAG"
+            jq -r '"- Draft ID: \(.draftReleaseId)\n- Accepted APK: \(.apkSha256)\n- Certificate: \(.certificateSha256)"' docs/pocketops/release/security-review.json
+            echo "- Asset manifest: $(sha256sum "$assets/SHA256SUMS" | cut -d' ' -f1)"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload the reviewed release evidence
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_beta
+        id: beta_handoff
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: PocketOps-Beta-evidence-${{ github.sha }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/pocketops-beta-assets/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
       - name: Seal the APK for private download
+        if: github.event_name != 'workflow_dispatch' || !inputs.publish_beta
         id: seal
         env:
           POCKETOPS_ARTIFACT_KEY: ${{ secrets.POCKETOPS_RELEASE_ARTIFACT_KEY }}
@@ -169,3 +237,31 @@ jobs:
             ${{ env.POCKETOPS_OUTPUT }}/pocketops-source-snapshot.tar.gz
           if-no-files-found: ignore
           retention-days: 14
+
+  publish-beta:
+    if: github.repository == 'koajsj/PocketOps' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.publish_beta
+    needs: release-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: pocketops-beta-release
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ needs.release-build.outputs.beta_artifact }}
+          digest-mismatch: error
+          merge-multiple: true
+          path: ${{ runner.temp }}/pocketops-beta-assets
+      - name: Verify independent approval and publish the accepted APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVIEWED_COMMIT: ${{ github.sha }}
+          POCKETOPS_RELEASE_TAG: ${{ needs.release-build.outputs.beta_tag }}
+          POCKETOPS_MANIFEST_SHA256: ${{ needs.release-build.outputs.beta_manifest }}
+        run: python3 pocketops/ci/publish-beta.py "$RUNNER_TEMP/pocketops-beta-assets"

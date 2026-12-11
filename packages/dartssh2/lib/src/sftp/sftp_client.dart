@@ -29,13 +29,23 @@ const _kDownloadMaxPendingRequests = 64;
 const _kMaxPacketSize = 16 * 1024 * 1024;
 
 class SftpClient {
+  static const defaultMaxPacketSize = _kMaxPacketSize;
+
   final SSHChannel _channel;
 
   final SSHPrintHandler? printDebug;
 
   final SSHPrintHandler? printTrace;
+  final int _maxPacketSize;
 
-  SftpClient(this._channel, {this.printDebug, this.printTrace}) {
+  SftpClient(
+    this._channel, {
+    this.printDebug,
+    this.printTrace,
+    int maxPacketSize = defaultMaxPacketSize,
+  }) : _maxPacketSize = RangeError.checkValueInInterval(
+          maxPacketSize, 32 * 1024 + 64, _kMaxPacketSize, 'maxPacketSize',
+        ) {
     // Some callers listen only when they send their first request.
     _handshake.future.ignore();
     _startHandshake();
@@ -502,15 +512,7 @@ class SftpClient {
     while (_buffer.length >= lengthHeader) {
       try {
         final length = _buffer.byteData.getUint32(0);
-        if (length > _kMaxPacketSize) {
-          // Before the handshake this is not a large packet, it is not SFTP at
-          // all. Text read as a length is always enormous — the first byte of
-          // anything printable is at least 0x20, so the smallest such "length"
-          // is 512 MiB — and the number it prints says nothing to anybody.
-          //
-          // It happens when the channel opens but something on the far side
-          // writes to it: a login script printing to stdout, or a `Subsystem
-          // sftp` that goes through a shell.
+        if (length > _maxPacketSize) {
           _closeError(
             SftpError(
               _handshake.isCompleted
