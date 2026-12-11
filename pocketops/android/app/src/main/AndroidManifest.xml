@@ -6,7 +6,7 @@
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="false"
         android:usesCleartextTraffic="false"
-        android:icon="@drawable/ic_pocketops"
+        android:icon="@mipmap/ic_pocketops"
         android:label="PocketOps">
         <activity
             android:name=".MainActivity"

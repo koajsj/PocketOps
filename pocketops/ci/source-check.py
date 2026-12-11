@@ -24,6 +24,22 @@ DENIED_HASHES = {
 ROOT_FILES = {".gitattributes", ".gitignore", "LICENSE", "README.md", "THIRD-PARTY-NOTICES.txt",
               ".github/workflows/pocketops-android.yml"}
 SOURCE_ROOTS = ("docs/pocketops/", "pocketops/", "packages/dartssh2/")
+LAUNCHER_ICON = "@mipmap/ic_pocketops"
+# Binary exceptions are limited to the supplied original and its launcher renditions.
+LAUNCHER_ARTWORK = {
+    "pocketops/android/artwork/launcher-icon.png":
+        "9d4339fc70ef35f066b99bb4368cc64f8dbabb6487b97b1831be8efed22403d9",
+    "pocketops/android/app/src/main/res/mipmap-mdpi/ic_pocketops.png":
+        "08829f8a62d64ca1c95fe911b31ba58cf3d626d25debf114003422289a89f19c",
+    "pocketops/android/app/src/main/res/mipmap-hdpi/ic_pocketops.png":
+        "ceeb656a68623f826389af2943b8a54852050398f8cdf05ce0eeabda7f8edaf0",
+    "pocketops/android/app/src/main/res/mipmap-xhdpi/ic_pocketops.png":
+        "9580e7200edc6b02f3cedf56c52c5d3d03ae33e17be6321c0f7e6bde5f17058b",
+    "pocketops/android/app/src/main/res/mipmap-xxhdpi/ic_pocketops.png":
+        "507c8feb70270ea268283b9a179fe345ac608e6d0edfec6c8d56c537e664b2b8",
+    "pocketops/android/app/src/main/res/mipmap-xxxhdpi/ic_pocketops.png":
+        "e224d2dd80c518e6ebe6d8ed959c9541ffc3efeb3c8623bc3abcf5cbf301e90c",
+}
 DENIED_PATH = re.compile(
     r"(?:^|/)(?:\.gitmodules|\.env(?:\.[^/]*)?|key\.properties|local\.properties"
     r"|build|\.dart_tool|\.gradle|fl_build|jniLibs)(?:/|$)"
@@ -60,17 +76,24 @@ def check_tree(files, seen):
     for path, object_id in files.items():
         if (path not in ROOT_FILES and not path.startswith(SOURCE_ROOTS)) or DENIED_PATH.search(path):
             raise SystemExit(f"Excluded publication path: {path}")
-        if object_id in seen:
+        artwork_digest = LAUNCHER_ARTWORK.get(path)
+        key = object_id, artwork_digest
+        if key in seen:
             continue
         data = git("cat-file", "blob", object_id)
-        if (b"\0" in data or data.startswith(b"\x7fELF") or SECRET.search(data)
-                or hashlib.sha256(data).hexdigest() in DENIED_HASHES):
-            raise SystemExit(f"Binary, excluded object or potential embedded secret: {path}")
-        try:
-            data.decode("utf-8")
-        except UnicodeDecodeError:
-            raise SystemExit(f"Non-UTF-8 source: {path}") from None
-        seen.add(object_id)
+        checksum = hashlib.sha256(data).hexdigest()
+        if artwork_digest:
+            if not data.startswith(b"\x89PNG\r\n\x1a\n") or checksum != artwork_digest:
+                raise SystemExit(f"Launcher artwork differs from the reviewed PNG: {path}")
+        else:
+            if (b"\0" in data or data.startswith(b"\x7fELF") or SECRET.search(data)
+                    or checksum in DENIED_HASHES):
+                raise SystemExit(f"Binary, excluded object or potential embedded secret: {path}")
+            try:
+                data.decode("utf-8")
+            except UnicodeDecodeError:
+                raise SystemExit(f"Non-UTF-8 source: {path}") from None
+        seen.add(key)
 
 
 def read(files, path):
@@ -111,6 +134,8 @@ def check_snapshot(files):
     app = manifest.find("application")
     if permissions != {"android.permission.INTERNET"} or app is None:
         raise SystemExit("Unexpected permissions or missing application")
+    if app.get(ns + "icon") != LAUNCHER_ICON or not LAUNCHER_ARTWORK.keys() <= files.keys():
+        raise SystemExit("Missing reviewed Android launcher artwork or manifest reference")
     for field in ("allowBackup", "usesCleartextTraffic", "fullBackupContent"):
         if app.get(ns + field) != "false":
             raise SystemExit(f"Unexpected manifest setting: {field}")

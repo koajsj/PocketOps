@@ -39,6 +39,20 @@ Hosted 依赖的版本和归档 SHA-256 来自锁文件。提交的候选清单�
 
 Material Icons 原始 OTF 已与固定 Flutter 字体归档和 APK 字体裁剪输入对上。Flutter 上游说明该 OTF 使用其字体生成器。当前仍缺该 OTF 的对应授权与源材料。 [Flutter 字体归档更新](https://github.com/flutter/flutter/commit/fb2f4c9cb9b1fc503a6eed81fc21a899cbc31150) · [Flutter 维护者说明](https://github.com/flutter/flutter/issues/103202#issuecomment-1140884493)
 
+下列 `1066aec` APK 正文已与固定上游文件比对。摘要按 APK 取证规则去掉正文首尾空白，覆盖数以对应标签的正文为分母。
+
+| 标签 | 已对上 | APK 正文 SHA-256 | 固定上游原文 |
+|---|---:|---|---|
+| angle | 1 / 59 | `9844c04b89eb2c53d9f9536fd6aeca21e13756e92a4b288099c1eaf090039b08` | [LICENSE](https://flutter.googlesource.com/third_party/angle/+/a8d74ca3e5e9e4ffa241330ceedcbe302443e472/LICENSE) |
+| dart | 1 / 44 | `d5237cd2c5aa5adedde5dba7c125ec7381ace4d7e97e01642a6873a43ce5fa64` | [LICENSE](https://github.com/dart-lang/sdk/blob/fa8c1270c374c1346931583a17c3b7f278d3822d/LICENSE) |
+| flutter | 1 / 10 | `3a6b722106e839505eee0dfa62391c5075c50c448904682f9e0cc7a0ad3258a4` | [LICENSE](https://github.com/flutter/flutter/blob/ae9b586f34a8443573f82ef57c3bf914a908cbf7/LICENSE) |
+| harfbuzz | 1 / 141 | `52bbb9bf44598471a23ceb9de91f3b89dc488be649d215cc29a2c92d67639774` | [COPYING](https://flutter.googlesource.com/third_party/harfbuzz/+/49844c32a7a3f6be371355a1213c952a3f4a44e7/COPYING) |
+| libjpeg-turbo | 1 / 92 | `716cba0b0f61e77a448dd8aa00dd592747beeb531552ad2da3d1e1dba0e19f3e` | [LICENSE.md](https://flutter.googlesource.com/third_party/libjpeg-turbo/+/0fb821f3b2e570b2783a94ccd9a2fb1f4916ae9f/LICENSE.md) |
+| rapidjson | 1 / 3 | `fb16237fb93e604c0c83555471d735a2fa69c997252ff1d43b5621f0b55f0232` | [LICENSE](https://flutter.googlesource.com/third_party/rapidjson/+/47253cab97e9cfe99dbd6b90836fc11589d7d802/LICENSE) |
+| skia | 1 / 107 | `3938189de0ba4d8659d7b2ea0ad834ddecb4a6bf1da8530ea876cd2fc48b3336` | [LICENSE](https://github.com/google/skia/blob/0e5d8d1be81b22f5529a41cf4810dd89b63527ba/LICENSE) |
+| boringssl | 1 / 1，原文节选 | `4bf96504d6e83ce5c6fc7167f1795d9ceaa68e70ab86bc5d08ab93184262bbbe` | [LICENSE](https://github.com/google/boringssl/blob/c7eb007fd10627f1abb41a3e368b85e24cd20af9/LICENSE) |
+| icu | 1 / 480，原文节选 | `0a8ae4176a555faab6b9bfce2cbbd46a75da671a28c5251012c90294180b29a8` | [LICENSE](https://chromium.googlesource.com/chromium/deps/icu/+/5aa526207171ecadf31597f0980a7b7ad8872f33/LICENSE) |
+
 ## 发布所需证据
 
 [APK 闭包核验脚本](../../pocketops/ci/review-apk-closure.py) 为候选 APK 产出实际材料清单、CycloneDX、许可矩阵和待补证据。原始 LICENSE、NOTICE 和 AAR/JAR 内嵌文本先按摘要记录。POM 许可声明用于追溯，最终结论还须有实际制品与对应发布源码支持。Flutter 生成的 APK 通知必须按实际解压内容逐标签复核，字体剪裁前后的散列需要保留。历史记录由 APK、有效依赖图和归档实际路径再核对。来源候选不具备 CLEARED 状态。

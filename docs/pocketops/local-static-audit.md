@@ -44,7 +44,26 @@
 | VAULT-02 | P1 | 原生解密成功后的 MethodChannel 字节只读，旧 Dart 回调在返回密码前尝试清零时抛异常。平台桥分配独立可写字节，SSH 调用方继续在使用或作废时清零。 | [托管报告](https://github.com/koajsj/PocketOps/actions/runs/48516957825) · [Dart 凭据桥](../../pocketops/lib/platform/credential_vault.dart) |
 | REL-02 | P1 | 三个固定 Gitiles 源在两轮演练的 gzip 字节摘要不同。按归档成员和内容校验源树，保留实际下载摘要及原有分发检查。 | [对应源码门槛](../../pocketops/ci/review-release.py) · [两轮证据](SOURCE_BUNDLE.md) |
 
+## 剪贴板、前端与流水线续审
+
+从 `ac185dc` 起，基线有 190 个 Git 文件。本轮新增一个加密交接脚本。当前台账涵盖 191 个路径，按当前台账状态计 84 个语义审查、83 个机械核对、24 个第三方边界审查，其中保留先前的审查记录。续审按域交叉核对 Flutter 20 个应用文件、5 个 Kotlin 文件及 CI 调用链。逐文件状态和证据见 [覆盖矩阵](audit-coverage.tsv)。
+
+| 编号 | 优先级 | 源码修复 | 证据 |
+|---|---|---|---|
+| DATA-04 | P1 | 导入在清零前复制平台桥的只读字节，避免覆盖解析结果或行号错误。 | [配置仓储](../../pocketops/lib/profiles/profile_store.dart) |
+| DATA-05 | P2 | 用户可确认清理不再被任何配置引用的主机信任，解除旧记录占满 200 项的限制。 | [服务器页](../../pocketops/lib/ui/candidate_home.dart) |
+| APP-07 / CI-06 | P1 | 终端提供可直接访问的粘贴动作和分类反馈。读取期间草稿、会话或页面变化会作废，仍须显式发送。托管验收分别观察输入、编辑、实际复制、草稿回读、发送前无远端字节和发送后字节一致。 | [终端页](../../pocketops/lib/terminal/terminal_page.dart) · [验收脚本](../../pocketops/ci/emulator-acceptance.py) |
+| APP-08 | P2 | 系统返回先关闭当前文件预览，再按正常顺序返回服务器页。 | [文件页](../../pocketops/lib/files/file_browser_page.dart) |
+| APP-09 | P2 | 私钥剪贴板读取期间禁用重复操作，失败或超时就地反馈。 | [凭据对话框](../../pocketops/lib/ui/profile_dialogs.dart) |
+| APP-10 | P2 | 原样运行 DNF 更新查询模板时，退出码 100 显示有可用更新，保留实际退出码与通用执行行为。 | [命令助手](../../pocketops/lib/commands/command_assistant_page.dart) |
+| MGMT-04 | P2 | 查询失败时单独标明下面是上次快照。网络速率按同次开机的远端单调时间差计算，本机计时仍用于过期提示。 | [管理页](../../pocketops/lib/management/management_page.dart) |
+| CI-05 | P2 | 分支 Debug 和 Release 演练明确依赖源码与 Dart。README 和常规文档的变更跳过 Android 构建。 | [工作流](../../.github/workflows/pocketops-android.yml) |
+| CI-07 | P2 | 草稿发送后终端重新取得输入焦点。验收等待重新打开的输入法，关闭它并确认终端仍在前台，再点底栏返回服务器。 | [验收脚本](../../pocketops/ci/emulator-acceptance.py) |
+| REL-03 | P1 | 正式签名与独立发布审批之间只交接加密工件。手动预览使用另一个密钥，发布权限只授给正式标签 job。 | [工作流](../../.github/workflows/pocketops-android.yml) · [归档流程](SOURCE_BUNDLE.md) |
+
 ## 验证及发行限制
+
+发布合规续审后，路径台账包含 194 项，其中 84 项语义审查、86 项机械核对及 24 项第三方边界审查。新增的三项均为原始许可文本。 [许可和对应源码进度](PUBLICATION_STATUS.md)
 
 本地以 Git、源代码、解析和依赖边界检查为准。GitHub Actions [运行 48499305017](https://github.com/koajsj/PocketOps/actions/runs/48499305017) 在提交 `9e2c1bf18229a64674c3b046624435565c46a6d9` 完成 source、Dart 和 Android 任务，包含 Dart 分析、格式、隔离 OpenSSH、Debug APK 和 16 KiB 模拟器启动。该证据不覆盖后续提交，最新结果见 [发布状态](PUBLICATION_STATUS.md)。历史体验包属于旧提交。
 
