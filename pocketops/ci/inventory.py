@@ -6,18 +6,8 @@ import re
 import subprocess
 import sys
 from pathlib import Path
-from urllib.parse import unquote, urlparse
 
-from apk_evidence import LEGAL_NAME, SHA256, file_sha256, pub_lock, text_evidence, write_json
-
-
-def package_root(config, uri):
-    parts = urlparse(uri)
-    if parts.scheme == "file":
-        return Path(unquote(parts.path)).resolve()
-    if not parts.scheme:
-        return (config.parent / unquote(uri)).resolve()
-    raise SystemExit(f"Unexpected package root protocol: {parts.scheme}")
+from apk_evidence import LEGAL_NAME, SHA256, file_sha256, package_root, pub_lock, text_evidence, write_json
 
 
 out = Path(sys.argv[1]).resolve()
@@ -123,8 +113,6 @@ build_info = json.loads(subprocess.check_output(
     "flutter": build_info["frameworkVersion"],
     "flutterFrameworkRevision": build_info["frameworkRevision"],
     "flutterEngineRevision": build_info["engineRevision"],
-    "flutterMaterialFontsArchive": "https://storage.googleapis.com/" +
-        (flutter / "bin/internal/material_fonts.version").read_text().strip(),
     "dart": build_info["dartSdkVersion"],
     "gradle": "9.8.0", "agp": "9.4.1", "kotlin": "2.3.21",
     "androidCompileSdk": "37.0", "androidBuildTools": "36.1.0",

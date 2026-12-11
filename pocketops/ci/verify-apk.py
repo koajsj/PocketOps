@@ -11,6 +11,8 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from zipfile import ZIP_STORED, ZipFile
 
+from material_icons import ICON_LICENSE
+
 
 def checked(condition, label):
     if not condition:
@@ -94,6 +96,9 @@ def verify(apk, version, code, report_dir, build_mode):
     with ZipFile(apk) as archive, tempfile.TemporaryDirectory() as temp:
         names = archive.namelist()
         checked(len(names) == len(set(names)), "Duplicate APK ZIP entry")
+        checked(not any(Path(name).stem.startswith("MaterialIcons") and
+                        Path(name).suffix.lower() in {".otf", ".ttf", ".ttc", ".woff", ".woff2"}
+                        for name in names), "Legacy Material Icons font in APK")
         notice_path = "assets/flutter_assets/NOTICES.Z"
         with archive.open(notice_path) as stored, gzip.GzipFile(fileobj=stored, mode="rb") as unpacked:
             notice_limit = 32 * 1024 * 1024
@@ -101,7 +106,7 @@ def verify(apk, version, code, report_dir, build_mode):
         checked(0 < len(bundled_notices) <= notice_limit, "Flutter notices missing or over the review limit")
         bundled_notices.decode("utf-8")
         assets[notice_path] = hashlib.sha256(archive.read(notice_path)).hexdigest()
-        for name in ("AGPL-3.0.txt", "dartssh2-bcrypt-NOTICES.txt"):
+        for name in ("AGPL-3.0.txt", "dartssh2-bcrypt-NOTICES.txt", ICON_LICENSE.name):
             source = Path("pocketops/assets/legal") / name
             path = f"assets/flutter_assets/assets/legal/{name}"
             content = archive.read(path)

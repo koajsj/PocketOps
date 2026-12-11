@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../ssh/workspace.dart';
 import '../ui/workspace_components.dart';
+import '../ui/workspace_icon.dart';
 import 'read_only_files.dart';
 
 enum FileViewState {
@@ -306,7 +307,7 @@ class _FileBrowserPageState extends State<FileBrowserPage> {
             leading: IconButton(
               tooltip: '返回目录',
               onPressed: _closePreview,
-              icon: const Icon(Icons.arrow_back),
+              icon: const WorkspaceIcon(WorkspaceGlyph.arrowBack),
             ),
           ),
           const Divider(height: 1),
@@ -370,18 +371,21 @@ class _FileBrowserPageState extends State<FileBrowserPage> {
                     onPressed: busy || !widget.connection.isActive
                         ? null
                         : () => _load(currentPath),
-                    icon: const Icon(Icons.refresh),
+                    icon: const WorkspaceIcon(WorkspaceGlyph.refresh),
                   ),
                   IconButton(
                     tooltip: showHidden ? '隐藏隐藏文件' : '显示隐藏文件',
                     onPressed: busy
                         ? null
                         : () => setState(() => showHidden = !showHidden),
-                    icon: Icon(
-                      showHidden ? Icons.visibility : Icons.visibility_off,
+                    icon: WorkspaceIcon(
+                      showHidden
+                          ? WorkspaceGlyph.visibility
+                          : WorkspaceGlyph.visibilityOff,
                     ),
                   ),
                   PopupMenuButton<FileSort>(
+                    icon: const WorkspaceIcon(WorkspaceGlyph.moreVert),
                     tooltip: '排序方式',
                     enabled: !busy && result != null,
                     initialValue: sort,
@@ -458,7 +462,7 @@ class _FileBrowserPageState extends State<FileBrowserPage> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                   child: WorkspaceNotice(
-                    icon: Icons.info_outline,
+                    icon: WorkspaceGlyph.infoOutline,
                     message: text,
                     description: failedPath != null && result != null
                         ? '以下为上次打开的目录。'
@@ -478,7 +482,7 @@ class _FileBrowserPageState extends State<FileBrowserPage> {
                 const Padding(
                   padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
                   child: WorkspaceNotice(
-                    icon: Icons.info_outline,
+                    icon: WorkspaceGlyph.infoOutline,
                     message: '目录已截断',
                     description: '仅显示前 1,000 项。',
                   ),
@@ -489,7 +493,7 @@ class _FileBrowserPageState extends State<FileBrowserPage> {
         if (result != null && visible.isEmpty)
           SliverToBoxAdapter(
             child: WorkspaceEmptyState(
-              icon: Icons.folder_open,
+              icon: WorkspaceGlyph.folderOpen,
               title: !showHidden && result.entries.isNotEmpty
                   ? '没有可见文件'
                   : '目录为空',
@@ -524,12 +528,12 @@ class _FileBrowserPageState extends State<FileBrowserPage> {
                         : ' · 缺少下载校验所需信息')
                   : '';
               return ListTile(
-                leading: Icon(
+                leading: WorkspaceIcon(
                   entry.symlink
-                      ? Icons.link
+                      ? WorkspaceGlyph.link
                       : entry.directory
-                      ? Icons.folder_outlined
-                      : Icons.insert_drive_file_outlined,
+                      ? WorkspaceGlyph.folderOutlined
+                      : WorkspaceGlyph.insertDriveFileOutlined,
                 ),
                 title: Text(
                   entry.name,
@@ -548,7 +552,9 @@ class _FileBrowserPageState extends State<FileBrowserPage> {
                     ? IconButton(
                         tooltip: '下载 ${entry.name}',
                         onPressed: busy ? null : () => _download(entry),
-                        icon: const Icon(Icons.download_outlined),
+                        icon: const WorkspaceIcon(
+                          WorkspaceGlyph.downloadOutlined,
+                        ),
                       )
                     : null,
               );

@@ -6,6 +6,8 @@ import subprocess
 import xml.etree.ElementTree as ET
 from pathlib import PurePosixPath
 
+from material_icons import icon_source_receipt
+
 DENIED_OBJECTS = (
     "49a736220ba5ca6e551cbeb2a28e11b2e82e3762",
     "2aa0fbf04f4aba90172ab2a0d1dc5b24854f1e15",
@@ -97,6 +99,11 @@ def check_snapshot(files):
     header = bcrypt.split(b"\nimport 'dart:math'", 1)[0].split(b"\n\n", 1)[1].rstrip()
     if notice.split(b"\n\n", 1)[1].rstrip() != header:
         raise SystemExit("In-app bcrypt notice differs from the pinned source")
+
+    icon_source_receipt(lambda path: read(files, path.as_posix()))
+    if re.search(rb"(?m)^\s*uses-material-design:\s*true\s*$",
+                 read(files, "pocketops/pubspec.yaml")):
+        raise SystemExit("The SDK Material Icons font must remain outside the APK")
 
     ns = "{http://schemas.android.com/apk/res/android}"
     manifest = ET.fromstring(read(files, "pocketops/android/app/src/main/AndroidManifest.xml"))

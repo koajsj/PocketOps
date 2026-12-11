@@ -4,11 +4,17 @@ import hashlib
 import json
 import re
 from pathlib import Path, PurePosixPath
+from urllib.parse import unquote, urlparse
 from zipfile import ZipFile
 
 FLUTTER_ASSETS = "assets/flutter_assets/"
 NOTICE_PATH = FLUTTER_ASSETS + "NOTICES.Z"
 FONT_SUFFIXES = {".otf", ".ttf", ".ttc", ".woff", ".woff2"}
+FLUTTER_SHADER_INPUTS = {
+    "shaders/ink_sparkle.frag": ("flutter", "lib/src/material/shaders/ink_sparkle.frag"),
+    "shaders/stretch_effect.frag": ("flutter", "lib/src/widgets/shaders/stretch_effect.frag"),
+    "packages/material_ui/shaders/ink_sparkle.frag": ("material_ui", "lib/shaders/ink_sparkle.frag"),
+}
 LEGAL_NAME = re.compile(
     r"(?:LICEN[CS]ES?|NOTICE|COPYING|COPYRIGHT|THIRD[-_ ]PARTY(?:[-_ ]NOTICES?)?)(?:[._ -].+)?", re.I
 )
@@ -85,3 +91,12 @@ def pub_lock(path):
 def source_file(path, root):
     return {"path": path.relative_to(root).as_posix(), "size": path.stat().st_size,
             "sha256": file_sha256(path)}
+
+
+def package_root(config, uri):
+    parts = urlparse(uri)
+    if parts.scheme == "file":
+        return Path(unquote(parts.path)).resolve()
+    if not parts.scheme:
+        return (config.parent / unquote(uri)).resolve()
+    raise SystemExit(f"Unexpected package root protocol: {parts.scheme}")

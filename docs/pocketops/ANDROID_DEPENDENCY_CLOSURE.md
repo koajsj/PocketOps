@@ -27,7 +27,27 @@
 
 [构建取证脚本](../../pocketops/ci/build-android.sh) 分别记录 Debug 和 Release 的结点、依赖边、制品摘要和构建 classpath。APK 核验以签名后制品 SHA-256 为主键，对照构建时的 ZIP 载荷、DEX 类匹配、实际 ELF 以及字体和通知。先列出运行时可达、开发、构建与元数据范围，再逐项判断分发和许可证据。裁剪或合并可能改变原始资源和类，缺少直接的归属证明时，发布审阅使用有证据的保守分发处置并保留原始通知。
 
-上游取证核验锁定 Pub 归档和缓存许可文本，记录 Maven 源 JAR 候选，独立获得框架、引擎、字体归档和引擎 DEPS 可复核的源修订。候选证据标记 `INCOMPLETE`，其源摘要和文本用于后续逐组件复核。未匹配的 APK 文件、缺少版权或授权依据、未知静态链接输入，以及对应源码缺失均保留为发布阻断。 [对应源码与发布输入](SOURCE_BUNDLE.md)
+上游取证核验锁定 Pub 归档和缓存许可文本，记录 Maven 源 JAR 候选，独立获得框架、引擎、矢量图标和引擎 DEPS 可复核的源修订。候选证据标记 `INCOMPLETE`，其源摘要和文本用于后续逐组件复核。未匹配的 APK 文件、缺少版权或授权依据、未知静态链接输入，以及对应源码缺失均保留为发布阻断。 [对应源码与发布输入](SOURCE_BUNDLE.md)
+
+### 固定 Android 引擎输入
+
+| 组件 | 固定来源和 Android 用途 | 正文来源核对 |
+|---|---|---|
+| FreeType | `db7276f`，Android Skia 字形路径启用 FreeType。 [Skia 配置](https://github.com/google/skia/blob/0e5d8d1be81b22f5529a41cf4810dd89b63527ba/gn/skia.gni) · [源归档](https://flutter.googlesource.com/third_party/freetype2/+archive/db7276fd53cda30c7f0fcd6b11e2e8f43b4b5e82.tar.gz) | 19/19 组，其中上游原文 `docs/FTL.TXT`。 |
+| HarfBuzz | `49844c3`，Android shell 的 `txt` 构建依赖及 `font-subset` 工具使用该库。 [引擎文本构建](https://github.com/flutter/flutter/blob/4d35714800b9266b6693a58e1225ecd7e9e45ed7/engine/src/flutter/txt/BUILD.gn) · [源归档](https://flutter.googlesource.com/third_party/harfbuzz/+archive/49844c32a7a3f6be371355a1213c952a3f4a44e7.tar.gz) | 141/141 组，含 HarfBuzz 源许可和 Skia 的第三方归属。 |
+| ICU | `5aa5262`，Android 引擎 `txt` 依赖 ICU。历史同摘要的 arm64 与 x86_64 `libflutter.so` 均包含固定树 `flutter/icudtl.dat` 的完整字节。 [源归档](https://chromium.googlesource.com/chromium/deps/icu/+archive/5aa526207171ecadf31597f0980a7b7ad8872f33.tar.gz) | 480/480 组，包含 Unicode 版权、IBM 源注释，以及 APK 摘录所取的完整许可段落。 |
+| libjpeg-turbo | `0fb821f`，固定引擎的 Skia 构建接入 Android JPEG 解码。 [引擎 Skia 构建](https://github.com/flutter/flutter/blob/4d35714800b9266b6693a58e1225ecd7e9e45ed7/engine/src/flutter/skia/BUILD.gn) · [源归档](https://flutter.googlesource.com/third_party/libjpeg-turbo/+archive/0fb821f3b2e570b2783a94ccd9a2fb1f4916ae9f.tar.gz) | 92/92 组，包括 `LICENSE.md`、`README.ijg` 与原始源码注释。 |
+| RapidJSON | `47253ca`，Flutter runtime 的改编 GN 构建依赖。 [引擎运行时构建](https://github.com/flutter/flutter/blob/4d35714800b9266b6693a58e1225ecd7e9e45ed7/engine/src/flutter/runtime/BUILD.gn) | 3/3 组，包含仅为 MSVC 提供的头文件通知。 |
+
+聚合许可证扫描覆盖引擎源码树，包含工具、测试、其他平台和 Android 的内容。表中分母是历史 APK 所见标签的正文组数。注释匹配可去除行注释、缩进和装饰分隔线，保留文字与原文位置。实际链接、版权义务和可交付源码另行审核。 [逐正文证据](flutter-notice-source-evidence.tsv) · [聚合通知生成入口](https://github.com/flutter/flutter/blob/4d35714800b9266b6693a58e1225ecd7e9e45ed7/engine/src/flutter/ci/licenses_cpp.sh)
+
+固定的 Android 构建还通过 Skia 选择 Expat、libpng、libwebp 和 Wuffs。libpng 源 GN 图指向 zlib。这些源输入也进入归档核对范围。Vulkan Validation Layers、glslang 和 SPIRV-Tools 的聚合通知分别定位了 150/150、100/100 和 78/78 组。glslang 的最后一条来自固定 Chromium 包装层的 `glslang/LICENSE`。历史 APK 没有单独的 Vulkan 验证层 `.so`。Vulkan 和 SPIR-V 静态输入及工具的实际分发范围仍按 Android Release 变体核对。 [固定 Android 引擎配置](https://github.com/flutter/flutter/blob/4d35714800b9266b6693a58e1225ecd7e9e45ed7/engine/src/flutter/tools/gn) · [固定 Skia 构建](https://github.com/flutter/flutter/blob/4d35714800b9266b6693a58e1225ecd7e9e45ed7/engine/src/flutter/skia/BUILD.gn)
+
+`8ee75b2` 的 Release 记录含三份已编译着色器。Flutter 框架的 `ink_sparkle.frag` 与 `stretch_effect.frag` 来自固定框架树，Material UI 的 `ink_sparkle.frag` 来自固定的 1.13.0 Pub 归档，其输出恰与框架同名着色器相同。闭包按各自的输入文件、工具摘要和 APK 路径分别核对。 [Flutter 打包入口](https://github.com/flutter/flutter/blob/ae9b586f34a8443573f82ef57c3bf914a908cbf7/packages/flutter_tools/lib/src/asset.dart) · [固定 Material UI 源归档](https://pub.dev/api/archives/material_ui-1.13.0.tar.gz)
+
+历史 APK 的 1,708 组 Flutter 通知全部定位到固定来源档案。Fuchsia 的 15 组沿引擎树中的 `ci/licenses_golden/third_party/fuchsia_sdk/NOTICES` 追到旧版生成记录的 `ORIGIN`，包括 SDK 许可、musl、LLVM 与带年份的 Fuchsia 文件。该快照是 Flutter 聚合许可的输入。Android 对应源码的分发范围还须结合实际库和签名 APK 闭包确认。 [Flutter 固定快照说明](https://github.com/flutter/flutter/blob/4d35714800b9266b6693a58e1225ecd7e9e45ed7/engine/src/flutter/ci/licenses_golden/third_party/fuchsia_sdk/README.md) · [原始来源记录](https://github.com/flutter/flutter/blob/87d5b753196cd8eaec15bf4080f4dffbe0c36617/engine/src/flutter/ci/licenses_golden/licenses_fuchsia)
+
+应用图标从固定 SVG 转换为 Dart 绘制路径。发布审查核对上游 SVG、生成的 Dart、应用内 Apache-2.0 许可和 APK 的 AOT 库归属。APK 检查拒绝打包旧 SDK Material Icons 字体。 [矢量来源](../../pocketops/third_party/material_icons/sources.json) · [转换脚本](../../pocketops/ci/material_icons.py)
 
 ## 排除与来源
 

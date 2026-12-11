@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'workspace_icon.dart';
+
 class WorkspacePanel extends StatelessWidget {
   const WorkspacePanel({super.key, required this.child});
 
@@ -30,7 +32,7 @@ class WorkspaceNotice extends StatelessWidget {
     this.attention = false,
   });
 
-  final IconData icon;
+  final WorkspaceGlyph icon;
   final String message;
   final String? description;
   final Widget? action;
@@ -49,7 +51,7 @@ class WorkspaceNotice extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            ExcludeSemantics(child: Icon(icon, size: 20, color: foreground)),
+            WorkspaceIcon(icon, size: 20, color: foreground),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -97,7 +99,7 @@ class WorkspaceEmptyState extends StatelessWidget {
     this.action,
   });
 
-  final IconData icon;
+  final WorkspaceGlyph icon;
   final String title;
   final String? description;
   final Widget? action;
@@ -110,9 +112,7 @@ class WorkspaceEmptyState extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          ExcludeSemantics(
-            child: Icon(icon, size: 32, color: theme.colorScheme.primary),
-          ),
+          WorkspaceIcon(icon, size: 32, color: theme.colorScheme.primary),
           const SizedBox(height: 12),
           Semantics(
             header: true,

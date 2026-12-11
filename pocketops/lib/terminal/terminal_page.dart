@@ -9,6 +9,7 @@ import 'package:xterm_plus/xterm_plus.dart';
 
 import '../ssh/workspace.dart';
 import '../ui/workspace_components.dart';
+import '../ui/workspace_icon.dart';
 
 /// A view of independent remote shells on one verified connection.
 class TerminalPage extends StatefulWidget {
@@ -255,13 +256,13 @@ class _TerminalPageState extends State<TerminalPage> {
               Expanded(
                 child: SingleChildScrollView(
                   child: WorkspaceEmptyState(
-                    icon: Icons.terminal,
+                    icon: WorkspaceGlyph.terminal,
                     title: _opening ? '正在打开终端' : '没有打开的终端',
                     action: _opening || !widget.connection.isActive
                         ? null
                         : FilledButton.icon(
                             onPressed: _open,
-                            icon: const Icon(Icons.add),
+                            icon: const WorkspaceIcon(WorkspaceGlyph.add),
                             label: const Text('新建终端'),
                           ),
                   ),
@@ -334,7 +335,7 @@ class _TerminalPageState extends State<TerminalPage> {
                     IconButton(
                       tooltip: '关闭终端 ${tab.number}',
                       onPressed: () => _close(index),
-                      icon: const Icon(Icons.close),
+                      icon: const WorkspaceIcon(WorkspaceGlyph.close),
                     ),
                   ],
                 ],
@@ -353,7 +354,7 @@ class _TerminalPageState extends State<TerminalPage> {
                       semanticsLabel: '正在打开终端',
                     ),
                   )
-                : const Icon(Icons.add),
+                : const WorkspaceIcon(WorkspaceGlyph.add),
           ),
         ],
       ),
@@ -415,6 +416,7 @@ class _TerminalPageState extends State<TerminalPage> {
             Semantics(
               identifier: 'terminal-clipboard-actions',
               child: PopupMenuButton<String>(
+                icon: const WorkspaceIcon(WorkspaceGlyph.moreVert),
                 tooltip: '终端剪贴板与滚动操作',
                 onSelected: (action) {
                   if (!_isSelected(active)) return;

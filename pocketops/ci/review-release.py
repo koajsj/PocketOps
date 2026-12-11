@@ -5,11 +5,17 @@ import re
 import shutil
 import sys
 import tempfile
+from collections import defaultdict
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from apk_evidence import NOTICE_PATH, write_json
+from material_icons import ICON_INDEX, ICON_LICENSE, ICON_REF, icon_source_receipt
+from review_apk_notice import FLUTTER_NOTICE_REVIEW, source_matches_notice
 from source_acquisition import (
-    DARTSSH_MANIFEST, DARTSSH_REF, DARTSSH_REVISION, SHA256, archive_tree_sha256, digest, download, file_checksums,
+    ANDROID_ENGINE_INPUTS, DARTSSH_MANIFEST, DARTSSH_REF, DARTSSH_REVISION, SHA256,
+    WUFFS_MIRROR_REVISION, WUFFS_SOURCE_ID, WUFFS_SOURCE_REVISION, WUFFS_SOURCE_SHA256, WUFFS_SOURCE_URL,
+    archive_tree_sha256, digest, download, file_checksums,
     inspect_archive, is_gitiles_archive, locked_pub_sources, verify_observed_source,
 )
 
@@ -18,6 +24,32 @@ def component_index(inventory):
     if len(rows) != len(inventory["components"]):
         raise SystemExit("SBOM contains duplicate component IDs")
     return rows
+
+
+def validate_apk_sbom(bom, components, closure):
+    app = bom["metadata"]["component"]
+    files = app["components"]
+    identifiers = [app["bom-ref"], *components, *(row["bom-ref"] for row in files)]
+    edges = {row["ref"]: row["dependsOn"] for row in bom["dependencies"]}
+    if (len(set(identifiers)) != len(identifiers) or len(edges) != len(bom["dependencies"])
+            or edges.keys() != set(identifiers)
+            or any(len(deps) != len(set(deps)) or not set(deps) <= edges.keys() for deps in edges.values())):
+        raise SystemExit("APK SBOM dependency graph contains duplicate or unresolved references")
+    expected_files = closure["nativeAndFontOrigins"] | closure["flutterAssetOrigins"] | closure["androidPayloadOrigins"]
+    if {row["name"] for row in files} != expected_files.keys() or len(files) != len(expected_files):
+        raise SystemExit("APK SBOM does not contain every inspected non-signature file")
+    for row in files:
+        name = row["name"]
+        if (row["hashes"] != [{"alg": "SHA-256", "content": closure["entries"][name]["sha256"]}]
+                or edges[row["bom-ref"]] != expected_files[name]["componentRefs"]):
+            raise SystemExit(f"APK SBOM contradicts the file evidence: {name}")
+    notice = next(row for row in files if row["name"] == NOTICE_PATH)
+    if {"name": "pocketops:notice-source-ledger-sha256", "value": closure["flutterNoticeLedgerSha256"]} not in notice["properties"]:
+        raise SystemExit("APK SBOM is missing its exact Flutter notice source ledger")
+    if not app["licenses"] or any(not component.get("licenses") for component in components.values()):
+        raise SystemExit("APK SBOM has a component without reviewed license information")
+    return {"componentCount": len(identifiers), "libraryCount": len(components), "fileCount": len(files),
+            "dependencyNodeCount": len(edges)}
 
 
 audit = Path(sys.argv[1])
@@ -34,6 +66,8 @@ source_receipt = json.loads((audit / "pocketops-source-evidence.json").read_text
 if (closure["status"] != "REVIEWED" or closure["gaps"]
         or closure["commit"] != revision["commit"] or closure["apkSha256"] != apk["apkSha256"]):
     raise SystemExit("Corresponding source requires the reviewed final APK closure")
+if digest(FLUTTER_NOTICE_REVIEW) != closure["flutterNoticeLedgerSha256"]:
+    raise SystemExit("APK closure has a different Flutter notice source ledger")
 if (final_bom["metadata"]["component"]["hashes"] != [{"alg": "SHA-256", "content": apk["apkSha256"]}]
         or final_bom["bomFormat"] != "CycloneDX" or not final_bom["compositions"]
         or any(item["aggregate"] != "complete" for item in final_bom["compositions"])):
@@ -78,6 +112,7 @@ for ref, item in actual.items():
     for key in ("purl", "type", "name", "group", "version", "scope", "licenses"):
         if reviewed[ref].get(key) != item.get(key):
             raise SystemExit(f"Reviewed component does not match final SBOM: {ref} {key}")
+validation = validate_apk_sbom(final_bom, actual, closure)
 if closure["mode"] != "release" or apk["buildMode"] != "release":
     raise SystemExit("Corresponding source requires an AOT Release build")
 
@@ -85,8 +120,8 @@ sources = review["sources"]
 indexed = {item["id"]: item for item in sources}
 pub_sources = locked_pub_sources(audit / "pubspec.lock")
 expected = set(closure["components"]) | set(pub_sources) | {
-    DARTSSH_REF, "flutter-engine", "material-icons", "android-build-toolchain", "dart-sdk", "skia", "icu", "boringssl",
-}
+    DARTSSH_REF, "flutter-engine", ICON_REF, "android-build-toolchain", WUFFS_SOURCE_ID,
+} | set(ANDROID_ENGINE_INPUTS)
 if len(indexed) != len(sources) or not expected <= indexed.keys():
     raise SystemExit("Reviewed source references do not cover the inventory and toolchain")
 framework_refs = {"pkg:pub/flutter@0.0.0", "pkg:pub/flutter_test@0.0.0", "pkg:pub/flutter_localizations@0.0.0"}
@@ -94,6 +129,15 @@ engine_refs = {"flutter-engine", "pkg:pub/sky_engine@0.0.0"} | {
     ref for ref in expected if ref.startswith("pkg:maven/io.flutter/")
 }
 observed_sources = {item["id"]: item for item in source_receipt["sources"]}
+icons = icon_source_receipt()
+if (icons != observed_sources[ICON_REF] or icons != closure["materialIconSourceReceipt"]
+        or any(indexed[ICON_REF][key] != icons[key] for key in ("revision", "source", "sha256"))):
+    raise SystemExit("Reviewed Material SVG sources differ from the compiled icon inputs")
+wuffs = indexed[WUFFS_SOURCE_ID]
+if (observed_sources["wuffs"]["revision"] != WUFFS_MIRROR_REVISION
+        or (wuffs["revision"], wuffs["source"], wuffs["sha256"])
+        != (WUFFS_SOURCE_REVISION, WUFFS_SOURCE_URL, WUFFS_SOURCE_SHA256)):
+    raise SystemExit("Wuffs requires the authoring source used for the pinned generated C mirror")
 source_aliases = {
     **{ref: "flutter-framework" for ref in framework_refs},
     **{ref: "flutter-engine" for ref in engine_refs},
@@ -109,14 +153,43 @@ for refs, pin in ((framework_refs, revision["flutterFrameworkRevision"]),
 for ref, pinned in pub_sources.items():
     if any(indexed[ref][key] != value for key, value in pinned.items()):
         raise SystemExit(f"Reviewed source differs from the Pub lock: {ref}")
-for asset in (Path("packages/dartssh2/LICENSE"), Path("pocketops/assets/legal/dartssh2-bcrypt-NOTICES.txt")):
+for asset in (
+    Path("packages/dartssh2/LICENSE"),
+    Path("pocketops/assets/legal/dartssh2-bcrypt-NOTICES.txt"),
+    ICON_LICENSE,
+    Path("docs/pocketops/notices/kotlin-stdlib-2.4.10-gwt.APACHE-2.0.txt"),
+    Path("docs/pocketops/notices/kotlin-stdlib-2.4.10-threetenbp.BSD-3-Clause.txt"),
+):
     if asset.read_text(encoding="utf-8").strip() not in notices:
         raise SystemExit(f"Reviewed notices omit original attribution: {asset}")
 
-required_sources = engine_refs | {"dart-sdk", "skia", "icu", "boringssl"} | (framework_refs - {"pkg:pub/flutter_test@0.0.0"}) | {
+required_sources = engine_refs | set(ANDROID_ENGINE_INPUTS) | {WUFFS_SOURCE_ID} | (
+    framework_refs - {"pkg:pub/flutter_test@0.0.0"}
+) | {
     component["purl"] for component in observed["components"]
     if component["purl"] in pub_sources and component.get("scope") == "required"
 }
+shader_files = defaultdict(dict)
+for asset in closure["flutterAssetOrigins"].values():
+    if asset["kind"] == "compiled-flutter-shader":
+        shader = asset["input"]
+        ref = shader["componentRef"]
+        source = indexed[ref]["source"]
+        file = shader["path"]
+        if ref in framework_refs:
+            file = f"flutter-{revision['flutterFrameworkRevision']}/packages/flutter/{file}"
+        shader_files[source][file] = shader["sha256"]
+notice_locations = defaultdict(set)
+mappings = review["apkModes"][apk["signature"]]["flutterNoticeLabels"]
+for label, sections in closure["flutterNoticeProvenance"].items():
+    for body, origin in sections.items():
+        for ref in mappings[label][body]:
+            if ref == DARTSSH_REF or not source_matches_notice(origin, indexed[ref]):
+                continue
+            path = origin["source_path"]
+            if origin["evidence_status"] == "LOCKED_SDK_NOTICE":
+                path = f"flutter-{origin['revision']}/{path}"
+            notice_locations[origin["source_archive"]].add(path)
 archives = {}
 receipt = []
 for item in sorted(sources, key=lambda entry: entry["id"]):
@@ -136,6 +209,11 @@ for item in sorted(sources, key=lambda entry: entry["id"]):
             raise SystemExit("Reviewed entry does not match the embedded dartssh2 source")
         receipt.append({**item, "materializedPath": DARTSSH_MANIFEST})
         continue
+    if ref == ICON_REF:
+        if delivery != "embedded" or license_id != "Apache-2.0" or item.get("sourcePaths") is not None:
+            raise SystemExit("Material Icons must use the embedded Apache-2.0 SVG sources")
+        receipt.append({**item, "materializedPath": ICON_INDEX.as_posix(), "dartSha256": icons["dartSha256"]})
+        continue
     url = urlsplit(item["source"])
     if url.scheme != "https" or not url.hostname or url.username or url.password or url.query or url.fragment:
         raise SystemExit(f"A public pinned source URL is required for {ref}")
@@ -151,6 +229,14 @@ for item in sorted(sources, key=lambda entry: entry["id"]):
         expected_paths = {"lib", "pubspec.yaml", *observed_sources[ref]["noticeSha256"]}
         if not expected_paths <= set(paths):
             raise SystemExit(f"Selected Pub source must retain its library, manifest and root notices: {ref}")
+    if paths is not None and ref == "rapidjson" and not {
+            "include/rapidjson", "BUILD.gn", "LICENSE", "license.txt"} <= set(paths):
+        raise SystemExit("Selected RapidJSON source must retain its headers, GN build file and root notices")
+    if paths is not None and ref == WUFFS_SOURCE_ID and not {
+            f"wuffs-{WUFFS_SOURCE_REVISION}/{name}"
+            for name in ("LICENSE", "cmd", "go.mod", "go.sum", "internal", "lang", "lib", "script", "std")
+    } <= set(paths):
+        raise SystemExit("Selected Wuffs source must retain its language, generator and build inputs")
     archives.setdefault(item["source"], []).append(item)
 
 included = Path("upstream-sources")
@@ -179,6 +265,7 @@ with tempfile.TemporaryDirectory() as scratch:
         extension, original_notices = inspect_archive(
             archive, check_distribution=bool(shipped), collect_notices=True,
             notice_depth=1 if hosts_pub else 2, materialize_to=selection, source_paths=paths, tree_entries=tree,
+            required_files=shader_files.get(url), notice_paths=notice_locations.get(url, ()),
         )
         if tree is not None and archive_tree_sha256(tree) != expected_digest:
             raise SystemExit(f"Reviewed Gitiles source archive has a different tree SHA-256: {url}")
@@ -206,4 +293,12 @@ with output.open("x", encoding="utf-8") as result:
                "sources": sorted(receipt, key=lambda entry: entry["id"])},
               result, indent=2, sort_keys=True)
     result.write("\n")
+write_json(Path("build-evidence/sbom-validation.json"), {
+    "status": "VERIFIED", "commit": revision["commit"], "apkSha256": apk["apkSha256"],
+    "sbomSha256": digest(Path("build-evidence/sbom-apk.cdx.json")), "closureSha256": closure["closureSha256"],
+    "flutterNoticeLedgerSha256": closure["flutterNoticeLedgerSha256"],
+    "checks": ["component-and-edge-agreement", "complete-composition", "apk-file-hashes-and-origins",
+               "reviewed-component-licenses", "locked-source-and-notice-agreement"],
+    **validation,
+})
 print(f"Verified and materialized reviewed source for {len(indexed)} records")

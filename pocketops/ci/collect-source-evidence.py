@@ -6,11 +6,12 @@ import json
 import re
 import sys
 import tempfile
-import zipfile
 from pathlib import Path, PurePosixPath
 
+from material_icons import ICON_LICENSE, icon_source_receipt
 from source_acquisition import (
     DARTSSH_MANIFEST, DARTSSH_REF, DARTSSH_REVISION, ENGINE_SOURCE_CHECKOUTS, deps_git_checkouts,
+    WUFFS_MIRROR_REVISION, WUFFS_SOURCE_ID, WUFFS_SOURCE_REVISION, WUFFS_SOURCE_URL,
     archive_tree_sha256, digest, download, engine_archive_urls, file_checksums, inspect_archive,
     is_gitiles_archive, locked_pub_sources,
 )
@@ -74,21 +75,13 @@ def verify_maven(module):
     return {"id": ref, "revision": version, "sourcesAttempted": urls, "status": "NEEDS_EXACT_SOURCE"}, {}
 
 
-def observe_input(label, revision, url, *, font_asset=False, source_archive=False):
+def observe_input(label, revision, url, *, source_archive=False):
     with tempfile.TemporaryDirectory() as scratch:
         upstream = Path(scratch) / "upstream"
         record = {"id": label, "revision": revision, "source": url}
         if download(url, upstream, timeout=180 if source_archive else 30):
             return {**record, "status": "NEEDS_UPSTREAM_EVIDENCE"}, {}
         record.update(sha256=digest(upstream), status="INPUT_OBSERVED_PENDING_REVIEW")
-        if font_asset:
-            _, notices = inspect_archive(upstream, collect_notices=True, notice_depth=2)
-            with zipfile.ZipFile(upstream) as archive:
-                record["fontSha256"] = {
-                    name: hashlib.sha256(archive.read(name)).hexdigest()
-                    for name in sorted(archive.namelist()) if name.lower().endswith((".otf", ".ttf"))
-                }
-            return record, notices
         if source_archive:
             tree = {} if is_gitiles_archive(url, revision) else None
             _, notices = inspect_archive(upstream, collect_notices=True, notice_depth=2, tree_entries=tree)
@@ -113,12 +106,8 @@ for variant in ("debug", "release"):
 
 framework = metadata["flutterFrameworkRevision"]
 engine = metadata["flutterEngineRevision"]
-font_url = metadata["flutterMaterialFontsArchive"]
-font_revision = re.fullmatch(
-    r"https://storage\.googleapis\.com/flutter_infra_release/flutter/fonts/([0-9a-f]{40})/fonts\.zip", font_url,
-)
-if not font_revision or any(not re.fullmatch(r"[0-9a-f]{40}", ref) for ref in (engine, framework)):
-    raise SystemExit("Expected pinned Flutter engine and Material font input coordinates")
+if any(not re.fullmatch(r"[0-9a-f]{40}", ref) for ref in (engine, framework)):
+    raise SystemExit("Expected pinned Flutter engine and framework coordinates")
 base = "https://raw.githubusercontent.com/flutter/flutter"
 engine_deps = observe_input("flutter-engine-DEPS", engine, f"{base}/{engine}/DEPS")
 engine_checkouts = (deps_git_checkouts(engine_deps[1]["flutter-engine-DEPS"].decode("utf-8"))
@@ -144,7 +133,6 @@ with concurrent.futures.ThreadPoolExecutor(max_workers=12) as pool:
     flutter_tasks = [
         pool.submit(observe_input, "flutter-framework-LICENSE", framework, f"{base}/{framework}/LICENSE"),
         pool.submit(observe_input, "flutter-engine-LICENSE", engine, f"{base}/{engine}/engine/src/flutter/LICENSE"),
-        pool.submit(observe_input, "material-icons-sdk-archive", font_revision[1], font_url, font_asset=True),
         pool.submit(observe_input, "flutter-framework", framework,
                     f"https://codeload.github.com/flutter/flutter/tar.gz/{framework}", source_archive=True),
         pool.submit(observe_input, "flutter-engine", engine,
@@ -152,7 +140,11 @@ with concurrent.futures.ThreadPoolExecutor(max_workers=12) as pool:
         *(pool.submit(observe_engine_component, source_id, checkout)
           for source_id, checkout in sorted(ENGINE_SOURCE_CHECKOUTS.items())),
     ]
-    records = [engine_deps, *(task.result() for task in [*pub_tasks, *maven_tasks, *flutter_tasks])]
+    if checkout_index.get(ENGINE_SOURCE_CHECKOUTS["wuffs"], {}).get("revision") == WUFFS_MIRROR_REVISION:
+        flutter_tasks.append(pool.submit(observe_input, WUFFS_SOURCE_ID, WUFFS_SOURCE_REVISION,
+                                         WUFFS_SOURCE_URL, source_archive=True))
+    records = [engine_deps, (icon_source_receipt(), {ICON_LICENSE.name: ICON_LICENSE.read_bytes()}),
+               *(task.result() for task in [*pub_tasks, *maven_tasks, *flutter_tasks])]
 (docs := destination.parent / "source-license-evidence").mkdir()
 for record, notices in records:
     for name, data in notices.items():

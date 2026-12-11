@@ -10,6 +10,8 @@
 
 结构化 Bash 补全支持命令名及简单路径，包括单引号包裹的部分含空格路径。交互终端可使用远端 Shell 自己的 Tab。文件写入、服务及容器变更按钮、后台监控和自主执行保持关闭。物理设备上的中文 IME、Keystore 硬件行为以及不同设备的 16 KiB 安装情况需要另行验证。已执行的验证以该版本随附证据为准。
 
-下载相应的 APK 与 `SHA256SUMS` 后，先核对下载文件的 SHA-256，再通过 Android 安装界面确认。标注 DEBUG-SIGNED 的安装包仅供体验，使用本次托管运行生成的临时证书。应用采用不可调试的 Release AOT 构建。Android 只允许相同签名原地升级，更换证书后可能需要卸载旧版。卸载前可导出非秘密配置，凭据及主机信任需重新建立。签名类型见下表所列证书摘要。
+下载 `pocketops-release-signed.apk` 与 `SHA256SUMS`，核对 APK 的 SHA-256 后，通过 Android 安装界面确认。公开 Beta 使用正式发布证书，采用不可调试的 Release AOT 构建。Android 要求原地升级使用同一证书。已安装的临时签名体验版可能需要卸载。卸载前可导出非秘密配置，凭据及主机信任需重新建立。
+
+对应源码、组件许可、许可证正文和清单均随本预发行版下载。项目采用 GNU AGPL v3，各第三方组件的许可及版权见随附通知。 [项目源码](https://github.com/koajsj/PocketOps) · [发布与许可证资产](https://github.com/koajsj/PocketOps/releases)
 
 ## 随包验证

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../ssh/workspace.dart';
 import '../ui/workspace_components.dart';
+import '../ui/workspace_icon.dart';
 import 'system_sample.dart';
 
 typedef _Reading = ({ProbeResult result, DateTime at, int ageStart});
@@ -134,6 +135,7 @@ class _ManagementPageState extends State<ManagementPage> {
                   decoration: const InputDecoration(labelText: '分类'),
                   child: DropdownButtonHideUnderline(
                     child: DropdownButton<ManagementArea>(
+                      icon: const WorkspaceIcon(WorkspaceGlyph.arrowDropDown),
                       isExpanded: true,
                       value: _selected.area,
                       onChanged: _request != null
@@ -162,6 +164,7 @@ class _ManagementPageState extends State<ManagementPage> {
                   decoration: const InputDecoration(labelText: '查询项目'),
                   child: DropdownButtonHideUnderline(
                     child: DropdownButton<ManagementProbe>(
+                      icon: const WorkspaceIcon(WorkspaceGlyph.arrowDropDown),
                       isExpanded: true,
                       value: _selected,
                       onChanged: _request != null
@@ -188,7 +191,7 @@ class _ManagementPageState extends State<ManagementPage> {
                 if (_request == null)
                   FilledButton.icon(
                     onPressed: _refresh,
-                    icon: const Icon(Icons.refresh),
+                    icon: const WorkspaceIcon(WorkspaceGlyph.refresh),
                     label: const Text('查询当前项目'),
                   )
                 else
@@ -196,7 +199,7 @@ class _ManagementPageState extends State<ManagementPage> {
                     onPressed: _request!.isCompleted
                         ? null
                         : () => setState(_cancel),
-                    icon: const Icon(Icons.close),
+                    icon: const WorkspaceIcon(WorkspaceGlyph.close),
                     label: Text(_request!.isCompleted ? '正在取消' : '取消查询'),
                   ),
               ],
@@ -211,7 +214,7 @@ class _ManagementPageState extends State<ManagementPage> {
           const SizedBox(height: 8),
         ],
         WorkspaceNotice(
-          icon: stale ? Icons.history : Icons.info_outline,
+          icon: stale ? WorkspaceGlyph.history : WorkspaceGlyph.infoOutline,
           message: _request != null
               ? _request!.isCompleted
                     ? '正在结束本地等待。'
@@ -259,6 +262,7 @@ class _ManagementPageState extends State<ManagementPage> {
               const Text('本次连接的根目录提醒阈值'),
               const SizedBox(width: 12),
               DropdownButton<int>(
+                icon: const WorkspaceIcon(WorkspaceGlyph.arrowDropDown),
                 value: _diskWarningPercent,
                 onChanged: (value) {
                   if (value != null)
@@ -281,13 +285,13 @@ class _ManagementPageState extends State<ManagementPage> {
             enableSuggestions: false,
             enableIMEPersonalizedLearning: false,
             decoration: InputDecoration(
-              prefixIcon: const Icon(Icons.search),
+              prefixIcon: const WorkspaceIcon(WorkspaceGlyph.search),
               labelText: '筛选当前结果',
               suffixIcon: _search.text.isEmpty
                   ? null
                   : IconButton(
                       onPressed: () => setState(_search.clear),
-                      icon: const Icon(Icons.clear),
+                      icon: const WorkspaceIcon(WorkspaceGlyph.clear),
                       tooltip: '清除筛选',
                     ),
             ),
@@ -298,16 +302,11 @@ class _ManagementPageState extends State<ManagementPage> {
           if (visible.isEmpty)
             const Text('当前结果中没有匹配的行。')
           else if (_selected == ManagementProbe.system)
-            ExpansionTile(
-              title: const Text('原始读数'),
-              children: [
-                SelectableText(
-                  visible
-                      .split('\n')
-                      .where((line) => !line.startsWith('BOOT '))
-                      .join('\n'),
-                ),
-              ],
+            _RawReadings(
+              text: visible
+                  .split('\n')
+                  .where((line) => !line.startsWith('BOOT '))
+                  .join('\n'),
             )
           else
             SelectableText(visible),
@@ -315,6 +314,32 @@ class _ManagementPageState extends State<ManagementPage> {
       ],
     );
   }
+}
+
+class _RawReadings extends StatefulWidget {
+  const _RawReadings({required this.text});
+
+  final String text;
+
+  @override
+  State<_RawReadings> createState() => _RawReadingsState();
+}
+
+class _RawReadingsState extends State<_RawReadings> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) => ExpansionTile(
+    title: const Text('原始读数'),
+    onExpansionChanged: (expanded) => setState(() => _expanded = expanded),
+    trailing: AnimatedRotation(
+      turns: _expanded ? 0.5 : 0,
+      duration: const Duration(milliseconds: 200),
+      curve: Curves.easeIn,
+      child: const WorkspaceIcon(WorkspaceGlyph.expandMore),
+    ),
+    children: [SelectableText(widget.text)],
+  );
 }
 
 class _SystemHistory extends StatelessWidget {

@@ -12,19 +12,32 @@ import '../ssh/workspace.dart' as ssh;
 import '../terminal/terminal_page.dart';
 import 'profile_dialogs.dart';
 import 'workspace_components.dart';
+import 'workspace_icon.dart';
 
 const _local = MethodChannel('dev.pocketops.candidate/local');
 const _lifecycle = MethodChannel('dev.pocketops.candidate/lifecycle');
 
 const _destinations = [
-  (label: '服务器', icon: Icons.dns_outlined, selected: Icons.dns),
-  (label: '终端', icon: Icons.terminal_outlined, selected: Icons.terminal),
-  (label: '文件', icon: Icons.folder_outlined, selected: Icons.folder),
-  (label: '助手', icon: Icons.code, selected: Icons.code),
+  (
+    label: '服务器',
+    icon: WorkspaceGlyph.dnsOutlined,
+    selected: WorkspaceGlyph.dns,
+  ),
+  (
+    label: '终端',
+    icon: WorkspaceGlyph.terminalOutlined,
+    selected: WorkspaceGlyph.terminal,
+  ),
+  (
+    label: '文件',
+    icon: WorkspaceGlyph.folderOutlined,
+    selected: WorkspaceGlyph.folder,
+  ),
+  (label: '助手', icon: WorkspaceGlyph.code, selected: WorkspaceGlyph.code),
   (
     label: '管理',
-    icon: Icons.monitor_heart_outlined,
-    selected: Icons.monitor_heart,
+    icon: WorkspaceGlyph.monitorHeartOutlined,
+    selected: WorkspaceGlyph.monitorHeart,
   ),
 ];
 
@@ -581,18 +594,18 @@ class _CandidateHomeState extends State<CandidateHome> {
                 ],
               ),
               tooltip: '关于与许可证',
-              icon: const Icon(Icons.description_outlined),
+              icon: const WorkspaceIcon(WorkspaceGlyph.descriptionOutlined),
             ),
           IconButton(
             onPressed: _diagnose,
             tooltip: '脱敏诊断',
-            icon: const Icon(Icons.info_outline),
+            icon: const WorkspaceIcon(WorkspaceGlyph.infoOutline),
           ),
           if (connection != null || _dialing)
             IconButton(
               onPressed: _workspace.disconnect,
               tooltip: connection == null ? '取消连接' : '断开连接',
-              icon: const Icon(Icons.link_off),
+              icon: const WorkspaceIcon(WorkspaceGlyph.linkOff),
             ),
         ],
       ),
@@ -609,8 +622,8 @@ class _CandidateHomeState extends State<CandidateHome> {
                 destinations: [
                   for (final destination in _destinations)
                     NavigationRailDestination(
-                      icon: Icon(destination.icon),
-                      selectedIcon: Icon(destination.selected),
+                      icon: WorkspaceIcon(destination.icon),
+                      selectedIcon: WorkspaceIcon(destination.selected),
                       label: Text(destination.label),
                     ),
                 ],
@@ -690,8 +703,8 @@ class _CandidateHomeState extends State<CandidateHome> {
               destinations: [
                 for (final destination in _destinations)
                   NavigationDestination(
-                    icon: Icon(destination.icon),
-                    selectedIcon: Icon(destination.selected),
+                    icon: WorkspaceIcon(destination.icon),
+                    selectedIcon: WorkspaceIcon(destination.selected),
                     label: destination.label,
                   ),
               ],
@@ -738,7 +751,7 @@ class _CandidateHomeState extends State<CandidateHome> {
                     if (challenge != null && _storageReady) ...[
                       WorkspaceNotice(
                         attention: true,
-                        icon: Icons.gpp_maybe_outlined,
+                        icon: WorkspaceGlyph.gppMaybeOutlined,
                         message: challenge.previous == null
                             ? '等待主机公钥核对'
                             : '主机公钥变更，连接已阻止',
@@ -757,8 +770,8 @@ class _CandidateHomeState extends State<CandidateHome> {
                         !_storageReady) ...[
                       WorkspaceNotice(
                         icon: error != null || !_storageReady
-                            ? Icons.error_outline
-                            : Icons.info_outline,
+                            ? WorkspaceGlyph.errorOutline
+                            : WorkspaceGlyph.infoOutline,
                         attention: error != null || !_storageReady,
                         message:
                             _message ??
@@ -813,14 +826,18 @@ class _CandidateHomeState extends State<CandidateHome> {
                           textInputAction: TextInputAction.search,
                           decoration: InputDecoration(
                             labelText: '搜索名称、分组或地址',
-                            prefixIcon: const Icon(Icons.search),
+                            prefixIcon: const WorkspaceIcon(
+                              WorkspaceGlyph.search,
+                            ),
                             suffixIcon: _serverSearch.text.isEmpty
                                 ? null
                                 : IconButton(
                                     tooltip: '清除服务器搜索',
                                     onPressed: () =>
                                         setState(_serverSearch.clear),
-                                    icon: const Icon(Icons.clear),
+                                    icon: const WorkspaceIcon(
+                                      WorkspaceGlyph.clear,
+                                    ),
                                   ),
                           ),
                         ),
@@ -833,36 +850,38 @@ class _CandidateHomeState extends State<CandidateHome> {
                           if (profiles.isNotEmpty)
                             FilledButton.tonalIcon(
                               onPressed: _locked ? null : _add,
-                              icon: const Icon(Icons.add),
+                              icon: const WorkspaceIcon(WorkspaceGlyph.add),
                               label: const Text('添加服务器'),
                             ),
                           TextButton.icon(
                             onPressed: _locked ? null : _import,
-                            icon: const Icon(Icons.file_open_outlined),
+                            icon: const WorkspaceIcon(
+                              WorkspaceGlyph.fileOpenOutlined,
+                            ),
                             label: const Text('导入配置'),
                           ),
                           if (profiles.isNotEmpty)
                             TextButton.icon(
                               onPressed: _locked ? null : _export,
-                              icon: const Icon(Icons.save_alt),
+                              icon: const WorkspaceIcon(WorkspaceGlyph.saveAlt),
                               label: const Text('导出配置'),
                             ),
                         ],
                       ),
                       if (profiles.isEmpty)
                         WorkspaceEmptyState(
-                          icon: Icons.dns_outlined,
+                          icon: WorkspaceGlyph.dnsOutlined,
                           title: '尚未添加服务器',
                           description: '添加目标后录入凭据，首次连接时核对主机公钥。',
                           action: FilledButton.icon(
                             onPressed: _locked ? null : _add,
-                            icon: const Icon(Icons.add),
+                            icon: const WorkspaceIcon(WorkspaceGlyph.add),
                             label: const Text('添加服务器'),
                           ),
                         )
                       else if (visible.isEmpty)
                         const WorkspaceEmptyState(
-                          icon: Icons.search,
+                          icon: WorkspaceGlyph.search,
                           title: '没有匹配的服务器',
                         ),
                     ],
@@ -909,8 +928,9 @@ class _CandidateHomeState extends State<CandidateHome> {
                 contentPadding: EdgeInsets.zero,
                 title: Text(hop.name),
                 subtitle: Text('第 ${index + 1} 跳 · ${hop.targetLabel}'),
-                leading: const Icon(Icons.alt_route),
+                leading: const WorkspaceIcon(WorkspaceGlyph.altRoute),
                 trailing: PopupMenuButton<String>(
+                  icon: const WorkspaceIcon(WorkspaceGlyph.moreVert),
                   enabled: !_locked,
                   tooltip: '调整第 ${index + 1} 跳',
                   onSelected: (action) {
@@ -932,7 +952,7 @@ class _CandidateHomeState extends State<CandidateHome> {
               ),
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.flag_outlined),
+              leading: const WorkspaceIcon(WorkspaceGlyph.flagOutlined),
               title: Text(target.name),
               subtitle: Text(target.targetLabel),
             ),
@@ -944,19 +964,19 @@ class _CandidateHomeState extends State<CandidateHome> {
                 if (_connection != null)
                   FilledButton.icon(
                     onPressed: () => _switch(1),
-                    icon: const Icon(Icons.terminal),
+                    icon: const WorkspaceIcon(WorkspaceGlyph.terminal),
                     label: const Text('打开终端'),
                   )
                 else if (!_dialing)
                   FilledButton.icon(
                     onPressed: _locked ? null : _connect,
-                    icon: const Icon(Icons.link),
+                    icon: const WorkspaceIcon(WorkspaceGlyph.link),
                     label: const Text('连接'),
                   ),
                 if (_connection != null || _dialing)
                   OutlinedButton.icon(
                     onPressed: _workspace.disconnect,
-                    icon: const Icon(Icons.link_off),
+                    icon: const WorkspaceIcon(WorkspaceGlyph.linkOff),
                     label: Text(_dialing ? '取消连接' : '断开连接'),
                   )
                 else
@@ -999,13 +1019,16 @@ class _CandidateHomeState extends State<CandidateHome> {
         ].join(' · '),
       ),
       selected: _target == profile,
-      leading: Icon(
-        _target == profile ? Icons.check_circle_outline : Icons.dns_outlined,
+      leading: WorkspaceIcon(
+        _target == profile
+            ? WorkspaceGlyph.checkCircleOutline
+            : WorkspaceGlyph.dnsOutlined,
       ),
       onTap: _locked ? null : () => _selectProfile(profile),
       trailing: Semantics(
         identifier: 'profile-actions',
         child: PopupMenuButton<String>(
+          icon: const WorkspaceIcon(WorkspaceGlyph.moreVert),
           enabled: !_locked,
           tooltip: '${profile.name} 的本地配置操作',
           onSelected: (action) => switch (action) {

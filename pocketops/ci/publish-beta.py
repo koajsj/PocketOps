@@ -35,11 +35,20 @@ def main(directory):
                        for name, (_, digest) in files.items() if name != "SHA256SUMS")
     if manifest != (directory / "SHA256SUMS").read_text():
         raise SystemExit("Checksum manifest does not describe exactly the proposed assets")
-    required = {"SHA256SUMS", "pocketops-corresponding-source.tar.gz", "SOURCE_MANIFEST.sha256",
-                "sbom.cdx.json", "sbom-summary.md", "apk-license-matrix.tsv", "THIRD-PARTY-NOTICES.txt",
-                "beta-release-notes.md", "build-metadata.json", "emulator-smoke.txt", "apk-closure.json"}
-    if not required <= files.keys() or len([name for name in files if name.endswith(".apk")]) != 1:
+    apk = "pocketops-release-signed.apk"
+    required = {apk, "pocketops-release-signed.json", "pocketops-release-signed.signature.txt",
+                "signing-certificate.sha256", "SHA256SUMS", "pocketops-corresponding-source.tar.gz",
+                "SOURCE_MANIFEST.sha256", "source-archive.sha256", "legacy-exclusions.json",
+                "sbom.cdx.json", "sbom-validation.json", "sbom-summary.md", "apk-license-matrix.tsv",
+                "THIRD-PARTY-NOTICES.txt", "beta-release-notes.md", "build-metadata.json",
+                "pocketops-ssh-verification.txt", "emulator-smoke.txt", "debug-keystore-evidence.txt", "apk-closure.json"}
+    if not required <= files.keys() or {name for name in files if name.endswith(".apk")} != {apk}:
         raise SystemExit("Incomplete asset set")
+    validation = json.loads((directory / "sbom-validation.json").read_text())
+    if (validation["status"] != "VERIFIED" or validation["commit"] != commit
+            or "sha256:" + validation["apkSha256"] != files[apk][1]
+            or "sha256:" + validation["sbomSha256"] != files["sbom.cdx.json"][1]):
+        raise SystemExit("SBOM validation does not describe the release APK and SBOM")
 
     def check_tag():
         ref = json.loads(gh("api", f"{api}/git/ref/tags/{tag}"))["object"]

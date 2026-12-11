@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../profiles/profile_store.dart';
 import '../ssh/workspace.dart';
+import 'workspace_icon.dart';
 
 Future<Profile?> editProfile(BuildContext context) => showDialog<Profile>(
   context: context,
@@ -93,6 +94,7 @@ class _NewProfileDialogState extends State<_NewProfileDialog> {
         ),
         _field(_user, 'SSH 账号', 128, identifier: 'profile-account'),
         DropdownButtonFormField<CredentialKind>(
+          icon: const WorkspaceIcon(WorkspaceGlyph.arrowDropDown),
           initialValue: _kind,
           isExpanded: true,
           decoration: const InputDecoration(labelText: '认证方式'),
@@ -273,7 +275,7 @@ class _CredentialDialogState extends State<_CredentialDialog> {
           if (useKey)
             OutlinedButton.icon(
               onPressed: _readingClipboard ? null : _pastePrivateKey,
-              icon: const Icon(Icons.paste),
+              icon: const WorkspaceIcon(WorkspaceGlyph.paste),
               label: Text(
                 _readingClipboard
                     ? '正在读取剪贴板'

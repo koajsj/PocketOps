@@ -19,6 +19,7 @@ docs/pocketops/beta-release-notes.md	文档	用法、架构、验收或发布约
 docs/pocketops/command-assistant.md	文档	用法、架构、验收或发布约定 command-assistant.md	FULLY_REVIEWED	—	更新	目录、链接及与实现的对应关系
 docs/pocketops/credential-vault.md	文档	用法、架构、验收或发布约定 credential-vault.md	FULLY_REVIEWED	—	更新	目录、链接及与实现的对应关系
 docs/pocketops/dartssh2-source.sha256	清单或锁	依赖、许可或审查索引 dartssh2-source.sha256	MECHANICALLY_CHECKED	—	更新	路径、行数、版本、摘要或字段交叉复核
+docs/pocketops/flutter-notice-source-evidence.tsv	清单或锁	历史 APK 通知正文与固定原文来源及待核对项	MECHANICALLY_CHECKED	发布前许可闭包	证据已登记	工件摘要、正文键、源档指纹及文字范围交叉复核
 docs/pocketops/dependency-license-inventory.tsv	清单或锁	依赖、许可或审查索引 dependency-license-inventory.tsv	MECHANICALLY_CHECKED	—	更新	路径、行数、版本、摘要或字段交叉复核
 docs/pocketops/implementation-status.md	文档	用法、架构、验收或发布约定 implementation-status.md	FULLY_REVIEWED	—	无	目录、链接及与实现的对应关系
 docs/pocketops/legacy-license-dispositions.csv	清单或锁	依赖、许可或审查索引 legacy-license-dispositions.csv	MECHANICALLY_CHECKED	—	无	路径、行数、版本、摘要或字段交叉复核
@@ -28,6 +29,8 @@ docs/pocketops/maven-source-license-evidence.tsv	清单或锁	Release Maven 源 
 docs/pocketops/migration-decisions.md	文档	用法、架构、验收或发布约定 migration-decisions.md	FULLY_REVIEWED	—	无	目录、链接及与实现的对应关系
 docs/pocketops/notices/crypto-3.0.8.BSD-3-Clause.txt	许可和归属	项目或第三方许可原文与通知	MECHANICALLY_CHECKED	—	无	归属记录、文件清单及固定文本比对
 docs/pocketops/notices/flutter-3.50.1.BSD-3-Clause.txt	许可和归属	项目或第三方许可原文与通知	MECHANICALLY_CHECKED	—	无	归属记录、文件清单及固定文本比对
+docs/pocketops/notices/kotlin-stdlib-2.4.10-gwt.APACHE-2.0.txt	许可和归属	Kotlin stdlib 采用的 GWT 原始许可	MECHANICALLY_CHECKED	—	原文已纳入	固定上游字节及 SHA-256 对账
+docs/pocketops/notices/kotlin-stdlib-2.4.10-threetenbp.BSD-3-Clause.txt	许可和归属	Kotlin stdlib 采用的 ThreeTenBP 原始许可	MECHANICALLY_CHECKED	—	原文已纳入	固定上游字节及 SHA-256 对账
 docs/pocketops/notices/xterm_plus-4.1.0.MIT.txt	许可和归属	项目或第三方许可原文与通知	MECHANICALLY_CHECKED	—	无	归属记录、文件清单及固定文本比对
 docs/pocketops/pub-license-evidence.json	清单或锁	Pub 包根许可摘要与人工结论	MECHANICALLY_CHECKED	历史提交的来源证据，最终 APK 闭包待复核	未宣称完整	结构、提交标识及源文件对应关系
 docs/pocketops/security-model.md	文档	用法、架构、验收或发布约定 security-model.md	FULLY_REVIEWED	—	无	目录、链接及与实现的对应关系
@@ -143,6 +146,7 @@ pocketops/android/gradle.properties	构建或平台配置	Android、Kotlin 与�
 pocketops/android/gradle/wrapper/gradle-wrapper.properties	构建或平台配置	Gradle 分发版本与摘要	FULLY_REVIEWED	—	无	源码及调用链或配置交叉复核
 pocketops/android/settings.gradle	构建或平台配置	Gradle 插件及依赖仓库	FULLY_REVIEWED	—	无	源码及调用链或配置交叉复核
 pocketops/assets/legal/AGPL-3.0.txt	许可和归属	项目或第三方许可原文与通知	MECHANICALLY_CHECKED	—	无	归属记录、文件清单及固定文本比对
+pocketops/assets/legal/material-icons-svg.APACHE-2.0.txt	许可和归属	固定 SVG 的 Apache-2.0 原文	MECHANICALLY_CHECKED	—	已纳入应用许可证页	固定上游字节及 SHA-256 对账
 pocketops/assets/legal/dartssh2-bcrypt-NOTICES.txt	许可和归属	项目或第三方许可原文与通知	MECHANICALLY_CHECKED	—	无	归属记录、文件清单及固定文本比对
 pocketops/ci/apk_evidence.py	CI 脚本及夹具	APK 条目、Pub 锁和许可字节摘要	FULLY_REVIEWED	归档路径与重复条目检查	运行待 CI	核对 ZIP 路径、重复条目、锁字段和摘要接口
 pocketops/ci/archive-source.py	CI 脚本及夹具	确定性源码归档和清单	FULLY_REVIEWED	—	无	源码及调用链或配置交叉复核

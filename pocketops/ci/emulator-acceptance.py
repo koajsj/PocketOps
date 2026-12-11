@@ -486,7 +486,17 @@ def acceptance(device, ssh, report):
         passed("nativeDecryptCount", "native decrypt calls=1 on verified-host authentication")
 
     terminal_acceptance(device, ssh, passed, report)
+    # Sending the draft focuses the terminal again. xterm opens its input
+    # connection, and the phone layout hides bottom navigation while IME shows.
+    print("terminalNavigation=waiting-for-input-focus", file=report, flush=True)
+    device.ime(True)
+    device.keys("KEYCODE_BACK")
+    device.ime(False)
+    device.expect("远程终端")
+    print("terminalNavigation=keyboard-dismissed", file=report, flush=True)
     device.tap("服务器")
+    device.expect("PocketOps")
+    print("terminalNavigation=servers-open", file=report, flush=True)
     device.tap("断开连接")
     device.expect("PocketOps")
     device.save_dialog(ssh.password)

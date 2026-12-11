@@ -14,6 +14,16 @@ void main() {
     yield LicenseEntryWithLineBreaks(const [
       'dartssh2 · bcrypt',
     ], await rootBundle.loadString('assets/legal/dartssh2-bcrypt-NOTICES.txt'));
+    final materialIconsLicense = await rootBundle.loadString(
+      'assets/legal/material-icons-svg.APACHE-2.0.txt',
+    );
+    yield LicenseEntryWithLineBreaks(
+      const ['Google Material Icons SVG'],
+      'Google Material Icons SVG · Apache-2.0\n'
+      'https://github.com/google/material-design-icons/\n\n'
+      'PocketOps 保留上游矢量源文件，由 SVG 转换为 Dart 绘制路径。\n\n'
+      '$materialIconsLicense',
+    );
   });
   runApp(const PocketOpsCandidate());
 }

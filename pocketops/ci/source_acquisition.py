@@ -60,14 +60,29 @@ ENGINE_SOURCE_CHECKOUTS = {
     "angle": ENGINE_DIR + "angle",
     "boringssl": ENGINE_DIR + "boringssl/src",
     "dart-sdk": ENGINE_DIR + "dart",
+    "expat": ENGINE_DIR + "expat",
     "freetype2": ENGINE_DIR + "freetype2",
     "harfbuzz": ENGINE_DIR + "harfbuzz",
     "icu": ENGINE_DIR + "icu",
     "khronos-vulkan-validation-layers": ENGINE_DIR + "vulkan-deps/vulkan-validation-layers/src",
     "libjpeg-turbo": ENGINE_DIR + "libjpeg-turbo/src",
+    "libpng": ENGINE_DIR + "libpng",
+    "libwebp": ENGINE_DIR + "libwebp",
     "rapidjson": ENGINE_DIR + "rapidjson",
     "skia": ENGINE_DIR + "skia",
+    "wuffs": ENGINE_DIR + "wuffs",
+    "zlib": ENGINE_DIR + "zlib",
 }
+# Required native inputs already traced to the Android engine and Dart runtime.
+ANDROID_ENGINE_INPUTS = (
+    "boringssl", "dart-sdk", "expat", "freetype2", "harfbuzz", "icu", "libjpeg-turbo", "libpng", "libwebp",
+    "rapidjson", "skia", "wuffs", "zlib",
+)
+WUFFS_MIRROR_REVISION = "600cd96cf47788ee3a74b40a6028b035c9fd6a61"
+WUFFS_SOURCE_REVISION = "1b9a6cb85b9f359595bd264d4c95da5d1291adc5"
+WUFFS_SOURCE_ID = "wuffs-authoring-source"
+WUFFS_SOURCE_URL = f"https://codeload.github.com/google/wuffs/tar.gz/{WUFFS_SOURCE_REVISION}"
+WUFFS_SOURCE_SHA256 = "5f88f62b930b835da82d659689a4fe6849b600decf829ab97311c2b0cb21c5e8"
 # Confirmed mirrors permit a stable archive download by the identical Git pin.
 ENGINE_SOURCE_MIRRORS = {
     "boringssl": "google/boringssl",
@@ -142,7 +157,7 @@ def file_checksums(android_root):
 
 def verify_observed_source(ref, item, observed):
     # A reviewed Git source tree can supply a Maven release whose repository lacks a source jar.
-    strict = (ref.startswith("pkg:pub/") and ref != DARTSSH_REF) or ref in {"dart-sdk", "skia", "icu", "boringssl"}
+    strict = (ref.startswith("pkg:pub/") and ref != DARTSSH_REF) or ref in ANDROID_ENGINE_INPUTS or ref == WUFFS_SOURCE_ID
     materialized = observed and "sha256" in observed
     if strict and (not materialized or observed["status"] not in {
             "SOURCE_AND_NOTICES_VERIFIED", "INPUT_OBSERVED_PENDING_REVIEW"}):
@@ -162,12 +177,14 @@ def is_gitiles_archive(url, revision):
 
 
 def inspect_archive(path, *, check_distribution=False, collect_notices=False, notice_depth=1,
-                    materialize_to=None, source_paths=(), tree_entries=None):
+                    materialize_to=None, source_paths=(), tree_entries=None, required_files=None, notice_paths=()):
     prefixes = {PurePosixPath(item) for item in source_paths}
     if any(prefix.is_absolute() or ".." in prefix.parts or not prefix.parts
            or prefix.as_posix() not in source_paths for prefix in prefixes):
         raise SystemExit("sourcePaths must contain canonical relative archive paths")
     matched = set()
+    pending_files = dict(required_files or {})
+    pending_notices = set(notice_paths)
     notices = {}
     seen = set()
     selected_size = 0
@@ -198,6 +215,14 @@ def inspect_archive(path, *, check_distribution=False, collect_notices=False, no
                 raise SystemExit(f"Unsupported Gitiles archive member: {name}")
             tree_entries[relative.as_posix()] = (kind, executable, size, value)
         selected = {prefix for prefix in prefixes if relative == prefix or prefix in relative.parents}
+        if name in pending_files:
+            if kind != "file" or (prefixes and not selected):
+                raise SystemExit(f"Required build input must be included as a source file: {name}")
+            with open_content() as content:
+                if hashlib.file_digest(content, "sha256").hexdigest() != pending_files.pop(name):
+                    raise SystemExit(f"Source file differs from the recorded build input: {name}")
+        if name in pending_notices and kind == "file":
+            pending_notices.remove(name)
         if check_distribution and (not prefixes or selected):
             if kind not in {"file", "directory"} or EXCLUDED.search(name):
                 raise SystemExit(f"Excluded source archive member: {name}")
@@ -225,6 +250,10 @@ def inspect_archive(path, *, check_distribution=False, collect_notices=False, no
                 notices[name] = content.read()
 
     def complete(extension):
+        if pending_files:
+            raise SystemExit(f"Source archive is missing build inputs: {sorted(pending_files)}")
+        if pending_notices:
+            raise SystemExit(f"Source archive omits recorded notice locations: {sorted(pending_notices)}")
         if matched != prefixes:
             raise SystemExit(f"Required archive paths were not materialized: {sorted(prefixes - matched)}")
         return extension, notices

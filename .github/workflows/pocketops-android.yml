@@ -16,6 +16,8 @@ on:
       - 'docs/pocketops/dartssh2-source.sha256'
       - 'docs/pocketops/release/**'
       - 'docs/pocketops/pub-license-evidence.json'
+      - 'docs/pocketops/flutter-notice-source-evidence.tsv'
+      - 'docs/pocketops/notices/**'
       - 'docs/pocketops/legacy-license-dispositions.csv'
   workflow_dispatch:
     inputs:
@@ -97,18 +99,22 @@ jobs:
             --jq '.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch") | .id')
           for run_id in $run_ids; do
             if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/jobs" \
-              --jq 'any(.jobs[]; .name == "android" and .conclusion == "success")' | grep -Fxq true; then
+              --jq '[.jobs[] | select(.conclusion == "success") | .name] | contains(["source", "dart", "android"])' \
+              | grep -Fxq true && gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/artifacts" \
+              --jq '[.artifacts[] | select(.expired == false) | .name] | contains(["pocketops-debug-device", "pocketops-ssh-verification"])' \
+              | grep -Fxq true; then
               echo "run=$run_id" >> "$GITHUB_OUTPUT"
               exit 0
             fi
           done
-          printf '%s\n' 'Run the standard Android workflow on main for this exact commit before publishing.' >&2
+          printf '%s\n' 'The exact release commit requires successful main CI with retained SSH and device evidence.' >&2
           exit 1
     permissions:
       contents: read
       actions: read
 
   dart:
+    if: github.ref_type == 'branch'
     needs: source
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -336,7 +342,7 @@ jobs:
 
   release-verify:
     if: github.ref_type == 'tag'
-    needs: [source, dart]
+    needs: source
     permissions:
       contents: read
       actions: read
@@ -379,9 +385,12 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: bash pocketops/ci/sign-android.sh "$POCKETOPS_OUTPUT" "$POCKETOPS_OUTPUT" release
       - run: bash pocketops/ci/prepare-sshd.sh
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - name: Retrieve the same commit's successful SSH observations
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: pocketops-ssh-verification
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.source.outputs.debug_run }}
           digest-mismatch: error
           path: ${{ runner.temp }}/pocketops-ssh-verification
       - name: Retrieve the same commit's successful Debug device observations
@@ -426,6 +435,7 @@ jobs:
           cp "$input/sbom.cdx.json" "$output/sbom-resolved.cdx.json"
           cp "$input/pocketops-corresponding-source.tar.gz" "$output/"
           tar -xOf "$output/pocketops-corresponding-source.tar.gz" pocketops-corresponding-source/SOURCE_MANIFEST.sha256 > "$output/SOURCE_MANIFEST.sha256"
+          tar -xOf "$output/pocketops-corresponding-source.tar.gz" pocketops-corresponding-source/build-evidence/sbom-validation.json > "$output/sbom-validation.json"
           cp "$RUNNER_TEMP/pocketops-ssh-verification/pocketops-ssh-verification.txt" "$output/"
           test -s "$output/pocketops-ssh-verification.txt"
           cp docs/pocketops/release/THIRD-PARTY-NOTICES.txt docs/pocketops/release/source-inputs.json "$output/"
@@ -437,7 +447,7 @@ jobs:
           jq -e '.bomFormat == "CycloneDX" and (.components | length > 0)
             and any(.compositions[]; .aggregate == "complete")' "$output/sbom-reviewed.cdx.json" >/dev/null
           cp docs/pocketops/beta-release-notes.md "$output/"
-          jq -r '"- \(.signature) · 签名证书 SHA-256 \(.certificateSha256) · APK SHA-256 \(.apkSha256)"' \
+          jq -r '"- \(.signature) · 签名证书 SHA-256 \(.certificateSha256) · APK SHA-256 \(.apkSha256)\n- ABI \(.abis | join(", ")) · 16 KiB ELF 与 ZIP 对齐检查已通过。"' \
             "$output/$(basename "${apk%.apk}").json" >> "$output/beta-release-notes.md"
           export LC_ALL=C
           (cd "$output" && sha256sum -- * > SHA256SUMS && sha256sum --strict --check SHA256SUMS)

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../ssh/workspace.dart';
 import '../ui/workspace_components.dart';
+import '../ui/workspace_icon.dart';
 import 'command_catalog.dart';
 import 'command_library.dart';
 
@@ -442,8 +443,8 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
                   WorkspaceNotice(
                     attention: intent.highRisk,
                     icon: intent.highRisk
-                        ? Icons.warning_amber_rounded
-                        : Icons.info_outline,
+                        ? WorkspaceGlyph.warningAmberRounded
+                        : WorkspaceGlyph.infoOutline,
                     message: switch (intent.risk) {
                       CommandRisk.readOnly => '风险提示：常见只读命令',
                       CommandRisk.modifying => '风险提示：可能创建文件或目录',
@@ -623,7 +624,7 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
       children: [
         if (!connected) ...[
           const WorkspaceNotice(
-            icon: Icons.link_off,
+            icon: WorkspaceGlyph.linkOff,
             message: '未连接服务器',
             description: '可以浏览离线模板并准备草稿。连接后可请求补全，命令需审阅后提交。',
           ),
@@ -654,14 +655,14 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
           children: [
             OutlinedButton.icon(
               onPressed: _completing || _running ? null : _suggestFromCatalog,
-              icon: const Icon(Icons.menu_book_outlined),
+              icon: const WorkspaceIcon(WorkspaceGlyph.menuBookOutlined),
               label: const Text('离线补词'),
             ),
             OutlinedButton.icon(
               onPressed: connected && !_completing && !_running
                   ? _complete
                   : null,
-              icon: const Icon(Icons.more_horiz),
+              icon: const WorkspaceIcon(WorkspaceGlyph.moreHoriz),
               label: const Text('Bash 补全'),
             ),
             if (_completing)
@@ -680,7 +681,7 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
                           _draft.value.composing.isCollapsed)
                   ? _review
                   : null,
-              icon: const Icon(Icons.fact_check_outlined),
+              icon: const WorkspaceIcon(WorkspaceGlyph.factCheckOutlined),
               label: Text(_running ? '正在等待结果' : '审阅命令'),
             ),
           ],
@@ -688,7 +689,7 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
         if (_completionStatus case final status?)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),
-            child: WorkspaceNotice(icon: Icons.code, message: status),
+            child: WorkspaceNotice(icon: WorkspaceGlyph.code, message: status),
           ),
         if (_candidates.isNotEmpty)
           Wrap(
@@ -765,13 +766,13 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
           textInputAction: TextInputAction.search,
           decoration: InputDecoration(
             labelText: '搜索命令或用途',
-            prefixIcon: const Icon(Icons.search),
+            prefixIcon: const WorkspaceIcon(WorkspaceGlyph.search),
             suffixIcon: _search.text.isEmpty
                 ? null
                 : IconButton(
                     tooltip: '清除命令搜索',
                     onPressed: _search.clear,
-                    icon: const Icon(Icons.clear),
+                    icon: const WorkspaceIcon(WorkspaceGlyph.clear),
                   ),
             border: const OutlineInputBorder(),
           ),
@@ -789,7 +790,9 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
           const Text('本次收藏和历史仅保存在当前页面，无法写入本地存储。'),
         if (visible.isEmpty && !_loading)
           WorkspaceEmptyState(
-            icon: _favoritesOnly ? Icons.star_border : Icons.search,
+            icon: _favoritesOnly
+                ? WorkspaceGlyph.starBorder
+                : WorkspaceGlyph.search,
             title: _favoritesOnly && query.isEmpty ? '尚未收藏模板' : '没有匹配的模板',
           ),
         for (final template in visible)
@@ -810,10 +813,10 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
                   onPressed: _loading
                       ? null
                       : () => setState(() => _library.toggle(template.id)),
-                  icon: Icon(
+                  icon: WorkspaceIcon(
                     _library.favorites.contains(template.id)
-                        ? Icons.star
-                        : Icons.star_border,
+                        ? WorkspaceGlyph.star
+                        : WorkspaceGlyph.starBorder,
                   ),
                 ),
               ),
