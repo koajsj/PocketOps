@@ -196,6 +196,7 @@ class _CandidateHomeState extends State<CandidateHome> {
     await _store.addProfiles([profile]);
     _target ??= profile;
     _message = '已添加服务器。请录入凭据后连接。';
+    if (mounted) await _enterCredential(profile);
   });
 
   Future<void> _edit(Profile profile) => _localChange(() async {
@@ -235,10 +236,14 @@ class _CandidateHomeState extends State<CandidateHome> {
     }
   });
 
-  Future<void> _saveCredential(Profile profile) => _localChange(() async {
+  Future<void> _saveCredential(Profile profile) =>
+      _localChange(() => _enterCredential(profile));
+
+  Future<void> _enterCredential(Profile profile) async {
     final value = await editCredential(context, profile);
     if (value == null) return;
     try {
+      if (!mounted) return;
       _workspace.dismissChallenge();
       final cleanupComplete = await _vault.save(
         profile,
@@ -249,7 +254,7 @@ class _CandidateHomeState extends State<CandidateHome> {
     } finally {
       value.bytes.fillRange(0, value.bytes.length, 0);
     }
-  });
+  }
 
   Future<void> _remove(Profile profile) => _localChange(() async {
     final choice = await showDialog<bool>(

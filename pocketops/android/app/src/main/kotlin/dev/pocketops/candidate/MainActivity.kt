@@ -82,6 +82,7 @@ class MainActivity : FlutterActivity() {
 
     private fun closeWorkspace() {
         if (::vault.isInitialized) vault.cancelPending()
+        if (::local.isInitialized) local.suspendPrivateKeyRead()
         if (::documents.isInitialized) documents.suspendOperation()
         if (::lifecycleChannel.isInitialized) lifecycleChannel.invokeMethod("background", null)
     }

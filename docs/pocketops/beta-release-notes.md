@@ -2,7 +2,7 @@
 
 适用于 Android 9（API 28）或更高版本的 arm64 与 x86_64 设备。应用 ID 为 `dev.pocketops.candidate`，可与 Kotlin 版并存。
 
-- SSH 逐跳核对公钥，最多四台跳板。密码和支持的 OpenSSH 私钥由 Android Keystore 保护。
+- SSH 支持用户名加密码或私钥文件。可导入 OpenSSH 和未加密的 RSA / EC PEM，凭据由 Android Keystore 保护。最多四台跳板，每跳单独核对主机公钥。
 - 同一连接可打开三路终端。中文命令助手提供离线模板、向导、草稿与一次性审批。
 - SFTP 支持目录浏览、UTF-8 只读预览和单文件下载。较大目录会标明截断，下载上限 32 MiB。
 - Linux、systemd、Docker 和 Podman 面板提供当前连接下的手动只读快照。远端权限与工具决定可用查询。

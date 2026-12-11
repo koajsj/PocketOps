@@ -6,7 +6,7 @@
 |---|---|---|
 | 独立 Android 身份和来源 | IMPLEMENTED | [入口](../../pocketops/lib/main.dart)、[安卓配置](../../pocketops/android/app/build.gradle)。固定 Git 基线与候选 application ID 已设定。 |
 | 逐跳 SSH、信任变更、连接代际 | IMPLEMENTED | [工作区](../../pocketops/lib/ssh/workspace.dart)。最多四台显式跳板及一个目标，新增当前跳数、迟到转发销毁和待完成等待器清理。带外原始公钥匹配后保存，再显式重拨。 |
-| Keystore 和用户私钥 | PARTIAL | [原生密文](../../pocketops/android/app/src/main/kotlin/dev/pocketops/candidate/CredentialVault.kt)与[惰性签名](../../pocketops/lib/ssh/workspace.dart)。密码及 OpenSSH Ed25519、RSA、ECDSA，支持受限 bcrypt 和同密文中的可选口令。SHA-1、PKCS#1/SEC1/PKCS#8、生物识别保持关闭。 |
+| Keystore 和用户私钥 | PARTIAL | [原生密文](../../pocketops/android/app/src/main/kotlin/dev/pocketops/candidate/CredentialVault.kt)与[惰性签名](../../pocketops/lib/ssh/workspace.dart)。密码、单文件导入和粘贴均已接入。支持 OpenSSH Ed25519、RSA、ECDSA（含受限 bcrypt）和未加密 PKCS#1/SEC1。公钥可推导。SHA-1、PKCS#8、加密传统 PEM 和生物识别保持关闭。新导入路径待真机验收。 |
 | 离线助手与审批 | IMPLEMENTED | [准确目标和单次提交](../../pocketops/lib/ssh/command_approval.dart)。38 个模板、11 个常见任务向导入口、受限 systemd 参数向导、收藏与模板 ID/时间历史。 |
 | Bash 补全 | PARTIAL | [有界补全](../../pocketops/lib/ssh/bash_completion.dart)。首个命令名及简单路径，支持取消、去重、版本与光标复核。支持有界的 UTF-8 字面路径和含空格的单引号路径。复杂路径、可编程参数、Zsh 和 Fish 继续走真实 Tab。 |
 | 三 PTY 与中文草稿 | PARTIAL | [标签状态、键盘与剪贴板](../../pocketops/lib/terminal/terminal_page.dart)。独立粘贴按钮显示读取结果，文本先放进本标签单行草稿，用户显式发送。支持选中复制、回到最新及清除本地显示。中文 IME、键盘、ANSI 和旋转待实机验证。 |

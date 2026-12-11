@@ -1,6 +1,14 @@
+import 'dart:convert';
+
 import 'package:flutter/services.dart';
 
 import '../profiles/profile_store.dart';
+
+Future<String?> pickPrivateKey() async {
+  const local = MethodChannel('dev.pocketops.candidate/local');
+  final bytes = await local.invokeMethod<Uint8List>('choosePrivateKey');
+  return bytes == null ? null : utf8.decode(bytes);
+}
 
 class CredentialVault {
   static const _channel = MethodChannel('dev.pocketops.candidate/vault');

@@ -3,7 +3,11 @@ package dev.pocketops.candidate
 import android.app.Activity
 import android.app.KeyguardManager
 import android.content.ActivityNotFoundException
+import android.content.ContentResolver
 import android.content.Intent
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
@@ -16,14 +20,24 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
+import java.io.InputStream
 import java.nio.ByteBuffer
 import java.util.concurrent.Executors
 
 internal class LocalProfiles(private val activity: MainActivity) {
     private val file = AtomicFile(File(activity.noBackupFilesDir, "profiles-v1.json"))
     private val documentsWorker = Executors.newSingleThreadExecutor()
+    private val main = Handler(Looper.getMainLooper())
     private var picker: MethodChannel.Result? = null
     private var exportBytes: ByteArray? = null
+    private var privateKeyReadInProgress = false
+    private val privateKeyTimeout = Runnable {
+        val callback = picker
+        picker = null
+        callback?.error("private_key_timeout", null, null)
+    }
+
+    private class DocumentTooLarge : IOException()
 
     fun handle(call: MethodCall, result: MethodChannel.Result) {
         try {
@@ -74,6 +88,14 @@ internal class LocalProfiles(private val activity: MainActivity) {
                 "chooseImport" -> {
                     chooseDocument(result, Intent(Intent.ACTION_OPEN_DOCUMENT), IMPORT_DOCUMENT)
                 }
+                "choosePrivateKey" -> {
+                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType("*/*")
+                        .putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    chooseDocument(result, intent, IMPORT_PRIVATE_KEY)
+                }
                 "exportProfiles" -> {
                     val bytes = call.arguments<ByteArray>() ?: throw IOException()
                     if (bytes.isEmpty() || bytes.size > MAX_IMPORT) throw IOException()
@@ -89,7 +111,7 @@ internal class LocalProfiles(private val activity: MainActivity) {
     }
 
     private fun chooseDocument(result: MethodChannel.Result, intent: Intent, request: Int, bytes: ByteArray? = null) {
-        if (picker != null) throw IOException()
+        if (picker != null || privateKeyReadInProgress) throw IOException()
         try {
             if (request == IMPORT_DOCUMENT) {
                 intent.addCategory(Intent.CATEGORY_OPENABLE).setType("application/json")
@@ -103,7 +125,7 @@ internal class LocalProfiles(private val activity: MainActivity) {
     }
 
     fun onActivityResult(request: Int, code: Int, data: Intent?): Boolean {
-        if (request != IMPORT_DOCUMENT && request != EXPORT_DOCUMENT) return false
+        if (request != IMPORT_DOCUMENT && request != EXPORT_DOCUMENT && request != IMPORT_PRIVATE_KEY) return false
         val callback = picker ?: return true
         val bytes = exportBytes
         exportBytes = null
@@ -111,6 +133,10 @@ internal class LocalProfiles(private val activity: MainActivity) {
         if (code != Activity.RESULT_OK || uri == null) {
             picker = null
             callback.success(null)
+            return true
+        }
+        if (request == IMPORT_PRIVATE_KEY) {
+            activity.whenResumed { if (picker === callback) readPrivateKey(uri, callback) }
             return true
         }
         if (request == EXPORT_DOCUMENT) {
@@ -177,22 +203,7 @@ internal class LocalProfiles(private val activity: MainActivity) {
         documentsWorker.execute {
             val payload = try {
                 val input = activity.contentResolver.openInputStream(uri) ?: throw IOException()
-                val buffer = ByteArray(MAX_IMPORT + 1)
-                try {
-                    input.use {
-                        var size = 0
-                        while (size < buffer.size) {
-                            val count = it.read(buffer, size, buffer.size - size)
-                            if (count < 0) break
-                            if (count == 0) throw IOException()
-                            size += count
-                        }
-                        if (size > MAX_IMPORT) throw IOException()
-                        buffer.copyOf(size)
-                    }
-                } finally {
-                    buffer.fill(0)
-                }
+                input.use { readBounded(it, MAX_IMPORT) }
             } catch (_: IOException) {
                 null
             } catch (_: SecurityException) {
@@ -213,7 +224,78 @@ internal class LocalProfiles(private val activity: MainActivity) {
         return true
     }
 
+    private fun readPrivateKey(uri: Uri, callback: MethodChannel.Result) {
+        privateKeyReadInProgress = true
+        main.postDelayed(privateKeyTimeout, PRIVATE_KEY_TIMEOUT_MS)
+        documentsWorker.execute {
+            var payload: ByteArray? = null
+            val error = try {
+                if (uri.scheme != ContentResolver.SCHEME_CONTENT ||
+                    !DocumentsContract.isDocumentUri(activity, uri)
+                ) throw IOException()
+                val descriptor = activity.contentResolver.openFileDescriptor(uri, "r") ?: throw IOException()
+                ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { input ->
+                    val stat = Os.fstat(descriptor.fileDescriptor)
+                    if (!OsConstants.S_ISREG(stat.st_mode)) throw IOException()
+                    if (stat.st_size !in 1L..MAX_PRIVATE_KEY.toLong()) throw DocumentTooLarge()
+                    val bytes = readBounded(input, MAX_PRIVATE_KEY)
+                    if (bytes.isEmpty()) throw DocumentTooLarge()
+                    payload = bytes
+                }
+                null
+            } catch (_: DocumentTooLarge) {
+                "private_key_size"
+            } catch (_: IOException) {
+                "private_key_read"
+            } catch (_: SecurityException) {
+                "private_key_read"
+            } catch (_: ErrnoException) {
+                "private_key_read"
+            } catch (_: IllegalArgumentException) {
+                "private_key_read"
+            }
+            main.post {
+                try {
+                    privateKeyReadInProgress = false
+                    main.removeCallbacks(privateKeyTimeout)
+                    if (picker === callback) {
+                        picker = null
+                        if (error == null) callback.success(payload) else callback.error(error, null, null)
+                    }
+                } finally {
+                    payload?.fill(0)
+                }
+            }
+        }
+    }
+
+    private fun readBounded(input: InputStream, limit: Int): ByteArray {
+        val buffer = ByteArray(limit + 1)
+        try {
+            var size = 0
+            while (size < buffer.size) {
+                val count = input.read(buffer, size, buffer.size - size)
+                if (count < 0) break
+                if (count == 0) throw IOException()
+                size += count
+            }
+            if (size > limit) throw DocumentTooLarge()
+            return buffer.copyOf(size)
+        } finally {
+            buffer.fill(0)
+        }
+    }
+
+    fun suspendPrivateKeyRead() {
+        if (!privateKeyReadInProgress) return
+        main.removeCallbacks(privateKeyTimeout)
+        val callback = picker
+        picker = null
+        callback?.success(null)
+    }
+
     fun close() {
+        main.removeCallbacks(privateKeyTimeout)
         picker?.success(null)
         picker = null
         exportBytes = null
@@ -223,7 +305,10 @@ internal class LocalProfiles(private val activity: MainActivity) {
     private companion object {
         const val IMPORT_DOCUMENT = 7293
         const val EXPORT_DOCUMENT = 7294
+        const val IMPORT_PRIVATE_KEY = 7295
         const val MAX_IMPORT = 256 * 1024
+        const val MAX_PRIVATE_KEY = 64 * 1024
+        const val PRIVATE_KEY_TIMEOUT_MS = 30_000L
         const val MAX_STATE = 2 * 1024 * 1024
     }
 }

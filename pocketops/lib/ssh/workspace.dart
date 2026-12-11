@@ -9,7 +9,7 @@ import 'package:flutter/services.dart';
 
 import '../platform/credential_vault.dart';
 import '../profiles/profile_store.dart';
-import 'open_ssh_credential.dart';
+import 'private_key_credential.dart';
 
 part 'command_approval.dart';
 part 'bash_completion.dart';
@@ -529,7 +529,7 @@ class _VaultSigner implements SSHSigner {
       final passphrase = record == null
           ? null
           : record['passphrase'] as String?;
-      final pair = decodeOpenSshCredential(pem, passphrase, publicKey);
+      final pair = decodePrivateKeyCredential(pem, passphrase, publicKey);
       final signer = pair.signerFor(type);
       if (signer == null) throw const FormatException();
       return await signer.sign(data);
