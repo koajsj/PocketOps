@@ -179,7 +179,10 @@ class _CandidateHomeState extends State<CandidateHome> {
         'credential_cleanup_pending' => '待清理的凭据过多。请先重试清理。',
         'profile_used_as_jump' => '此服务器仍被其他连接路径用作跳板。请先调整对应路径。',
         'route_endpoint_conflict' => '新地址与当前连接路径上的跳板相同。请先调整路径。',
+        'storage_busy' => '本地配置仍在保存，请稍后重试。',
         'storage_unconfirmed' => '本地保存结果未能确认。请重新读取配置后核对。',
+        'trust_capacity' => '主机信任已达 200 项。请先清理未使用的主机信任。',
+        'export_size' => '配置超过 256 KiB，未创建导出文件。',
         'invalid_import' => '请选择设备本地的 UTF-8 配置文件，格式须有效且不超过 256 KiB。',
         'import_timeout' => '读取配置超时。请检查文件位置后重试。',
         'export_provider' => '请选择支持创建文件的设备本地目录。',
@@ -210,9 +213,11 @@ class _CandidateHomeState extends State<CandidateHome> {
     final profile = await editProfile(context);
     if (profile == null || !mounted) return;
     await _store.addProfiles([profile]);
-    _target ??= profile;
-    _message = '已添加服务器。请录入凭据后连接。';
-    if (mounted) await _enterCredential(profile);
+    if (!mounted) return;
+    _clearRouteFeedback();
+    _target = profile;
+    _message = '已添加并选中服务器。请录入凭据后连接。';
+    await _enterCredential(profile);
   });
 
   Future<void> _edit(Profile profile) => _localChange(() async {
@@ -301,7 +306,7 @@ class _CandidateHomeState extends State<CandidateHome> {
         ],
       ),
     );
-    if (choice != true) return;
+    if (choice != true || !mounted) return;
     _clearRouteFeedback();
     await _store.deleteProfile(profile);
     _lastConnected.remove(profile.id);
@@ -406,13 +411,16 @@ class _CandidateHomeState extends State<CandidateHome> {
     if (await _store.exportProfiles()) {
       _tone = WorkspaceTone.success;
       _message = '已导出并校验配置文件。若存在同名文件，新文件可能带有后缀。';
+    } else {
+      _tone = WorkspaceTone.neutral;
+      _message = '已取消选择目录，未创建导出文件。';
     }
   });
 
   Future<void> _checkTrust(ssh.TrustChallenge challenge) =>
       _localChange(() async {
         final publicKey = await reviewHostKey(context, challenge);
-        if (publicKey == null) return;
+        if (publicKey == null || !mounted) return;
         try {
           await _workspace.confirmTrust(challenge, publicKey);
           _message = '主机公钥已保存，请重新连接。';

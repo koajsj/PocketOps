@@ -20,6 +20,7 @@ class WorkspacePanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
+    animationDuration: WorkspaceMotion.duration(context, WorkspaceMotion.fast),
     color: Theme.of(context).colorScheme.surfaceContainerLow,
     borderRadius: WorkspaceShape.panel,
     clipBehavior: Clip.antiAlias,
@@ -228,6 +229,10 @@ class WorkspaceNotice extends StatelessWidget {
     final theme = Theme.of(context);
     final ink = (attention ? WorkspaceTone.error : tone).color(context);
     return Material(
+      animationDuration: WorkspaceMotion.duration(
+        context,
+        WorkspaceMotion.fast,
+      ),
       color: Color.alphaBlend(
         ink.withValues(alpha: 0.07),
         theme.colorScheme.surfaceContainerLow,

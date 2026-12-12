@@ -84,6 +84,7 @@ class _TerminalPageState extends State<TerminalPage> {
       return;
     }
     final connection = widget.connection;
+    final openingEpoch = _inputEpoch;
     setState(() {
       _opening = true;
       _message = null;
@@ -99,11 +100,18 @@ class _TerminalPageState extends State<TerminalPage> {
         if (mounted) setState(() {});
       });
       setState(() {
-        if (_tabs.isNotEmpty) _tabs[_selected].focus.unfocus();
-        _message = null;
+        // A slow OPEN must not redirect the user's next keystroke after
+        // they have selected another tab or left this page.
+        final activate = _tabs.isEmpty || openingEpoch == _inputEpoch;
+        if (activate && _tabs.isNotEmpty) _tabs[_selected].focus.unfocus();
         _tabs.add(tab);
-        _selected = _tabs.length - 1;
-        _inputEpoch++;
+        if (activate) {
+          _message = null;
+          _selected = _tabs.length - 1;
+          _inputEpoch++;
+        } else {
+          _message = '终端 ${tab.number} 已打开，当前标签未切换。';
+        }
       });
     } catch (_) {
       if (mounted && widget.connection == connection) {
@@ -195,7 +203,7 @@ class _TerminalPageState extends State<TerminalPage> {
         ? '请先完成输入法选字，再粘贴。'
         : tab.stagePaste(text)
         ? '已放入中文草稿。检查后可发送文本。'
-        : '粘贴只接受无控制字符的单行文本，草稿最多 2,048 个 UTF-16 代码单元。';
+        : '粘贴只接受无控制字符、编码完整的单行文本，草稿最多 2,048 个 UTF-16 代码单元。';
     setState(() => _message = message);
   }
 
@@ -435,6 +443,7 @@ bool _draftSendable(TextEditingValue value) =>
     value.text.isNotEmpty &&
     value.text.length <= 2048 &&
     !_terminalDraftControls.hasMatch(value.text) &&
+    utf8.decode(utf8.encode(value.text)) == value.text &&
     (!value.isComposingRangeValid || value.composing.isCollapsed);
 
 /// Owns the emulator, PTY lease, input queue and composition widget state.

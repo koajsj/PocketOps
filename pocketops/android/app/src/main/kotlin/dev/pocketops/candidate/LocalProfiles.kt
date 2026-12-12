@@ -14,6 +14,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.os.PersistableBundle
+import android.os.SystemClock
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import android.system.ErrnoException
@@ -38,16 +39,20 @@ internal class LocalProfiles(private val activity: MainActivity) {
     private val file = AtomicFile(File(activity.noBackupFilesDir, "profiles-v1.json"))
     private val documentsWorker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
+    private enum class DocumentKind { CONFIG, PRIVATE_KEY, EXPORT }
+
     private data class Picker(
         val request: Int,
+        val kind: DocumentKind,
         val result: MethodChannel.Result,
         val exportBytes: ByteArray?,
         val cancelled: AtomicBoolean = AtomicBoolean(false),
+        var awaitingResult: Boolean = true,
     )
 
     private var picker: Picker? = null
     private var exportTimeout: Runnable? = null
-    private var nextExportRequest = EXPORT_REQUESTS.first
+    private var nextPickerRequest = PICKER_REQUESTS.first
     private var exportUnknown = false
     private var reading = false
     private val readTimeout = Runnable {
@@ -56,7 +61,7 @@ internal class LocalProfiles(private val activity: MainActivity) {
         if (pending != null) {
             pending.cancelled.set(true)
             pending.result.error(
-                if (pending.request == IMPORT_PRIVATE_KEY) "private_key_timeout" else "import_timeout",
+                if (pending.kind == DocumentKind.PRIVATE_KEY) "private_key_timeout" else "import_timeout",
                 null, null,
             )
         }
@@ -66,12 +71,12 @@ internal class LocalProfiles(private val activity: MainActivity) {
 
     // Never restore a pending request, a URI or the export payload.
     fun saveState(state: Bundle) {
-        state.putInt(NEXT_EXPORT_REQUEST, nextExportRequest)
+        state.putInt(NEXT_PICKER_REQUEST, nextPickerRequest)
         state.putBoolean(EXPORT_UNKNOWN, exportUnknown || exportTimeout != null)
     }
 
     fun restoreState(state: Bundle) {
-        nextExportRequest = state.getInt(NEXT_EXPORT_REQUEST, EXPORT_REQUESTS.first)
+        nextPickerRequest = state.getInt(NEXT_PICKER_REQUEST, PICKER_REQUESTS.first)
         exportUnknown = state.getBoolean(EXPORT_UNKNOWN)
     }
 
@@ -134,16 +139,14 @@ internal class LocalProfiles(private val activity: MainActivity) {
                         result.success(null)
                     }
                 }
-                "chooseImport" -> chooseInput(result, IMPORT_DOCUMENT, "application/json")
-                "choosePrivateKey" -> chooseInput(result, IMPORT_PRIVATE_KEY, "*/*")
+                "chooseImport" -> chooseInput(result, DocumentKind.CONFIG, "application/json")
+                "choosePrivateKey" -> chooseInput(result, DocumentKind.PRIVATE_KEY, "*/*")
                 "exportNeedsReview" -> result.success(exportUnknown)
                 "exportProfiles" -> {
                     val bytes = call.arguments<ByteArray>() ?: throw IOException()
                     if (bytes.isEmpty() || bytes.size > MAX_IMPORT) throw IOException()
-                    // A delayed directory result must never choose a target for a newer export.
-                    if (nextExportRequest !in EXPORT_REQUESTS) throw IOException()
                     val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).putExtra(Intent.EXTRA_LOCAL_ONLY, true)
-                    chooseDocument(result, intent, nextExportRequest++, bytes)
+                    chooseDocument(result, intent, DocumentKind.EXPORT, bytes)
                 }
                 else -> result.notImplemented()
             }
@@ -154,33 +157,41 @@ internal class LocalProfiles(private val activity: MainActivity) {
         }
     }
 
-    private fun chooseInput(result: MethodChannel.Result, request: Int, mime: String) {
+    private fun chooseInput(result: MethodChannel.Result, kind: DocumentKind, mime: String) {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE)
             .setType(mime)
             .putExtra(Intent.EXTRA_LOCAL_ONLY, true)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        chooseDocument(result, intent, request)
+        chooseDocument(result, intent, kind)
     }
 
-    private fun chooseDocument(result: MethodChannel.Result, intent: Intent, request: Int, bytes: ByteArray? = null) {
+    private fun chooseDocument(
+        result: MethodChannel.Result,
+        intent: Intent,
+        kind: DocumentKind,
+        bytes: ByteArray? = null,
+    ) {
         if (ProfileExport.busy) {
             result.error("export_busy", null, null)
             return
         }
         if (picker != null || reading || !activity.isResumedForLocalOperations) throw IOException()
+        if (nextPickerRequest !in PICKER_REQUESTS) throw IOException()
+        val request = nextPickerRequest++
         try {
             activity.startActivityForResult(intent, request)
         } catch (error: ActivityNotFoundException) {
             throw IOException(error)
         }
-        picker = Picker(request, result, bytes)
+        picker = Picker(request, kind, result, bytes)
     }
 
     fun onActivityResult(request: Int, code: Int, data: Intent?): Boolean {
-        if (request != IMPORT_DOCUMENT && request !in EXPORT_REQUESTS && request != IMPORT_PRIVATE_KEY) return false
+        if (request !in PICKER_REQUESTS) return false
         val pending = picker ?: return true
-        if (request != pending.request) return true
+        if (request != pending.request || !pending.awaitingResult) return true
+        pending.awaitingResult = false
         val callback = pending.result
         val uri = data?.data
         if (code != Activity.RESULT_OK || uri == null) {
@@ -188,7 +199,7 @@ internal class LocalProfiles(private val activity: MainActivity) {
             callback.success(null)
             return true
         }
-        if (request in EXPORT_REQUESTS) {
+        if (pending.kind == DocumentKind.EXPORT) {
             val bytes = pending.exportBytes
             if (bytes == null || uri.scheme != "content" ||
                 uri.authority != EXTERNAL_STORAGE || !DocumentsContract.isTreeUri(uri)) {
@@ -318,9 +329,10 @@ internal class LocalProfiles(private val activity: MainActivity) {
     }
 
     private fun readDocument(uri: Uri, pending: Picker) {
-        val privateKey = pending.request == IMPORT_PRIVATE_KEY
+        val privateKey = pending.kind == DocumentKind.PRIVATE_KEY
         val limit = if (privateKey) MAX_PRIVATE_KEY else MAX_IMPORT
         val errorCode = if (privateKey) "private_key_read" else "invalid_import"
+        val deadline = SystemClock.elapsedRealtime() + DOCUMENT_TIMEOUT_MS
         reading = true
         main.postDelayed(readTimeout, DOCUMENT_TIMEOUT_MS)
         documentsWorker.execute {
@@ -356,6 +368,12 @@ internal class LocalProfiles(private val activity: MainActivity) {
                 errorCode
             } catch (_: ErrnoException) {
                 errorCode
+            } catch (_: android.os.OperationCanceledException) {
+                errorCode
+            } catch (_: UnsupportedOperationException) {
+                errorCode
+            } catch (_: android.database.SQLException) {
+                errorCode
             } catch (_: IllegalArgumentException) {
                 errorCode
             } catch (_: IllegalStateException) {
@@ -367,8 +385,14 @@ internal class LocalProfiles(private val activity: MainActivity) {
                     main.removeCallbacks(readTimeout)
                     if (picker === pending) {
                         picker = null
-                        if (error == null) pending.result.success(payload)
-                        else pending.result.error(error, null, null)
+                        when {
+                            SystemClock.elapsedRealtime() >= deadline -> pending.result.error(
+                                if (privateKey) "private_key_timeout" else "import_timeout",
+                                null, null,
+                            )
+                            error == null -> pending.result.success(payload)
+                            else -> pending.result.error(error, null, null)
+                        }
                     }
                 } finally {
                     payload?.fill(0)
@@ -451,10 +475,8 @@ internal class LocalProfiles(private val activity: MainActivity) {
     }
 
     private companion object {
-        const val IMPORT_DOCUMENT = 7293
-        const val IMPORT_PRIVATE_KEY = 7295
-        val EXPORT_REQUESTS = 0x4000..0xffff
-        const val NEXT_EXPORT_REQUEST = "pocketops.nextExportRequest"
+        val PICKER_REQUESTS = 0x4000..0xffff
+        const val NEXT_PICKER_REQUEST = "pocketops.nextDocumentRequest"
         const val EXPORT_UNKNOWN = "pocketops.exportUnknown"
         const val MAX_IMPORT = 256 * 1024
         const val MAX_PRIVATE_KEY = 64 * 1024

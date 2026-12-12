@@ -3,6 +3,8 @@
 面向个人 Android VPS 和 Linux 管理的独立候选。界面默认简体中文，Android 应用 ID 为 `dev.pocketops.candidate`，与 Kotlin 版 `dev.pocketops` 及 ServerBox `tech.lolli.toolbox` 分开。候选工作目录是 [pocketops/](../../pocketops/)。独立发布线保留批准候选的 Android 源码和上游归属。
 
 - [实施状态与已关闭能力](implementation-status.md)
+- [9a901e6 工作树逐文件清单](audit-coverage-9a901e6.tsv) · [本轮问题及修复台账](audit-findings.tsv)
+- [历史逐文件清单](audit-coverage.tsv)与两份历史审查报告保留原文。当前状态按本轮清单和源码判断。
 - [架构、依赖边界和生命周期](architecture.md)
 - [Flutter 界面清单、动效与静态审查范围](frontend.md)
 - [安全边界](security-model.md)

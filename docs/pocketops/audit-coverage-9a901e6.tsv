@@ -1,0 +1,269 @@
+path	group	category	responsibility	method	status	findings	fix	evidence
+.gitattributes	配置	平台、依赖及 Git 配置	嵌入源字节与换行属性	声明、引用、文件范围	MECHANICALLY_CHECKED	—	—	.gitattributes
+.github/workflows/pocketops-android.yml	配置	工作流	并行分析和 Release 构建、隔离签名、审核草稿发布	触发、权限、依赖、工件及门槛	FULLY_REVIEWED	—	—	checks / release-build / sign-release / publish-beta
+.gitignore	配置	平台、依赖及 Git 配置	构建和私有文件排除	声明、引用、文件范围	MECHANICALLY_CHECKED	—	—	.gitignore
+LICENSE	文档与许可	许可及审查数据	许可及归属 LICENSE	文件归属与清单交叉引用	MECHANICALLY_CHECKED	—	—	LICENSE
+README.md	文档与许可	文档	PocketOps	章节、相关实现及相对链接核对	MECHANICALLY_CHECKED	PO-21	FIXED	PocketOps
+THIRD-PARTY-NOTICES.txt	文档与许可	许可及审查数据	许可及归属 THIRD-PARTY-NOTICES.txt	文件归属与清单交叉引用	MECHANICALLY_CHECKED	—	—	THIRD-PARTY-NOTICES.txt
+docs/pocketops/ANDROID_DEPENDENCY_CLOSURE.md	文档与许可	文档	Android 源码依赖闭包	章节、相关实现及相对链接核对	MECHANICALLY_CHECKED	PO-22	FIXED	Android 源码依赖闭包
+docs/pocketops/BINARY_PROVENANCE.md	文档与许可	文档	PRoot ELF 溯源	章节、相关实现及相对链接核对	MECHANICALLY_CHECKED	—	—	PRoot ELF 溯源
+docs/pocketops/LICENSE_COMPLIANCE.md	文档与许可	文档	许可、版权和对应源码	章节、相关实现及相对链接核对	MECHANICALLY_CHECKED	—	—	许可、版权和对应源码
+docs/pocketops/PUBLICATION_STATUS.md	文档与许可	文档	公开发布状态	章节、相关实现及相对链接核对	MECHANICALLY_CHECKED	PO-21	FIXED	公开发布状态
+docs/pocketops/README.md	文档与许可	文档	PocketOps Flutter Android	章节、相关实现及相对链接核对	MECHANICALLY_CHECKED	PO-21	FIXED	PocketOps Flutter Android
+docs/pocketops/SOURCE_BUNDLE.md	文档与许可	文档	GitHub Release 构建与对应源码	章节、相关实现及相对链接核对	MECHANICALLY_CHECKED	PO-21	FIXED	GitHub Release 构建与对应源码
+docs/pocketops/UPSTREAM_PROVENANCE.md	文档与许可	文档	上游源码与独立历史	章节、相关实现及相对链接核对	MECHANICALLY_CHECKED	—	—	上游源码与独立历史
+docs/pocketops/acceptance-matrix.md	文档与许可	文档	Android 候选中文验收矩阵	章节、相关实现及相对链接核对	MECHANICALLY_CHECKED	PO-01,PO-02,PO-03,PO-04,PO-12,PO-13,PO-14,PO-15	FIXED	Android 候选中文验收矩阵
+docs/pocketops/architecture.md	文档与许可	文档	候选 Android 架构	章节、相关实现及相对链接核对	MECHANICALLY_CHECKED	—	—	候选 Android 架构
+docs/pocketops/audit-coverage-9a901e6.tsv	文档与许可	许可及审查数据	本轮逐文件审查范围与证据	清单结构与引用边界	MECHANICALLY_CHECKED	—	—	文档索引及本轮路径集合
+docs/pocketops/audit-coverage.tsv	文档与许可	许可及审查数据	受保护的历史覆盖清单	清单结构与引用边界	MECHANICALLY_CHECKED	—	—	文档索引及本轮路径集合
+docs/pocketops/audit-findings.tsv	文档与许可	许可及审查数据	本轮静态问题与修复台账	清单结构与引用边界	MECHANICALLY_CHECKED	—	—	文档索引及本轮路径集合
+docs/pocketops/beta-release-notes.md	文档与许可	文档	PocketOps Flutter Android Beta	章节、相关实现及相对链接核对	MECHANICALLY_CHECKED	—	—	PocketOps Flutter Android Beta
+docs/pocketops/command-assistant.md	文档与许可	文档	命令助手及审批	章节、相关实现及相对链接核对	MECHANICALLY_CHECKED	PO-12,PO-13,PO-14	FIXED	命令助手及审批
+docs/pocketops/credential-vault.md	文档与许可	文档	Android 凭据保管	章节、相关实现及相对链接核对	MECHANICALLY_CHECKED	—	—	Android 凭据保管
+docs/pocketops/dartssh2-source.sha256	文档与许可	许可及审查数据	嵌入源码摘要基线	清单结构与引用边界	MECHANICALLY_CHECKED	—	—	dartssh2-source.sha256
+docs/pocketops/dependency-license-inventory.tsv	文档与许可	许可及审查数据	许可义务与分发范围	清单结构与引用边界	MECHANICALLY_CHECKED	PO-22	FIXED	dependency-license-inventory.tsv
+docs/pocketops/expat-evidence.md	文档与许可	文档	Expat 对应源码与 APK 证据	章节、相关实现及相对链接核对	MECHANICALLY_CHECKED	—	—	Expat 对应源码与 APK 证据
+docs/pocketops/flutter-notice-source-evidence.tsv	文档与许可	许可及审查数据	历史 APK 通知正文与固定原文来源及待核对项	清单结构与引用边界	MECHANICALLY_CHECKED	—	—	flutter-notice-source-evidence.tsv
+docs/pocketops/frontend.md	文档与许可	文档	Flutter 工作区界面与交互	章节、相关实现及相对链接核对	MECHANICALLY_CHECKED	PO-04,PO-05,PO-15,PO-20	FIXED	Flutter 工作区界面与交互
+docs/pocketops/implementation-status.md	文档与许可	文档	Flutter Android 候选实施状态	章节、相关实现及相对链接核对	MECHANICALLY_CHECKED	—	—	Flutter Android 候选实施状态
+docs/pocketops/legacy-license-dispositions.csv	文档与许可	许可及审查数据	历史排除项处置	清单结构与引用边界	MECHANICALLY_CHECKED	—	—	legacy-license-dispositions.csv
+docs/pocketops/linux-docker.md	文档与许可	文档	Linux 与容器管理	章节、相关实现及相对链接核对	MECHANICALLY_CHECKED	PO-17,PO-23	FIXED	Linux 与容器管理
+docs/pocketops/local-static-audit.md	文档与许可	文档	PocketOps 全项目静态审查	章节、相关实现及相对链接核对	MECHANICALLY_CHECKED	—	—	PocketOps 全项目静态审查
+docs/pocketops/maven-source-license-evidence.tsv	文档与许可	许可及审查数据	Release Maven 源 JAR 摘要和待审许可记录	清单结构与引用边界	MECHANICALLY_CHECKED	—	—	maven-source-license-evidence.tsv
+docs/pocketops/migration-decisions.md	文档与许可	文档	Flutter 迁移决策	章节、相关实现及相对链接核对	MECHANICALLY_CHECKED	PO-21	FIXED	Flutter 迁移决策
+docs/pocketops/notices/crypto-3.0.8.BSD-3-Clause.txt	文档与许可	许可及审查数据	许可及归属 crypto-3.0.8.BSD-3-Clause.txt	文件归属与清单交叉引用	MECHANICALLY_CHECKED	—	—	crypto-3.0.8.BSD-3-Clause.txt
+docs/pocketops/notices/flutter-3.50.1.BSD-3-Clause.txt	文档与许可	许可及审查数据	许可及归属 flutter-3.50.1.BSD-3-Clause.txt	文件归属与清单交叉引用	MECHANICALLY_CHECKED	—	—	flutter-3.50.1.BSD-3-Clause.txt
+docs/pocketops/notices/kotlin-stdlib-2.4.10-gwt.APACHE-2.0.txt	文档与许可	许可及审查数据	许可及归属 kotlin-stdlib-2.4.10-gwt.APACHE-2.0.txt	文件归属与清单交叉引用	MECHANICALLY_CHECKED	—	—	kotlin-stdlib-2.4.10-gwt.APACHE-2.0.txt
+docs/pocketops/notices/kotlin-stdlib-2.4.10-threetenbp.BSD-3-Clause.txt	文档与许可	许可及审查数据	许可及归属 kotlin-stdlib-2.4.10-threetenbp.BSD-3-Clause.txt	文件归属与清单交叉引用	MECHANICALLY_CHECKED	—	—	kotlin-stdlib-2.4.10-threetenbp.BSD-3-Clause.txt
+docs/pocketops/notices/xterm_plus-4.1.0.MIT.txt	文档与许可	许可及审查数据	许可及归属 xterm_plus-4.1.0.MIT.txt	文件归属与清单交叉引用	MECHANICALLY_CHECKED	—	—	xterm_plus-4.1.0.MIT.txt
+docs/pocketops/notices/zlib-7eda07b.Zlib.txt	文档与许可	许可及审查数据	许可及归属 zlib-7eda07b.Zlib.txt	文件归属与清单交叉引用	MECHANICALLY_CHECKED	—	—	zlib-7eda07b.Zlib.txt
+docs/pocketops/pub-license-evidence.json	文档与许可	许可及审查数据	Pub 包根许可摘要与人工结论	清单结构与引用边界	MECHANICALLY_CHECKED	—	—	pub-license-evidence.json
+docs/pocketops/release-build-audit.md	文档与许可	文档	Android Release 构建审查	章节、相关实现及相对链接核对	MECHANICALLY_CHECKED	—	—	Android Release 构建审查
+docs/pocketops/security-hardening.md	文档与许可	文档	Android 候选版安全审查与修复	章节、相关实现及相对链接核对	MECHANICALLY_CHECKED	—	—	Android 候选版安全审查与修复
+docs/pocketops/security-model.md	文档与许可	文档	PocketOps 安全模型	章节、相关实现及相对链接核对	MECHANICALLY_CHECKED	—	—	PocketOps 安全模型
+docs/pocketops/sftp.md	文档与许可	文档	SFTP 只读文件	章节、相关实现及相对链接核对	MECHANICALLY_CHECKED	PO-23	FIXED	SFTP 只读文件
+docs/pocketops/ssh-trust.md	文档与许可	文档	SSH 主机公钥与逐跳鉴权	章节、相关实现及相对链接核对	MECHANICALLY_CHECKED	PO-01,PO-23	FIXED	SSH 主机公钥与逐跳鉴权
+docs/pocketops/submodule-manifest.tsv	文档与许可	许可及审查数据	上游固定引用处置	清单结构与引用边界	MECHANICALLY_CHECKED	—	—	submodule-manifest.tsv
+docs/pocketops/toolchain.md	文档与许可	文档	Android 构建前置条件	章节、相关实现及相对链接核对	MECHANICALLY_CHECKED	PO-21	FIXED	Android 构建前置条件
+docs/pocketops/zlib-source-selection.json	文档与许可	许可及审查数据	zlib 对应源筛选索引	清单结构与引用边界	MECHANICALLY_CHECKED	—	—	zlib-source-selection.json
+packages/dartssh2/LICENSE	第三方	嵌入 SSH 库	dartssh2 LICENSE	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · LICENSE
+packages/dartssh2/lib/dartssh2.dart	第三方	嵌入 SSH 库	dartssh2 dartssh2.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/dartssh2.dart
+packages/dartssh2/lib/src/algorithm/ssh_cipher_type.dart	第三方	嵌入 SSH 库	dartssh2 ssh_cipher_type.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/algorithm/ssh_cipher_type.dart
+packages/dartssh2/lib/src/algorithm/ssh_crypto_backend.dart	第三方	嵌入 SSH 库	dartssh2 ssh_crypto_backend.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/algorithm/ssh_crypto_backend.dart
+packages/dartssh2/lib/src/algorithm/ssh_hostkey_type.dart	第三方	嵌入 SSH 库	dartssh2 ssh_hostkey_type.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/algorithm/ssh_hostkey_type.dart
+packages/dartssh2/lib/src/algorithm/ssh_kex_type.dart	第三方	嵌入 SSH 库	dartssh2 ssh_kex_type.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/algorithm/ssh_kex_type.dart
+packages/dartssh2/lib/src/algorithm/ssh_mac_type.dart	第三方	嵌入 SSH 库	dartssh2 ssh_mac_type.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/algorithm/ssh_mac_type.dart
+packages/dartssh2/lib/src/algorithm/ssh_pubkey_type.dart	第三方	嵌入 SSH 库	dartssh2 ssh_pubkey_type.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/algorithm/ssh_pubkey_type.dart
+packages/dartssh2/lib/src/dynamic_forward.dart	第三方	嵌入 SSH 库	dartssh2 dynamic_forward.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/dynamic_forward.dart
+packages/dartssh2/lib/src/dynamic_forward_io.dart	第三方	嵌入 SSH 库	dartssh2 dynamic_forward_io.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/dynamic_forward_io.dart
+packages/dartssh2/lib/src/dynamic_forward_stub.dart	第三方	嵌入 SSH 库	dartssh2 dynamic_forward_stub.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/dynamic_forward_stub.dart
+packages/dartssh2/lib/src/hostkey/hostkey_cert.dart	第三方	嵌入 SSH 库	dartssh2 hostkey_cert.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/hostkey/hostkey_cert.dart
+packages/dartssh2/lib/src/hostkey/hostkey_ecdsa.dart	第三方	嵌入 SSH 库	dartssh2 hostkey_ecdsa.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/hostkey/hostkey_ecdsa.dart
+packages/dartssh2/lib/src/hostkey/hostkey_ed25519.dart	第三方	嵌入 SSH 库	dartssh2 hostkey_ed25519.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/hostkey/hostkey_ed25519.dart
+packages/dartssh2/lib/src/hostkey/hostkey_mldsa44_ed25519.dart	第三方	嵌入 SSH 库	dartssh2 hostkey_mldsa44_ed25519.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/hostkey/hostkey_mldsa44_ed25519.dart
+packages/dartssh2/lib/src/hostkey/hostkey_rsa.dart	第三方	嵌入 SSH 库	dartssh2 hostkey_rsa.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/hostkey/hostkey_rsa.dart
+packages/dartssh2/lib/src/http/http_client.dart	第三方	嵌入 SSH 库	dartssh2 http_client.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/http/http_client.dart
+packages/dartssh2/lib/src/http/http_content_type.dart	第三方	嵌入 SSH 库	dartssh2 http_content_type.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/http/http_content_type.dart
+packages/dartssh2/lib/src/http/http_date.dart	第三方	嵌入 SSH 库	dartssh2 http_date.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/http/http_date.dart
+packages/dartssh2/lib/src/http/http_exception.dart	第三方	嵌入 SSH 库	dartssh2 http_exception.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/http/http_exception.dart
+packages/dartssh2/lib/src/http/http_headers.dart	第三方	嵌入 SSH 库	dartssh2 http_headers.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/http/http_headers.dart
+packages/dartssh2/lib/src/http/line_decoder.dart	第三方	嵌入 SSH 库	dartssh2 line_decoder.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/http/line_decoder.dart
+packages/dartssh2/lib/src/kex/kex_dh.dart	第三方	嵌入 SSH 库	dartssh2 kex_dh.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/kex/kex_dh.dart
+packages/dartssh2/lib/src/kex/kex_mlkem768_x25519.dart	第三方	嵌入 SSH 库	dartssh2 kex_mlkem768_x25519.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/kex/kex_mlkem768_x25519.dart
+packages/dartssh2/lib/src/kex/kex_mlkem_nist.dart	第三方	嵌入 SSH 库	dartssh2 kex_mlkem_nist.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/kex/kex_mlkem_nist.dart
+packages/dartssh2/lib/src/kex/kex_nist.dart	第三方	嵌入 SSH 库	dartssh2 kex_nist.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/kex/kex_nist.dart
+packages/dartssh2/lib/src/kex/kex_sntrup761_x25519.dart	第三方	嵌入 SSH 库	dartssh2 kex_sntrup761_x25519.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/kex/kex_sntrup761_x25519.dart
+packages/dartssh2/lib/src/kex/kex_x25519.dart	第三方	嵌入 SSH 库	dartssh2 kex_x25519.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/kex/kex_x25519.dart
+packages/dartssh2/lib/src/message/base.dart	第三方	嵌入 SSH 库	dartssh2 base.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/message/base.dart
+packages/dartssh2/lib/src/message/msg_channel.dart	第三方	嵌入 SSH 库	dartssh2 msg_channel.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/message/msg_channel.dart
+packages/dartssh2/lib/src/message/msg_debug.dart	第三方	嵌入 SSH 库	dartssh2 msg_debug.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/message/msg_debug.dart
+packages/dartssh2/lib/src/message/msg_disconnect.dart	第三方	嵌入 SSH 库	dartssh2 msg_disconnect.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/message/msg_disconnect.dart
+packages/dartssh2/lib/src/message/msg_ignore.dart	第三方	嵌入 SSH 库	dartssh2 msg_ignore.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/message/msg_ignore.dart
+packages/dartssh2/lib/src/message/msg_kex.dart	第三方	嵌入 SSH 库	dartssh2 msg_kex.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/message/msg_kex.dart
+packages/dartssh2/lib/src/message/msg_kex_dh.dart	第三方	嵌入 SSH 库	dartssh2 msg_kex_dh.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/message/msg_kex_dh.dart
+packages/dartssh2/lib/src/message/msg_kex_ecdh.dart	第三方	嵌入 SSH 库	dartssh2 msg_kex_ecdh.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/message/msg_kex_ecdh.dart
+packages/dartssh2/lib/src/message/msg_request.dart	第三方	嵌入 SSH 库	dartssh2 msg_request.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/message/msg_request.dart
+packages/dartssh2/lib/src/message/msg_service.dart	第三方	嵌入 SSH 库	dartssh2 msg_service.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/message/msg_service.dart
+packages/dartssh2/lib/src/message/msg_userauth.dart	第三方	嵌入 SSH 库	dartssh2 msg_userauth.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/message/msg_userauth.dart
+packages/dartssh2/lib/src/sftp/sftp_client.dart	第三方	嵌入 SSH 库	dartssh2 sftp_client.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/sftp/sftp_client.dart
+packages/dartssh2/lib/src/sftp/sftp_errors.dart	第三方	嵌入 SSH 库	dartssh2 sftp_errors.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/sftp/sftp_errors.dart
+packages/dartssh2/lib/src/sftp/sftp_file_attrs.dart	第三方	嵌入 SSH 库	dartssh2 sftp_file_attrs.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/sftp/sftp_file_attrs.dart
+packages/dartssh2/lib/src/sftp/sftp_file_open_mode.dart	第三方	嵌入 SSH 库	dartssh2 sftp_file_open_mode.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/sftp/sftp_file_open_mode.dart
+packages/dartssh2/lib/src/sftp/sftp_name.dart	第三方	嵌入 SSH 库	dartssh2 sftp_name.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/sftp/sftp_name.dart
+packages/dartssh2/lib/src/sftp/sftp_packet.dart	第三方	嵌入 SSH 库	dartssh2 sftp_packet.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/sftp/sftp_packet.dart
+packages/dartssh2/lib/src/sftp/sftp_packet_ext.dart	第三方	嵌入 SSH 库	dartssh2 sftp_packet_ext.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/sftp/sftp_packet_ext.dart
+packages/dartssh2/lib/src/sftp/sftp_request_id.dart	第三方	嵌入 SSH 库	dartssh2 sftp_request_id.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/sftp/sftp_request_id.dart
+packages/dartssh2/lib/src/sftp/sftp_status_code.dart	第三方	嵌入 SSH 库	dartssh2 sftp_status_code.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/sftp/sftp_status_code.dart
+packages/dartssh2/lib/src/sftp/sftp_statvfs.dart	第三方	嵌入 SSH 库	dartssh2 sftp_statvfs.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/sftp/sftp_statvfs.dart
+packages/dartssh2/lib/src/sftp/sftp_stream_io.dart	第三方	嵌入 SSH 库	dartssh2 sftp_stream_io.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/sftp/sftp_stream_io.dart
+packages/dartssh2/lib/src/socket/ssh_socket.dart	第三方	嵌入 SSH 库	dartssh2 ssh_socket.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/socket/ssh_socket.dart
+packages/dartssh2/lib/src/socket/ssh_socket_io.dart	第三方	嵌入 SSH 库	dartssh2 ssh_socket_io.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/socket/ssh_socket_io.dart
+packages/dartssh2/lib/src/socket/ssh_socket_js.dart	第三方	嵌入 SSH 库	dartssh2 ssh_socket_js.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/socket/ssh_socket_js.dart
+packages/dartssh2/lib/src/ssh_agent.dart	第三方	嵌入 SSH 库	dartssh2 ssh_agent.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/ssh_agent.dart
+packages/dartssh2/lib/src/ssh_agent_client.dart	第三方	嵌入 SSH 库	dartssh2 ssh_agent_client.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/ssh_agent_client.dart
+packages/dartssh2/lib/src/ssh_algorithm.dart	第三方	嵌入 SSH 库	dartssh2 ssh_algorithm.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/ssh_algorithm.dart
+packages/dartssh2/lib/src/ssh_channel.dart	第三方	嵌入 SSH 库	dartssh2 ssh_channel.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/ssh_channel.dart
+packages/dartssh2/lib/src/ssh_channel_id.dart	第三方	嵌入 SSH 库	dartssh2 ssh_channel_id.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/ssh_channel_id.dart
+packages/dartssh2/lib/src/ssh_client.dart	第三方	嵌入 SSH 库	dartssh2 ssh_client.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/ssh_client.dart
+packages/dartssh2/lib/src/ssh_client_testing.dart	第三方	嵌入 SSH 库	上游内部扩展，由 part 引入，包入口 hide	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/ssh_client_testing.dart · dartssh2.dart
+packages/dartssh2/lib/src/ssh_errors.dart	第三方	嵌入 SSH 库	dartssh2 ssh_errors.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/ssh_errors.dart
+packages/dartssh2/lib/src/ssh_forward.dart	第三方	嵌入 SSH 库	dartssh2 ssh_forward.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/ssh_forward.dart
+packages/dartssh2/lib/src/ssh_hostkey.dart	第三方	嵌入 SSH 库	dartssh2 ssh_hostkey.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/ssh_hostkey.dart
+packages/dartssh2/lib/src/ssh_keepalive.dart	第三方	嵌入 SSH 库	dartssh2 ssh_keepalive.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/ssh_keepalive.dart
+packages/dartssh2/lib/src/ssh_kex.dart	第三方	嵌入 SSH 库	dartssh2 ssh_kex.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/ssh_kex.dart
+packages/dartssh2/lib/src/ssh_kex_utils.dart	第三方	嵌入 SSH 库	dartssh2 ssh_kex_utils.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/ssh_kex_utils.dart
+packages/dartssh2/lib/src/ssh_key_pair.dart	第三方	嵌入 SSH 库	dartssh2 ssh_key_pair.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/ssh_key_pair.dart
+packages/dartssh2/lib/src/ssh_packet.dart	第三方	嵌入 SSH 库	dartssh2 ssh_packet.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/ssh_packet.dart
+packages/dartssh2/lib/src/ssh_pem.dart	第三方	嵌入 SSH 库	dartssh2 ssh_pem.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/ssh_pem.dart
+packages/dartssh2/lib/src/ssh_session.dart	第三方	嵌入 SSH 库	dartssh2 ssh_session.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/ssh_session.dart
+packages/dartssh2/lib/src/ssh_signal.dart	第三方	嵌入 SSH 库	dartssh2 ssh_signal.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/ssh_signal.dart
+packages/dartssh2/lib/src/ssh_signer.dart	第三方	嵌入 SSH 库	dartssh2 ssh_signer.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/ssh_signer.dart
+packages/dartssh2/lib/src/ssh_transport.dart	第三方	嵌入 SSH 库	dartssh2 ssh_transport.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/ssh_transport.dart
+packages/dartssh2/lib/src/ssh_transport_testing.dart	第三方	嵌入 SSH 库	上游内部扩展，由 part 引入，包入口 hide	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/ssh_transport_testing.dart · dartssh2.dart
+packages/dartssh2/lib/src/ssh_userauth.dart	第三方	嵌入 SSH 库	dartssh2 ssh_userauth.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/ssh_userauth.dart
+packages/dartssh2/lib/src/utils/async_queue.dart	第三方	嵌入 SSH 库	dartssh2 async_queue.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/utils/async_queue.dart
+packages/dartssh2/lib/src/utils/bcrypt.dart	第三方	嵌入 SSH 库	dartssh2 bcrypt.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/utils/bcrypt.dart
+packages/dartssh2/lib/src/utils/bigint.dart	第三方	嵌入 SSH 库	dartssh2 bigint.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/utils/bigint.dart
+packages/dartssh2/lib/src/utils/chacha.dart	第三方	嵌入 SSH 库	dartssh2 chacha.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/utils/chacha.dart
+packages/dartssh2/lib/src/utils/chunk_buffer.dart	第三方	嵌入 SSH 库	dartssh2 chunk_buffer.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/utils/chunk_buffer.dart
+packages/dartssh2/lib/src/utils/cipher_ext.dart	第三方	嵌入 SSH 库	dartssh2 cipher_ext.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/utils/cipher_ext.dart
+packages/dartssh2/lib/src/utils/compute.dart	第三方	嵌入 SSH 库	dartssh2 compute.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/utils/compute.dart
+packages/dartssh2/lib/src/utils/compute_io.dart	第三方	嵌入 SSH 库	dartssh2 compute_io.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/utils/compute_io.dart
+packages/dartssh2/lib/src/utils/compute_stub.dart	第三方	嵌入 SSH 库	dartssh2 compute_stub.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/utils/compute_stub.dart
+packages/dartssh2/lib/src/utils/int.dart	第三方	嵌入 SSH 库	dartssh2 int.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/utils/int.dart
+packages/dartssh2/lib/src/utils/list.dart	第三方	嵌入 SSH 库	dartssh2 list.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/utils/list.dart
+packages/dartssh2/lib/src/utils/stream.dart	第三方	嵌入 SSH 库	dartssh2 stream.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/utils/stream.dart
+packages/dartssh2/lib/src/utils/string.dart	第三方	嵌入 SSH 库	dartssh2 string.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/utils/string.dart
+packages/dartssh2/lib/src/utils/truncated_hmac.dart	第三方	嵌入 SSH 库	dartssh2 truncated_hmac.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/utils/truncated_hmac.dart
+packages/dartssh2/lib/src/utils/utf8.dart	第三方	嵌入 SSH 库	dartssh2 utf8.dart	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · lib/src/utils/utf8.dart
+packages/dartssh2/pubspec.yaml	第三方	嵌入 SSH 库	dartssh2 pubspec.yaml	嵌入范围与逐文件摘要，按调用边界追踪	THIRD_PARTY_REVIEWED	—	—	dartssh2-source.sha256 · pubspec.yaml
+pocketops/.gitignore	配置	平台、依赖及 Git 配置	构建和私有文件排除	声明、引用、文件范围	MECHANICALLY_CHECKED	—	—	.gitignore
+pocketops/android/app/build.gradle	配置	平台、依赖及 Git 配置	Gradle 构建声明	工具链、范围、固定版本与构建入口	MECHANICALLY_CHECKED	—	—	toolchain.sh / build.gradle
+pocketops/android/app/gradle.lockfile	配置	平台、依赖及 Git 配置	Gradle 运行图锁	工具链、范围、固定版本与构建入口	MECHANICALLY_CHECKED	—	—	toolchain.sh / gradle.lockfile
+pocketops/android/app/src/main/AndroidManifest.xml	配置	平台、依赖及 Git 配置	组件、权限和分发标识	XML 解析与组件、资源引用	MECHANICALLY_CHECKED	—	—	AndroidManifest.xml / AndroidManifest.xml
+pocketops/android/app/src/main/kotlin/dev/pocketops/candidate/AtomicStorage.kt	自有源码	Android 原生	原子文件有界读取	入口、状态所有权、异常与回收	FULLY_REVIEWED	—	—	AtomicFile.readBounded
+pocketops/android/app/src/main/kotlin/dev/pocketops/candidate/CommandLibraryStore.kt	自有源码	Android 原生	受限命令历史持久化	入口、状态所有权、异常与回收	FULLY_REVIEWED	—	—	CommandLibraryStore
+pocketops/android/app/src/main/kotlin/dev/pocketops/candidate/CredentialVault.kt	自有源码	Android 原生	设备锁、Keystore 与密文持久化	入口、状态所有权、异常与回收	FULLY_REVIEWED	PO-02	FIXED	CredentialVault
+pocketops/android/app/src/main/kotlin/dev/pocketops/candidate/DownloadDocuments.kt	自有源码	Android 原生	私有暂存与 SAF 新建发布	入口、状态所有权、异常与回收	FULLY_REVIEWED	PO-02,PO-03,PO-09,PO-10	FIXED	DownloadDocuments
+pocketops/android/app/src/main/kotlin/dev/pocketops/candidate/LocalProfiles.kt	自有源码	Android 原生	原子配置及 SAF 交换	入口、状态所有权、异常与回收	FULLY_REVIEWED	PO-02,PO-08	FIXED	LocalProfiles
+pocketops/android/app/src/main/kotlin/dev/pocketops/candidate/MainActivity.kt	自有源码	Android 原生	平台通道与生命周期	入口、状态所有权、异常与回收	FULLY_REVIEWED	PO-02,PO-08	FIXED	MainActivity
+pocketops/android/app/src/main/kotlin/dev/pocketops/candidate/ProfileExport.kt	自有源码	Android 原生	导出截止时间、单回包与单写入者	入口、状态所有权、异常与回收	FULLY_REVIEWED	—	—	ProfileExport
+pocketops/android/app/src/main/res/mipmap-hdpi/ic_pocketops.png	资产	启动图标	启动图 mipmap-hdpi	逐文件摘要	MECHANICALLY_CHECKED	—	—	source-check.py · LAUNCHER_ARTWORK
+pocketops/android/app/src/main/res/mipmap-mdpi/ic_pocketops.png	资产	启动图标	启动图 mipmap-mdpi	逐文件摘要	MECHANICALLY_CHECKED	—	—	source-check.py · LAUNCHER_ARTWORK
+pocketops/android/app/src/main/res/mipmap-xhdpi/ic_pocketops.png	资产	启动图标	启动图 mipmap-xhdpi	逐文件摘要	MECHANICALLY_CHECKED	—	—	source-check.py · LAUNCHER_ARTWORK
+pocketops/android/app/src/main/res/mipmap-xxhdpi/ic_pocketops.png	资产	启动图标	启动图 mipmap-xxhdpi	逐文件摘要	MECHANICALLY_CHECKED	—	—	source-check.py · LAUNCHER_ARTWORK
+pocketops/android/app/src/main/res/mipmap-xxxhdpi/ic_pocketops.png	资产	启动图标	启动图 mipmap-xxxhdpi	逐文件摘要	MECHANICALLY_CHECKED	—	—	source-check.py · LAUNCHER_ARTWORK
+pocketops/android/app/src/main/res/values/styles.xml	配置	平台、依赖及 Git 配置	Android 启动主题	XML 解析与组件、资源引用	MECHANICALLY_CHECKED	—	—	AndroidManifest.xml / styles.xml
+pocketops/android/app/src/main/res/xml/data_extraction_rules.xml	配置	平台、依赖及 Git 配置	云端及设备传输备份边界	XML 解析与组件、资源引用	MECHANICALLY_CHECKED	—	—	AndroidManifest.xml / data_extraction_rules.xml
+pocketops/android/artwork/launcher-icon.png	资产	启动图标	启动图原稿	逐文件摘要	MECHANICALLY_CHECKED	—	—	source-check.py · LAUNCHER_ARTWORK
+pocketops/android/build.gradle	配置	平台、依赖及 Git 配置	Gradle 构建声明	工具链、范围、固定版本与构建入口	MECHANICALLY_CHECKED	—	—	toolchain.sh / build.gradle
+pocketops/android/gradle.properties	配置	平台、依赖及 Git 配置	Android、Kotlin 与运行参数	工具链、范围、固定版本与构建入口	MECHANICALLY_CHECKED	—	—	toolchain.sh / gradle.properties
+pocketops/android/gradle/wrapper/gradle-wrapper.properties	配置	平台、依赖及 Git 配置	Gradle 分发版本与摘要	工具链、范围、固定版本与构建入口	MECHANICALLY_CHECKED	—	—	toolchain.sh / gradle-wrapper.properties
+pocketops/android/settings.gradle	配置	平台、依赖及 Git 配置	Gradle 插件及依赖仓库	工具链、范围、固定版本与构建入口	MECHANICALLY_CHECKED	—	—	toolchain.sh / settings.gradle
+pocketops/assets/legal/AGPL-3.0.txt	资产	包内许可	项目或第三方许可原文与通知	资源清单与许可归属	MECHANICALLY_CHECKED	—	—	pubspec.yaml → AGPL-3.0.txt
+pocketops/assets/legal/dartssh2-bcrypt-NOTICES.txt	资产	包内许可	项目或第三方许可原文与通知	资源清单与许可归属	MECHANICALLY_CHECKED	—	—	pubspec.yaml → dartssh2-bcrypt-NOTICES.txt
+pocketops/assets/legal/material-icons-svg.APACHE-2.0.txt	资产	包内许可	固定 SVG 的 Apache-2.0 原文	资源清单与许可归属	MECHANICALLY_CHECKED	—	—	pubspec.yaml → material-icons-svg.APACHE-2.0.txt
+pocketops/ci/apk_evidence.py	脚本	Release py	读 APK 文件、许可证和依赖锁的共享工具	工作流调用及关键分支，AST 解析	MECHANICALLY_CHECKED	—	—	pocketops-android.yml / apk_evidence.py · require_hosted_main, read_json, write_json
+pocketops/ci/archive-source.py	脚本	Release py	确定性源码归档和清单	工作流调用及关键分支，AST 解析	MECHANICALLY_CHECKED	—	—	pocketops-android.yml / archive-source.py · verify_archive, assemble
+pocketops/ci/build-android.sh	脚本	Release sh	锁定解析、依赖取证、编译变体与有界重试	工作流调用及关键分支，Shell 语法	MECHANICALLY_CHECKED	—	—	pocketops-android.yml / build-android.sh
+pocketops/ci/collect-source-evidence.py	脚本	Release py	收集锁定 Pub、Maven 和 Flutter 上游源码与许可证据	工作流调用及关键分支，AST 解析	MECHANICALLY_CHECKED	—	—	pocketops-android.yml / collect-source-evidence.py · verify_pub, verify_maven, observe_input
+pocketops/ci/expat-evidence.py	脚本	Release py	Expat 双 ABI 归属证据	工作流调用及关键分支，AST 解析	MECHANICALLY_CHECKED	—	—	pocketops-android.yml / expat-evidence.py · recorded_origin, source_receipt, collect
+pocketops/ci/gradle-runtime-evidence.gradle	脚本	Release gradle	取证 Release 运行时与构建 classpath	工作流调用及关键分支，Gradle 钩子	MECHANICALLY_CHECKED	—	—	pocketops-android.yml / gradle-runtime-evidence.gradle
+pocketops/ci/gradle-verify.py	脚本	Release py	Gradle 严格摘要基线与收据	工作流调用及关键分支，AST 解析	MECHANICALLY_CHECKED	—	—	pocketops-android.yml / gradle-verify.py · locked_runtime, coordinates_valid, repository_urls
+pocketops/ci/inventory.py	脚本	Release py	依赖图、Pub 和 Maven 许可及构建索引	工作流调用及关键分支，AST 解析	MECHANICALLY_CHECKED	—	—	pocketops-android.yml / inventory.py · pub_ref
+pocketops/ci/legacy-exclusions.py	脚本	Release py	对照 APK、源码快照和清单核对 48 条历史排除记录	工作流调用及关键分支，AST 解析	MECHANICALLY_CHECKED	—	—	pocketops-android.yml / legacy-exclusions.py · sha256, verify
+pocketops/ci/material_icons.py	脚本	Release py	固定矢量原稿、生成路径与来源核验	工作流调用及关键分支，AST 解析	MECHANICALLY_CHECKED	—	—	pocketops-android.yml / material_icons.py · dart_number, path_commands, svg_shapes
+pocketops/ci/maven-notice-evidence.py	脚本	Release py	固定 Maven 制品许可取证	工作流调用及关键分支，AST 解析	MECHANICALLY_CHECKED	—	—	pocketops-android.yml / maven-notice-evidence.py · retrieve, collect, main
+pocketops/ci/protect-artifact.sh	脚本	Release sh	加密经核验的 Release APK	工作流调用及关键分支，Shell 语法	MECHANICALLY_CHECKED	—	—	pocketops-android.yml / protect-artifact.sh
+pocketops/ci/publish-beta.py	脚本	Release py	部署审批后核对并发布已验收草稿	工作流调用及关键分支，AST 解析	MECHANICALLY_CHECKED	—	—	pocketops-android.yml / publish-beta.py · github, require_approval, evidence_manifest
+pocketops/ci/record-apk-inputs.py	脚本	Release py	归档签名前 APK 路径摘要与 Flutter 构建来源	工作流调用及关键分支，AST 解析	MECHANICALLY_CHECKED	—	—	pocketops-android.yml / record-apk-inputs.py · require_unsigned_apk
+pocketops/ci/review-apk-closure.py	脚本	Release py	APK 真实文件闭包	工作流调用及关键分支，AST 解析	MECHANICALLY_CHECKED	—	—	pocketops-android.yml / review-apk-closure.py · require, canonical_hash, dex_classes
+pocketops/ci/review-release.py	脚本	Release py	对应源码、许可、组件和正式 APK 的审核	工作流调用及关键分支，AST 解析	MECHANICALLY_CHECKED	—	—	pocketops-android.yml / review-release.py · validate_apk_sbom
+pocketops/ci/review-security-evidence.py	脚本	Release py	人工证据与已审阅源码及正式 APK 负载绑定	工作流调用及关键分支，AST 解析	MECHANICALLY_CHECKED	—	—	pocketops-android.yml / review-security-evidence.py · git, committed_json, verify
+pocketops/ci/review_apk_notice.py	脚本	Release py	Flutter 通知来源与固定归档摘要比对	工作流调用及关键分支，AST 解析	MECHANICALLY_CHECKED	—	—	pocketops-android.yml / review_apk_notice.py · notice_provenance, source_matches_notice
+pocketops/ci/sign-android.sh	脚本	Release sh	对齐未签名包或在受控环境签名	工作流调用及关键分支，Shell 语法	MECHANICALLY_CHECKED	—	—	pocketops-android.yml / sign-android.sh
+pocketops/ci/signing-handoff.py	脚本	Release py	构建到签名环境的 CMS 交接	工作流调用及关键分支，AST 解析	MECHANICALLY_CHECKED	—	—	pocketops-android.yml / signing-handoff.py · require, context, regular_size
+pocketops/ci/source-bundle.sh	脚本	Release sh	快照与对应源码组装	工作流调用及关键分支，Shell 语法	MECHANICALLY_CHECKED	—	—	pocketops-android.yml / source-bundle.sh
+pocketops/ci/source-check.py	脚本	Release py	独立 Git、敏感信息和嵌入源码政策	工作流调用及关键分支，AST 解析	MECHANICALLY_CHECKED	—	—	pocketops-android.yml / source-check.py · git, tree, check_tree
+pocketops/ci/source_acquisition.py	脚本	Release py	源码下载、锁定校验和归档成员检查	工作流调用及关键分支，AST 解析	MECHANICALLY_CHECKED	—	—	pocketops-android.yml / source_acquisition.py · download, locked_pub_sources, dictionary
+pocketops/ci/toolchain.sh	脚本	Release sh	固定 SDK、Gradle 和 runner	工作流调用及关键分支，Shell 语法	MECHANICALLY_CHECKED	—	—	pocketops-android.yml / toolchain.sh
+pocketops/ci/verify-apk.py	脚本	Release py	检查 Manifest、签名、ABI、ELF、ZIP、APK 和负载摘要	工作流调用及关键分支，AST 解析	MECHANICALLY_CHECKED	—	—	pocketops-android.yml / verify-apk.py · checked, command, verify
+pocketops/ci/verify-release.sh	脚本	Release sh	检查 Release APK 并记录摘要	工作流调用及关键分支，Shell 语法	MECHANICALLY_CHECKED	—	—	pocketops-android.yml / verify-release.sh
+pocketops/lib/commands/command_approval_view.dart	自有源码	Flutter commands	目标和完整命令的审阅界面	入口、状态所有权、异常与回收	FULLY_REVIEWED	—	—	_ReviewDialog, _ReviewDialogState
+pocketops/lib/commands/command_assistant_page.dart	自有源码	Flutter commands	模板、草稿、补全和审批界面	入口、状态所有权、异常与回收	FULLY_REVIEWED	PO-12,PO-14	FIXED	CommandAssistantPage, _CommandAssistantPageState
+pocketops/lib/commands/command_catalog.dart	自有源码	Flutter commands	离线模板	入口、状态所有权、异常与回收	FULLY_REVIEWED	PO-17	FIXED	CommandTemplate
+pocketops/lib/commands/command_catalog_view.dart	自有源码	Flutter commands	模板筛选、向导和收藏展示	入口、状态所有权、异常与回收	FULLY_REVIEWED	—	—	_Collection, _TemplateCatalog, _TemplateCatalogState, _TemplateRow
+pocketops/lib/commands/command_library.dart	自有源码	Flutter commands	内置历史与收藏	入口、状态所有权、异常与回收	FULLY_REVIEWED	—	—	CommandHistoryEntry, CommandLibrary
+pocketops/lib/files/file_browser_page.dart	自有源码	Flutter files	目录、文件和下载界面	入口、状态所有权、异常与回收	FULLY_REVIEWED	—	—	FileViewState, FileSort, _FileActivity, FileBrowserPage
+pocketops/lib/files/read_only_files.dart	自有源码	Flutter files	文件项限额、传输和取消	入口、状态所有权、异常与回收	FULLY_REVIEWED	PO-10,PO-11	FIXED	FileEntry, DirectoryResult, DownloadStatus, FileOperationCancelled
+pocketops/lib/main.dart	自有源码	Flutter 入口	应用初始化与本地化	入口、状态所有权、异常与回收	FULLY_REVIEWED	—	—	main → CandidateHome
+pocketops/lib/management/management_page.dart	自有源码	Flutter management	Linux、容器与监控面板	入口、状态所有权、异常与回收	FULLY_REVIEWED	—	—	ManagementPage, _ManagementPageState, _ProbePicker, _SnapshotStatus
+pocketops/lib/management/probe_results.dart	自有源码	Flutter management	管理结果筛选与资源详情	入口、状态所有权、异常与回收	FULLY_REVIEWED	—	—	_ProbeResults, _ProbeResultsState, _ResultLine, _ResourceDetail
+pocketops/lib/management/system_history.dart	自有源码	Flutter management	内存样本与图表	入口、状态所有权、异常与回收	FULLY_REVIEWED	—	—	_SystemHistory, _HistoryRow, _SamplesPainter
+pocketops/lib/management/system_sample.dart	自有源码	Flutter management	快照数值和差分	入口、状态所有权、异常与回收	FULLY_REVIEWED	—	—	SystemSample
+pocketops/lib/platform/credential_vault.dart	自有源码	Flutter platform	凭据平台桥	入口、状态所有权、异常与回收	FULLY_REVIEWED	—	—	CredentialVault
+pocketops/lib/profiles/profile_store.dart	自有源码	Flutter profiles	主机、信任、事务和配置交换	入口、状态所有权、异常与回收	FULLY_REVIEWED	PO-06,PO-16,PO-18	FIXED	CredentialKind, Profile, PublicKeyIdentity, HostTrust
+pocketops/lib/ssh/bash_completion.dart	自有源码	Flutter ssh	固定脚本、stdin 协议和时效	入口、状态所有权、异常与回收	FULLY_REVIEWED	—	—	CompletionStatus, BashCompletion
+pocketops/lib/ssh/command_approval.dart	自有源码	Flutter ssh	冻结意图、审批和结果	入口、状态所有权、异常与回收	FULLY_REVIEWED	PO-13	FIXED	CommandSource, CommandRisk, CommandOutcome, _CaptureStop
+pocketops/lib/ssh/management_probe.dart	自有源码	Flutter ssh	固定只读管理查询	入口、状态所有权、异常与回收	FULLY_REVIEWED	PO-19	FIXED	ManagementArea, ManagementProbe, ProbeStatus, ProbeResult
+pocketops/lib/ssh/private_key_credential.dart	自有源码	Flutter ssh	用户私钥格式、口令与公钥一致性	入口、状态所有权、异常与回收	FULLY_REVIEWED	—	—	String normalizePrivateKey(String input) {
+pocketops/lib/ssh/read_only_sftp.dart	自有源码	Flutter ssh	SFTP 文件类型、协议及读取	入口、状态所有权、异常与回收	FULLY_REVIEWED	—	—	ReadOnlySftpChannel, SftpReadHandle
+pocketops/lib/ssh/workspace.dart	自有源码	Flutter ssh	逐跳鉴权、连接代际、通道所有权	入口、状态所有权、异常与回收	FULLY_REVIEWED	PO-01,PO-06,PO-07	FIXED	ConnectionState, ConnectionError, TrustChallenge, SshWorkspace
+pocketops/lib/terminal/terminal_controls.dart	自有源码	Flutter terminal	标签、按键、粘贴和中文草稿操作	入口、状态所有权、异常与回收	FULLY_REVIEWED	—	—	_TerminalStrip, _DraftEditor, _TerminalToolbar
+pocketops/lib/terminal/terminal_page.dart	自有源码	Flutter terminal	PTY、焦点、输入和渲染	入口、状态所有权、异常与回收	FULLY_REVIEWED	PO-04,PO-16	FIXED	TerminalPage, _TerminalPageState, _TerminalTab
+pocketops/lib/ui/candidate_home.dart	自有源码	Flutter ui	连接、导航、诊断和本地操作入口	入口、状态所有权、异常与回收	FULLY_REVIEWED	PO-05,PO-06,PO-18	FIXED	CandidateHome, _CandidateHomeState
+pocketops/lib/ui/connection_path.dart	自有源码	Flutter ui	展示目标和跳板顺序	入口、状态所有权、异常与回收	FULLY_REVIEWED	—	—	ConnectionPath
+pocketops/lib/ui/profile_dialogs.dart	自有源码	Flutter ui	编辑、导入导出和主机信任界面	入口、状态所有权、异常与回收	FULLY_REVIEWED	PO-15	FIXED	_ProfileDialog, _ProfileDialogState, _CredentialDialog, _CredentialDialogState
+pocketops/lib/ui/profile_sheets.dart	自有源码	Flutter ui	跳板选择及配置导入导出预览	入口、状态所有权、异常与回收	FULLY_REVIEWED	—	—	_profileSheet → chooseJump / previewProfiles
+pocketops/lib/ui/server_directory.dart	自有源码	Flutter ui	服务器目录及本机操作	入口、状态所有权、异常与回收	FULLY_REVIEWED	—	—	ProfileAction, ServerDirectory, _ServerDirectoryState
+pocketops/lib/ui/workspace_components.dart	自有源码	Flutter ui	通用面板、提示和空状态组件	入口、状态所有权、异常与回收	FULLY_REVIEWED	PO-20	FIXED	WorkspacePanel, WorkspaceReveal, WorkspaceHeading, WorkspaceSearch
+pocketops/lib/ui/workspace_icon.dart	自有源码	Flutter ui	自绘矢量图标与缩放	入口、状态所有权、异常与回收	FULLY_REVIEWED	—	—	WorkspaceIcon, _GlyphPainter
+pocketops/lib/ui/workspace_icon_paths.dart	生成	图标路径	由固定 SVG 生成的 Dart 路径	生成入口及枚举引用	GENERATED	—	—	material_icons.py → WorkspaceGlyph，3 个无直接界面引用的路径保留固定来源
+pocketops/lib/ui/workspace_shell.dart	自有源码	Flutter ui	自适应导航和页面切换	入口、状态所有权、异常与回收	FULLY_REVIEWED	—	—	WorkspaceShell, _WorkspaceDeck, _WorkspaceDeckState
+pocketops/lib/ui/workspace_theme.dart	自有源码	Flutter ui	明暗配色、导航和输入框主题	入口、状态所有权、异常与回收	FULLY_REVIEWED	—	—	WorkspaceSpace, WorkspaceShape, WorkspaceMotion, WorkspaceType
+pocketops/pubspec.lock	配置	平台、依赖及 Git 配置	固定 Pub 依赖	YAML 解析、声明与锁定集合	MECHANICALLY_CHECKED	—	—	pubspec.yaml ↔ pubspec.lock
+pocketops/pubspec.yaml	配置	平台、依赖及 Git 配置	依赖、版本和资产声明	YAML 解析、声明与锁定集合	MECHANICALLY_CHECKED	—	—	pubspec.yaml ↔ pubspec.lock
+pocketops/third_party/material_icons/add.svg	第三方	图标来源	固定 SVG 原稿 add	XML 与来源摘要	THIRD_PARTY_REVIEWED	—	—	sources.json · add
+pocketops/third_party/material_icons/alt_route.svg	第三方	图标来源	固定 SVG 原稿 alt_route	XML 与来源摘要	THIRD_PARTY_REVIEWED	—	—	sources.json · alt_route
+pocketops/third_party/material_icons/arrow_back.svg	第三方	图标来源	固定 SVG 原稿 arrow_back	XML 与来源摘要	THIRD_PARTY_REVIEWED	—	—	sources.json · arrow_back
+pocketops/third_party/material_icons/arrow_drop_down.svg	第三方	图标来源	固定 SVG 原稿 arrow_drop_down	XML 与来源摘要	THIRD_PARTY_REVIEWED	—	—	sources.json · arrow_drop_down
+pocketops/third_party/material_icons/check_circle_outline.svg	第三方	图标来源	固定 SVG 原稿 check_circle_outline	XML 与来源摘要	THIRD_PARTY_REVIEWED	—	—	sources.json · check_circle_outline
+pocketops/third_party/material_icons/clear.svg	第三方	图标来源	固定 SVG 原稿 clear	XML 与来源摘要	THIRD_PARTY_REVIEWED	—	—	sources.json · clear
+pocketops/third_party/material_icons/close.svg	第三方	图标来源	固定 SVG 原稿 close	XML 与来源摘要	THIRD_PARTY_REVIEWED	—	—	sources.json · close
+pocketops/third_party/material_icons/code.svg	第三方	图标来源	固定 SVG 原稿 code	XML 与来源摘要	THIRD_PARTY_REVIEWED	—	—	sources.json · code
+pocketops/third_party/material_icons/description_outlined.svg	第三方	图标来源	固定 SVG 原稿 description_outlined	XML 与来源摘要	THIRD_PARTY_REVIEWED	—	—	sources.json · description_outlined
+pocketops/third_party/material_icons/dns.svg	第三方	图标来源	固定 SVG 原稿 dns	XML 与来源摘要	THIRD_PARTY_REVIEWED	—	—	sources.json · dns
+pocketops/third_party/material_icons/dns_outlined.svg	第三方	图标来源	固定 SVG 原稿 dns_outlined	XML 与来源摘要	THIRD_PARTY_REVIEWED	—	—	sources.json · dns_outlined
+pocketops/third_party/material_icons/download_outlined.svg	第三方	图标来源	固定 SVG 原稿 download_outlined	XML 与来源摘要	THIRD_PARTY_REVIEWED	—	—	sources.json · download_outlined
+pocketops/third_party/material_icons/error_outline.svg	第三方	图标来源	固定 SVG 原稿 error_outline	XML 与来源摘要	THIRD_PARTY_REVIEWED	—	—	sources.json · error_outline
+pocketops/third_party/material_icons/expand_more.svg	第三方	图标来源	固定 SVG 原稿 expand_more	XML 与来源摘要	THIRD_PARTY_REVIEWED	—	—	sources.json · expand_more
+pocketops/third_party/material_icons/fact_check_outlined.svg	第三方	图标来源	固定 SVG 原稿 fact_check_outlined	XML 与来源摘要	THIRD_PARTY_REVIEWED	—	—	sources.json · fact_check_outlined
+pocketops/third_party/material_icons/file_open_outlined.svg	第三方	图标来源	固定 SVG 原稿 file_open_outlined	XML 与来源摘要	THIRD_PARTY_REVIEWED	—	—	sources.json · file_open_outlined
+pocketops/third_party/material_icons/flag_outlined.svg	第三方	图标来源	固定 SVG 原稿 flag_outlined	XML 与来源摘要	THIRD_PARTY_REVIEWED	—	—	sources.json · flag_outlined
+pocketops/third_party/material_icons/folder.svg	第三方	图标来源	固定 SVG 原稿 folder	XML 与来源摘要	THIRD_PARTY_REVIEWED	—	—	sources.json · folder
+pocketops/third_party/material_icons/folder_open.svg	第三方	图标来源	固定 SVG 原稿 folder_open	XML 与来源摘要	THIRD_PARTY_REVIEWED	—	—	sources.json · folder_open
+pocketops/third_party/material_icons/folder_outlined.svg	第三方	图标来源	固定 SVG 原稿 folder_outlined	XML 与来源摘要	THIRD_PARTY_REVIEWED	—	—	sources.json · folder_outlined
+pocketops/third_party/material_icons/gpp_maybe_outlined.svg	第三方	图标来源	固定 SVG 原稿 gpp_maybe_outlined	XML 与来源摘要	THIRD_PARTY_REVIEWED	—	—	sources.json · gpp_maybe_outlined
+pocketops/third_party/material_icons/history.svg	第三方	图标来源	固定 SVG 原稿 history	XML 与来源摘要	THIRD_PARTY_REVIEWED	—	—	sources.json · history
+pocketops/third_party/material_icons/info_outline.svg	第三方	图标来源	固定 SVG 原稿 info_outline	XML 与来源摘要	THIRD_PARTY_REVIEWED	—	—	sources.json · info_outline
+pocketops/third_party/material_icons/insert_drive_file_outlined.svg	第三方	图标来源	固定 SVG 原稿 insert_drive_file_outlined	XML 与来源摘要	THIRD_PARTY_REVIEWED	—	—	sources.json · insert_drive_file_outlined
+pocketops/third_party/material_icons/link.svg	第三方	图标来源	固定 SVG 原稿 link	XML 与来源摘要	THIRD_PARTY_REVIEWED	—	—	sources.json · link
+pocketops/third_party/material_icons/link_off.svg	第三方	图标来源	固定 SVG 原稿 link_off	XML 与来源摘要	THIRD_PARTY_REVIEWED	—	—	sources.json · link_off
+pocketops/third_party/material_icons/menu.svg	第三方	图标来源	固定 SVG 原稿 menu	XML 与来源摘要	THIRD_PARTY_REVIEWED	—	—	sources.json · menu
+pocketops/third_party/material_icons/menu_book_outlined.svg	第三方	图标来源	固定 SVG 原稿 menu_book_outlined	XML 与来源摘要	THIRD_PARTY_REVIEWED	—	—	sources.json · menu_book_outlined
+pocketops/third_party/material_icons/monitor_heart.svg	第三方	图标来源	固定 SVG 原稿 monitor_heart	XML 与来源摘要	THIRD_PARTY_REVIEWED	—	—	sources.json · monitor_heart
+pocketops/third_party/material_icons/monitor_heart_outlined.svg	第三方	图标来源	固定 SVG 原稿 monitor_heart_outlined	XML 与来源摘要	THIRD_PARTY_REVIEWED	—	—	sources.json · monitor_heart_outlined
+pocketops/third_party/material_icons/more_horiz.svg	第三方	图标来源	固定 SVG 原稿 more_horiz	XML 与来源摘要	THIRD_PARTY_REVIEWED	—	—	sources.json · more_horiz
+pocketops/third_party/material_icons/more_vert.svg	第三方	图标来源	固定 SVG 原稿 more_vert	XML 与来源摘要	THIRD_PARTY_REVIEWED	—	—	sources.json · more_vert
+pocketops/third_party/material_icons/paste.svg	第三方	图标来源	固定 SVG 原稿 paste	XML 与来源摘要	THIRD_PARTY_REVIEWED	—	—	sources.json · paste
+pocketops/third_party/material_icons/refresh.svg	第三方	图标来源	固定 SVG 原稿 refresh	XML 与来源摘要	THIRD_PARTY_REVIEWED	—	—	sources.json · refresh
+pocketops/third_party/material_icons/save_alt.svg	第三方	图标来源	固定 SVG 原稿 save_alt	XML 与来源摘要	THIRD_PARTY_REVIEWED	—	—	sources.json · save_alt
+pocketops/third_party/material_icons/search.svg	第三方	图标来源	固定 SVG 原稿 search	XML 与来源摘要	THIRD_PARTY_REVIEWED	—	—	sources.json · search
+pocketops/third_party/material_icons/sources.json	第三方	图标来源	图标版本与摘要	JSON 与图标集合	THIRD_PARTY_REVIEWED	—	—	sources.json · sources
+pocketops/third_party/material_icons/star.svg	第三方	图标来源	固定 SVG 原稿 star	XML 与来源摘要	THIRD_PARTY_REVIEWED	—	—	sources.json · star
+pocketops/third_party/material_icons/star_border.svg	第三方	图标来源	固定 SVG 原稿 star_border	XML 与来源摘要	THIRD_PARTY_REVIEWED	—	—	sources.json · star_border
+pocketops/third_party/material_icons/terminal.svg	第三方	图标来源	固定 SVG 原稿 terminal	XML 与来源摘要	THIRD_PARTY_REVIEWED	—	—	sources.json · terminal
+pocketops/third_party/material_icons/terminal_outlined.svg	第三方	图标来源	固定 SVG 原稿 terminal_outlined	XML 与来源摘要	THIRD_PARTY_REVIEWED	—	—	sources.json · terminal_outlined
+pocketops/third_party/material_icons/visibility.svg	第三方	图标来源	固定 SVG 原稿 visibility	XML 与来源摘要	THIRD_PARTY_REVIEWED	—	—	sources.json · visibility
+pocketops/third_party/material_icons/visibility_off.svg	第三方	图标来源	固定 SVG 原稿 visibility_off	XML 与来源摘要	THIRD_PARTY_REVIEWED	—	—	sources.json · visibility_off
+pocketops/third_party/material_icons/warning_amber_rounded.svg	第三方	图标来源	固定 SVG 原稿 warning_amber_rounded	XML 与来源摘要	THIRD_PARTY_REVIEWED	—	—	sources.json · warning_amber_rounded

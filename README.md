@@ -45,7 +45,7 @@ SFTP 上传与编辑、服务和容器变更、后台监控、自动重连和命
 - [`pocketops/`](pocketops/) 保存 Flutter 应用、Android Kotlin 平台代码及依赖锁。
 - [`packages/dartssh2/`](packages/dartssh2/) 保存固定版本的 SSH 库源码及其许可。
 - [`docs/pocketops/`](docs/pocketops/) 收录架构、安全、验收及发布文档。
-- [`PocketOps Android Release`](.github/workflows/pocketops-android.yml) 在 GitHub 托管 runner 上从 `main` 构建、签名并取证。README 和常规文档变更跳过构建。验收、独立审批及公开 APK 的交接见 [构建与对应源码](docs/pocketops/SOURCE_BUNDLE.md)。
+- [`PocketOps Android Release`](.github/workflows/pocketops-android.yml) 在 GitHub 托管 runner 上处理 `main`。匹配路径的推送只触发静态检查和未签名 Release 构建。签名需单独手动触发并满足交接条件。README 和常规文档变更跳过构建。验收、独立审批及公开 APK 的交接见 [构建与对应源码](docs/pocketops/SOURCE_BUNDLE.md)。
 
 提交问题时可提供版本、Android 版本、复现步骤、预期与实际结果。构建问题附上 Actions 运行链接和失败步骤。请先遮盖地址、账号、指纹、凭据及远端输出中的敏感信息。 [GitHub Issues](https://github.com/koajsj/PocketOps/issues)
 

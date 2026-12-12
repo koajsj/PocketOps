@@ -1,0 +1,24 @@
+id	severity	file	symbol	feature	root_cause	user_impact	security_impact	fix	verification	residual_risk	status
+PO-01	P1	pocketops/lib/ssh/workspace.dart	_authenticateHop.unlock	逐跳私钥认证	备用 RSA 签名仍可重复请求已拒绝的凭据	取消后再次弹框	授权意图不明确	该跳记录解锁失败并禁止再次发起	PK_OK→_VaultSigner→unlock→credentialError	双算法服务与设备锁	FIXED
+PO-02	P1	pocketops/android/app/src/main/kotlin/dev/pocketops/candidate/MainActivity.kt	onActivityResult	设备授权及文档回调	部分操作复用固定请求码，重建后旧回包与新操作难区分	错误请求可能收到旧结果	授权或选择可能错配	分配隔离请求码区间，保存下一个编号且单次消费	vault、documents、local 分发和保存恢复	系统重建及 OEM 结果投递	FIXED
+PO-03	P1	pocketops/android/app/src/main/kotlin/dev/pocketops/candidate/DownloadDocuments.kt	clearStage	下载所有权	Activity 初始化无条件清理旧暂存，未等待旧 I/O	旧下载可能丢失且允许重叠写入	目的文件状态不确定	主线程进程级占位，工作结束才释放	choose→append/publish→suspendOperation→releaseOwnership	系统长期阻塞仍需等待	FIXED
+PO-04	P1	pocketops/lib/terminal/terminal_page.dart	_open	终端标签	迟到的 OPEN 无条件选择新标签	下一次输入可能进入错误会话	控制台输入错投	复核输入代际，保留最新选择	_open→_select→_isSelected	IME 焦点与慢连接	FIXED
+PO-05	P1	pocketops/lib/ui/candidate_home.dart	_add	服务器录入	新增档案保留旧连接目标	录入 B 后可能连接 A	后续操作对象错误	落盘后选中新目标并清除旧挑战	_localChange→_add→_enterCredential	多档案导航	FIXED
+PO-06	P2	pocketops/lib/profiles/profile_store.dart	_save	本地事务	写入重叠抛出的 StateError 越过界面处理	取消后快速编辑可能无反馈	修改是否持久化不清楚	统一平台忙碌错误，保留互斥和重读门槛	markVerified→_save→_localChange	慢存储	FIXED
+PO-07	P2	pocketops/lib/ssh/workspace.dart	_sshError	SSH 失败分类	双重计时及统一认证失败掩盖超时与断网	误导用户更换凭据	可能引发不必要重录	使用尝试级截止时间，按 SSH 错误来源映射	hostVerified 与 authenticated 外层超时及失败回收	真实网络时序	FIXED
+PO-08	P2	pocketops/android/app/src/main/kotlin/dev/pocketops/candidate/LocalProfiles.kt	readDocument	配置及私钥读取	只依靠延迟定时回调，暂停和提供方异常处理不全	迟到数据可能交回界面或请求中断	过期私钥载入	暂停取消，单调时间复核，分类处理提供方错误	onPause→suspendDocumentRead→回调身份→字节清理	设备休眠和文档提供方	FIXED
+PO-09	P2	pocketops/android/app/src/main/kotlin/dev/pocketops/candidate/DownloadDocuments.kt	publish	SAF 回读	原回读未核对写入与读取文件身份，部分提供方错误未归类	同内容替换可能显示校验通过	目标身份不确定	回读检查普通文件、设备、inode、大小及摘要，创建后失败报未知	createDocument→fstat→sync→fstat→digest	首次打开前外部替换无法消除	FIXED
+PO-10	P2	pocketops/lib/files/read_only_files.dart	download	下载目录选择	超时被归为普通取消	无法辨别等待超限	无新增权限	原生核对截止时间并映射 picker_timeout	pickerTimeout→PlatformException→DownloadStatus	系统选择器与休眠	FIXED
+PO-11	P2	pocketops/lib/files/read_only_files.dart	DirectoryResult	目录取消	取消流可触发正常 EOF	不完整列表可能显示为成功	可能误判文件存在性	返回列表前核对代际	list→_check→DirectoryResult	实际 SFTP 中断	FIXED
+PO-12	P2	pocketops/lib/commands/command_assistant_page.dart	_retireCompletion	草稿补全	完成标志与请求分离且旧按钮未绑定候选批次	取消后等待旧请求或填入旧候选	草稿可能偏离审阅意图	统一撤销请求和候选，复核批次与替换后长度	_draftChanged→_retireCompletion→_applyCandidate	连续编辑与中文选区	FIXED
+PO-13	P2	pocketops/lib/ssh/command_approval.dart	remainingSeconds	审批	倒计时与网关使用不同时间依据	界面显示仍有效但提交被拒绝	不会放宽原审批上限	共用单调时间与墙钟较短剩余值	_prepareCommand→_isFresh→提交前校验	系统时钟变化与休眠	FIXED
+PO-14	P2	pocketops/lib/commands/command_assistant_page.dart	_bindConnection	命令执行	重连清除未决执行结果提示	用户可能重复提交	重复远端副作用	仅跨连接保留非敏感未知提示	_submit→closed→_bindConnection	断线前后 exec 时序	FIXED
+PO-15	P2	pocketops/lib/ui/profile_dialogs.dart	_readPrivateKey	私钥更换	选择前即清空草稿，换钥后仍有旧公钥	取消丢失输入或校验错配	凭据更换意图不清	取消保留，密钥变化才清空关联字段，失败注明上次密钥	pickPrivateKey→normalizePrivateKey→_save	真实文件与设备确认	FIXED
+PO-16	P2	pocketops/lib/profiles/profile_store.dart	_label	文本完整性	单独代理项可被 UTF-8 编码替换	导入标识或待发文本改变	身份与输入完整性	档案文本与终端草稿要求编码往返一致	_label 与 _draftSendable	第三方输入法	FIXED
+PO-17	P2	pocketops/lib/commands/command_catalog.dart	commandTemplates	容器目标	模板误称仅本机或只需读取 socket	实际 CLI 上下文可指向别处	权限或目标误判	明确 Docker 和 Podman 环境与权限，保持原命令	模板展示与 queryResource 对照	账号运行环境	FIXED
+PO-18	P3	pocketops/lib/ui/candidate_home.dart	_localChange	操作反馈	信任已满、导出过大及取消缺少独立提示	难以选择下一步	无权限变化	分别报告容量、大小与选择取消	confirmTrust、exportProfiles 到界面	文案与大字体	FIXED
+PO-19	P3	pocketops/lib/ssh/management_probe.dart	ProbeResult	查询模型	出口重复保留未消费的退出码	冗余状态增加维护成本	无	删除冗余字段，保留底层状态判断	构造点与所有消费引用	托管静态分析	FIXED
+PO-20	P3	pocketops/lib/ui/workspace_components.dart	WorkspacePanel	减少动态效果	共享 Material 容器未使用动态效果偏好	属性过渡仍播放	无	面板及通知复用 WorkspaceMotion.duration	WorkspacePanel 与 WorkspaceNotice	系统动画和主题	FIXED
+PO-21	P3	docs/pocketops/SOURCE_BUNDLE.md	release-build	构建说明	推送、并行检查及历史签名结果混写	易误认旧包已验证当前代码	可能误用历史证据	分开描述检查、构建、手动签名和当前阻断	核对 workflow 的触发条件与 needs	新提交未执行	FIXED
+PO-22	P3	docs/pocketops/ANDROID_DEPENDENCY_CLOSURE.md	pubspec.lock	依赖归属	应用依赖类型和嵌入库变更记录过时	许可审阅范围含混	不能用作正式闭包	按当前锁与发布树变更校正	锁声明及根提交对比	真实 APK 分发范围	FIXED
+PO-23	P3	docs/pocketops/sftp.md	SAF	操作契约	文件保证、容器参数和选择超时范围表述过宽	误判覆盖与目标边界	低估外部并发风险	列明选择、提交、回读、详情标识及手工核对边界	DownloadDocuments、queryResource、onStop	实际系统行为	FIXED

@@ -26,6 +26,9 @@ class CommandTemplate {
   }
 }
 
+const _dockerAccess = '请核对 Docker 当前上下文，可能指向其他主机。访问守护进程可能拥有写权限。';
+const _podmanAccess = '请核对当前账号的 Podman 连接配置，可能指向其他主机。';
+
 const commandTemplates = <CommandTemplate>[
   CommandTemplate(
     id: 'disk',
@@ -105,15 +108,15 @@ const commandTemplates = <CommandTemplate>[
     title: '查看全部容器',
     command: 'docker ps -a',
     explanation: '列出运行中和已停止的 Docker 容器。',
-    privileges: '需要 Docker socket 读取权限。',
+    privileges: _dockerAccess,
   ),
   CommandTemplate(
     id: 'images',
     category: '容器',
-    title: '查看本机镜像',
+    title: '查看 Docker 镜像',
     command: 'docker image ls',
     explanation: '显示镜像清单。',
-    privileges: '需要 Docker socket 读取权限。',
+    privileges: _dockerAccess,
   ),
   CommandTemplate(
     id: 'services',
@@ -244,7 +247,7 @@ const commandTemplates = <CommandTemplate>[
     title: '查看 Podman 容器',
     command: 'podman ps -a',
     explanation: '列出当前账号可见的 Podman 容器，需要 Podman。',
-    privileges: '受当前账号与 Podman 配置限制。',
+    privileges: _podmanAccess,
   ),
   CommandTemplate(
     id: 'container-stats',
@@ -252,7 +255,7 @@ const commandTemplates = <CommandTemplate>[
     title: '查看容器资源快照',
     command: 'docker stats --no-stream',
     explanation: '显示一次 Docker 容器资源使用情况，需要 Docker CLI 和可访问的守护进程。',
-    privileges: '需要 Docker socket 访问权限。',
+    privileges: _dockerAccess,
   ),
   CommandTemplate(
     id: 'docker-version',
@@ -260,7 +263,7 @@ const commandTemplates = <CommandTemplate>[
     title: '查看 Docker 版本',
     command: 'docker version',
     explanation: '显示客户端和可访问的服务端版本。',
-    privileges: '服务端信息需要 Docker socket 访问权限。',
+    privileges: _dockerAccess,
   ),
   CommandTemplate(
     id: 'apt-installed',
@@ -318,7 +321,7 @@ const commandTemplates = <CommandTemplate>[
     title: '查看 Compose 项目',
     command: 'docker compose ls',
     explanation: '列出可见的 Docker Compose 项目，需要 Docker Compose 插件。',
-    privileges: '需要 Docker socket 访问权限。',
+    privileges: _dockerAccess,
   ),
   CommandTemplate(
     id: 'podman-version',
@@ -326,7 +329,7 @@ const commandTemplates = <CommandTemplate>[
     title: '查看 Podman 版本',
     command: 'podman version',
     explanation: '显示 Podman 客户端及可用服务端版本，输出取决于安装方式。',
-    privileges: '受当前账号与 Podman 配置限制。',
+    privileges: _podmanAccess,
   ),
   CommandTemplate(
     id: 'rpm-installed',

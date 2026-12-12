@@ -163,10 +163,9 @@ enum ProbeStatus {
 }
 
 class ProbeResult {
-  const ProbeResult(this.status, {this.output = '', this.exitCode});
+  const ProbeResult(this.status, {this.output = ''});
   final ProbeStatus status;
   final String output;
-  final int? exitCode;
 }
 
 final _probeControls = RegExp(
@@ -259,6 +258,6 @@ extension ManagementQueries on VerifiedConnection {
               .toSet()
               .join('\n')
         : text;
-    return ProbeResult(status, output: display, exitCode: result.exitCode);
+    return ProbeResult(status, output: display);
   }
 }

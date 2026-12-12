@@ -31,7 +31,11 @@ class MainActivity : FlutterActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         setIntent(launcherIntent())
         super.onCreate(savedInstanceState)
-        if (savedInstanceState != null && ::local.isInitialized) local.restoreState(savedInstanceState)
+        if (savedInstanceState != null) {
+            if (::local.isInitialized) local.restoreState(savedInstanceState)
+            if (::vault.isInitialized) vault.restoreState(savedInstanceState)
+            if (::documents.isInitialized) documents.restoreState(savedInstanceState)
+        }
         if (android.os.Build.VERSION.SDK_INT >= 33) {
             registerReceiver(screenLock, IntentFilter(Intent.ACTION_SCREEN_OFF), Context.RECEIVER_NOT_EXPORTED)
         } else {
@@ -43,6 +47,8 @@ class MainActivity : FlutterActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         if (::local.isInitialized) local.saveState(outState)
+        if (::vault.isInitialized) vault.saveState(outState)
+        if (::documents.isInitialized) documents.saveState(outState)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -86,7 +92,10 @@ class MainActivity : FlutterActivity() {
 
     override fun onPause() {
         isResumedForLocalOperations = false
-        if (::local.isInitialized) local.suspendExport()
+        if (::local.isInitialized) {
+            local.suspendExport()
+            local.suspendDocumentRead()
+        }
         super.onPause()
     }
 

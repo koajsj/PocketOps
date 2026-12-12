@@ -176,6 +176,8 @@ class ReadOnlyFiles {
         }
         if (truncated) break;
       }
+      // Cancelling a directory stream can deliver a normal EOF.
+      _check(generation);
       return DirectoryResult(canonical, List.unmodifiable(entries), truncated);
     },
   );
@@ -287,8 +289,14 @@ class ReadOnlyFiles {
         status: publishing ? DownloadStatus.unknown : DownloadStatus.cancelled,
         name: null,
       );
-    } on PlatformException {
+    } on PlatformException catch (failure) {
       if (publishing) return (status: DownloadStatus.unknown, name: null);
+      if (failure.code == 'picker_timeout') {
+        return (status: DownloadStatus.timeout, name: null);
+      }
+      if (failure.code == 'cancelled') {
+        return (status: DownloadStatus.cancelled, name: null);
+      }
       rethrow;
     } finally {
       if (_downloadToken == token) _downloadToken = null;

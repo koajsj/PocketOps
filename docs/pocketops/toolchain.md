@@ -4,10 +4,10 @@
 |---|---|
 | Flutter / Dart | 固定上游 CI 参考 Flutter **3.50.1**，框架 `ae9b586f34a8443573f82ef57c3bf914a908cbf7`，Dart **3.14.0**。候选清单最低 Flutter 3.50.1，后续构建冻结该版本的宿主平台 SDK。 |
 | Gradle / Android 插件 | 候选使用 Gradle **9.8.0-all**、AGP **9.4.1**、Kotlin **2.3.21**、旧 Android DSL 与 AGP 内建 Kotlin。分发 SHA-256 固定为 `46ac66d47f30f3dacfdf306e0b714a91a34fb94a22ba0a744b280933f47bc0cf`。构建宿主沿用 Zulu JDK **21**，JVM 字节码目标 **17**。 |
-| Android SDK | compile SDK **37.0**，Build Tools **36.1.0**，target **36**，min **28**，Gradle 侧 NDK 配置 **28.2.13676358**。本机 SDK 目录只见 34、35、36.1，Build Tools 36.1.0 存在，指定 NDK 未发现。Flutter/Dart 可执行文件未在当前 PATH 或常见安装位置找到。Android Studio 自带 JBR **21.0.10**，具体构建兼容性尚未运行验证。 |
+| Android SDK | compile SDK **37.0**，Build Tools **36.1.0**，target **36**，min **28**，Gradle 侧 NDK 配置 **28.2.13676358**。实际环境以授权的托管构建收据为准。 |
 | Rust / FRB | 上游 FFI 钉住 Rust **1.98.1** 及配套 Cargo，Dart FRB 与 hook **2.13.0**。候选不使用上游 native-assets hook，不需要生成 FRB 或运行 Cargo。接入 Rust 后重新核对 NDK、ABI、是否需要 CMake、库的 license 和生成物。 |
 | 真实制品 | 同一 APK 包含 arm64-v8a 和 x86_64。Gradle 解析与 Flutter 构建使用相同 ABI 范围。逐 ABI 检查 Flutter engine 等实际 ELF 与 APK ZIP 的 16 KiB 页面/对齐能力和 merged manifest。当前源码不能证明兼容。 |
-| 生成与依赖 | 固定基线没有跟踪 wrapper 脚本/JAR。候选保留校验配置。后续在隔离环境用精确版本 Gradle 生成其标准 wrapper，填当地 `android/local.properties`，仅在候选包目录解析依赖。候选实现无需自定义代码生成。解析后保存候选真实 Pub/Maven 闭包、锁定摘要和归属。依赖锁来自 GitHub 托管解析。 |
+| 生成与依赖 | 固定基线没有跟踪 wrapper 脚本/JAR。候选保留校验配置。仅在授权的托管 runner 上由[工具链脚本](../../pocketops/ci/toolchain.sh)准备标准 wrapper 和 SDK 路径，并按锁解析候选依赖。候选实现无需自定义代码生成。解析后保存候选真实 Pub/Maven 闭包、锁定摘要和归属。依赖锁来自 GitHub 托管解析。 |
 
 ## 本机边界
 

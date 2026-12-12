@@ -42,7 +42,7 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
   _CommandFeedback? _result;
   String _output = '';
   static const _interruptedResult = (
-    message: '连接已失效，结果未知。请在原服务器核对执行情况。',
+    message: '上一次连接已中断，执行结果未知。请在原服务器核对。',
     tone: WorkspaceTone.warning,
   );
   static const _expired = (
@@ -57,7 +57,7 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
   CommandIntent? _approved;
   Timer? _approvalTicker;
   final _remaining = ValueNotifier<int>(0);
-  bool _completing = false;
+  bool get _completing => _completionRequest != null;
   String? _completionStatus;
   List<String> _candidates = const [];
   TextEditingValue? _completionDraft;
@@ -97,9 +97,7 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
       _templateText = null;
     }
     _version++;
-    _cancelCompletion();
-    _candidates = const [];
-    _completionDraft = null;
+    _retireCompletion();
     _completionStatus = null;
     _clearApproval();
     if (reset && mounted) setState(() {});
@@ -124,22 +122,19 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
       _selectedTemplate = null;
       _templateText = null;
       _clearApproval();
-      _cancelCompletion();
-      _completionRequest = null;
-      _completing = false;
+      _retireCompletion();
       _version++;
-      _candidates = const [];
-      _completionDraft = null;
-      _completionRange = null;
-      _localCandidates = false;
       _completionStatus = null;
       _output = '';
-      _result = _running ? _interruptedResult : null;
+      _result = _running || _result == _unknown || _result == _interruptedResult
+          ? _interruptedResult
+          : null;
       _running = false;
     }
     _connection = connection;
     if (connection == null) return;
-    _result = null;
+    // Keep a warning about the prior server until the next review. Never
+    // carry the command or its output into this connection.
     connection.closed.then((_) {
       if (!mounted || !identical(_connection, connection)) return;
       setState(() => _bindConnection(null));
@@ -175,7 +170,7 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
 
   @override
   void dispose() {
-    _cancelCompletion();
+    _retireCompletion();
     _clearApproval();
     _draft.removeListener(_draftChanged);
     _draft.dispose();
@@ -332,7 +327,6 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
     final version = _version;
     final request = Completer<void>();
     setState(() {
-      _completing = true;
       _completionRequest = request;
       _localCandidates = false;
       _candidates = const [];
@@ -346,17 +340,12 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
     );
     if (!mounted || !identical(_completionRequest, request)) return;
     setState(() {
-      _completing = false;
       _completionRequest = null;
       if (_connection != connection ||
           !connection.isActive ||
           version != _version ||
           _draft.value != value) {
         _completionStatus = '补全请求已过期。';
-        return;
-      }
-      if (request.isCompleted) {
-        _completionStatus = '已取消补全。';
         return;
       }
       _completionStatus = switch (result.status) {
@@ -374,9 +363,20 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
     });
   }
 
+  void _retireCompletion() {
+    _completionRequest?.complete();
+    _completionRequest = null;
+    _candidates = const [];
+    _localCandidates = false;
+    _completionRange = null;
+    _completionDraft = null;
+  }
+
   void _cancelCompletion() {
-    final request = _completionRequest;
-    if (request != null && !request.isCompleted) request.complete();
+    setState(() {
+      _retireCompletion();
+      _completionStatus = '已取消补全。';
+    });
   }
 
   void _suggestFromCatalog() {
@@ -412,10 +412,11 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
     });
   }
 
-  void _applyCandidate(String candidate) {
+  void _applyCandidate(String candidate, List<String> source) {
     final value = _draft.value;
     final range = _completionRange;
     if (range == null ||
+        !identical(source, _candidates) ||
         _completionDraft != value ||
         (!_localCandidates && _connection?.isActive != true))
       return;
@@ -423,8 +424,13 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
     final replacement = quoted || candidate.contains(' ')
         ? "'$candidate'"
         : candidate;
+    final updated = value.text.replaceRange(start, end, replacement);
+    if (updated.length > 4096) {
+      setState(() => _completionStatus = '替换后超过 4096 个 UTF-16 单元，请缩短草稿。');
+      return;
+    }
     _draft.value = TextEditingValue(
-      text: value.text.replaceRange(start, end, replacement),
+      text: updated,
       selection: TextSelection.collapsed(offset: start + replacement.length),
     );
   }
@@ -506,10 +512,8 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
     }
     setState(() {
       _approved = intent;
-      _candidates = const [];
+      _retireCompletion();
       _completionStatus = null;
-      _completionRange = null;
-      _completionDraft = null;
       _remaining.value = intent.remainingSeconds;
       _result = null;
       _output = '';
@@ -623,6 +627,7 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
 
   Widget _editor() {
     final connected = _connection?.isActive == true;
+    final candidates = _candidates;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -669,7 +674,7 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
                 ? WorkspaceProgress(label: status)
                 : WorkspaceNotice(icon: WorkspaceGlyph.code, message: status),
           ),
-        if (_candidates.isNotEmpty)
+        if (candidates.isNotEmpty)
           WorkspaceReveal(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -680,9 +685,9 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
                   spacing: WorkspaceSpace.sm,
                   runSpacing: WorkspaceSpace.xs,
                   children: [
-                    for (final candidate in _candidates)
+                    for (final candidate in candidates)
                       OutlinedButton(
-                        onPressed: () => _applyCandidate(candidate),
+                        onPressed: () => _applyCandidate(candidate, candidates),
                         child: Text(candidate, style: WorkspaceType.mono),
                       ),
                   ],
@@ -725,12 +730,17 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
       ValueListenableBuilder<TextEditingValue>(
         valueListenable: _draft,
         builder: (context, value, _) {
+          if (value.text.length > 4096) {
+            return const WorkspaceNotice(
+              icon: WorkspaceGlyph.errorOutline,
+              message: '草稿超过 4096 个 UTF-16 单元，请缩短后再审阅。',
+            );
+          }
           final ready =
               connected &&
               !_loading &&
               !_completing &&
               value.text.trim().isNotEmpty &&
-              value.text.length <= 4096 &&
               (!value.isComposingRangeValid || value.composing.isCollapsed);
           return FilledButton.icon(
             onPressed: ready ? _review : null,

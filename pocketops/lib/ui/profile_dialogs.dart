@@ -170,15 +170,19 @@ class _CredentialDialogState extends State<_CredentialDialog> {
   Future<void> _readPrivateKey(Future<String?> Function() read) async {
     setState(() {
       _readingKey = true;
-      if (_privateKey != null) _passphrase.clear();
-      _privateKey = null;
-      _error = null;
     });
     try {
       final text = await read();
       if (text == null || !mounted) return;
       final pem = normalizePrivateKey(text);
-      setState(() => _privateKey = pem);
+      if (_privateKey != null && _privateKey != pem) {
+        _passphrase.clear();
+        _publicKey.clear();
+      }
+      setState(() {
+        _privateKey = pem;
+        _error = null;
+      });
     } on UnsupportedError {
       if (mounted) {
         setState(
@@ -275,6 +279,7 @@ class _CredentialDialogState extends State<_CredentialDialog> {
   @override
   Widget build(BuildContext context) {
     final useKey = widget.profile.kind != CredentialKind.password;
+    final retryKey = _privateKey != null && _error != null;
     return AlertDialog(
       title: const Text('录入或更换凭据'),
       scrollable: true,
@@ -307,9 +312,9 @@ class _CredentialDialogState extends State<_CredentialDialog> {
             if (_busy)
               WorkspaceProgress(label: _readingKey ? '正在读取私钥' : '正在核对私钥')
             else if (_privateKey != null)
-              const WorkspaceStatus(
-                '已读取，保存前将核对私钥',
-                tone: WorkspaceTone.info,
+              WorkspaceStatus(
+                retryKey ? '尚未保存，仍使用上次读入的私钥' : '已读取，保存前将核对私钥',
+                tone: retryKey ? WorkspaceTone.warning : WorkspaceTone.info,
                 icon: WorkspaceGlyph.fileOpenOutlined,
               ),
             const SizedBox(height: WorkspaceSpace.md),
@@ -360,7 +365,13 @@ class _CredentialDialogState extends State<_CredentialDialog> {
         ),
         FilledButton(
           onPressed: _busy ? null : _save,
-          child: Text(_checkingKey ? '正在核对私钥' : '加密保存'),
+          child: Text(
+            _checkingKey
+                ? '正在核对私钥'
+                : retryKey
+                ? '核对并保存上次读入的私钥'
+                : '加密保存',
+          ),
         ),
       ],
     );

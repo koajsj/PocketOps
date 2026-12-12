@@ -171,13 +171,7 @@ class SshWorkspace extends ChangeNotifier {
         attempt.ensureActive();
       }
       // Update timestamps in one transaction without changing any pin revision.
-      try {
-        await attempt.wait(_store.markVerified(attempt.trustRevisions));
-      } on StateError {
-        // An earlier cancelled attempt may still be finishing its atomic
-        // trust timestamp write when this attempt reaches the same store.
-        throw const _ConnectFailure(ConnectionError.localStorage);
-      }
+      await attempt.wait(_store.markVerified(attempt.trustRevisions));
       attempt.ensureActive();
       if (!attempt.trustCurrent(_store)) {
         throw const _ConnectFailure(ConnectionError.localStorage);
@@ -206,8 +200,8 @@ class SshWorkspace extends ChangeNotifier {
       _fail(attempt, _platformError(failure));
     } on SocketException {
       _fail(attempt, ConnectionError.network);
-    } on SSHError {
-      _fail(attempt, ConnectionError.protocol);
+    } on SSHError catch (failure) {
+      _fail(attempt, _sshError(failure));
     } on FormatException {
       _fail(attempt, ConnectionError.localStorage);
     } finally {
@@ -234,9 +228,14 @@ class SshWorkspace extends ChangeNotifier {
     Future<Uint8List?> unlock() async {
       // Re-check the full completed trust prefix and this hop immediately before
       // and after the platform unlock. No first-use or changed-key branch calls it.
-      if (!authorized || unlocking || !attempt.canUseRoute(_store)) return null;
-      // Distinct RSA algorithms can each request a signature after PK_OK.
-      // Permit sequential unlocks within the client's bounded auth attempts.
+      if (!authorized ||
+          unlocking ||
+          credentialError != null ||
+          !attempt.canUseRoute(_store)) {
+        return null;
+      }
+      // An RSA fallback may use another signature after PK_OK. It must not
+      // reopen a prompt after the user declines or the vault fails.
       unlocking = true;
       try {
         final bytes = await _vault.openVerified(profile, attempt.generation);
@@ -262,8 +261,6 @@ class SshWorkspace extends ChangeNotifier {
         algorithms: _hostAlgorithms,
         deferAuthentication: true,
         requireCredentialAuthentication: true,
-        handshakeTimeout: _dialTimeout,
-        authTimeout: const Duration(seconds: 45),
         maxAuthAttempts: 4,
         onCheckHostKey: (type, wireFingerprint) {
           if (!attempt.isActive) return SSHHostkeyVerdict.reject;
@@ -360,8 +357,8 @@ class SshWorkspace extends ChangeNotifier {
       await attempt.wait(
         client.authenticated.timeout(const Duration(seconds: 45)),
       );
-    } on SSHError {
-      throw _ConnectFailure(credentialError ?? ConnectionError.authentication);
+    } on SSHError catch (failure) {
+      throw _ConnectFailure(credentialError ?? _sshError(failure));
     } finally {
       authorized = false;
     }
@@ -445,6 +442,14 @@ class SshWorkspace extends ChangeNotifier {
     super.dispose();
   }
 }
+
+ConnectionError _sshError(SSHError failure) => switch (failure) {
+  SSHAuthFailError() => ConnectionError.authentication,
+  SSHAuthAbortError(:final reason) =>
+    reason == null ? ConnectionError.network : _sshError(reason),
+  SSHSocketError() || SSHKeepAliveError() => ConnectionError.network,
+  _ => ConnectionError.protocol,
+};
 
 ConnectionError _platformError(PlatformException failure) =>
     switch (failure.code) {

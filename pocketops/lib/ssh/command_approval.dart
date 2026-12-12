@@ -42,13 +42,19 @@ class CommandIntent {
   final String approvalId;
   final Stopwatch _age;
 
-  bool get _isFresh =>
-      _age.elapsedMilliseconds < 30000 &&
-      DateTime.now().toUtc().isBefore(expiresAt);
+  static const _lifetime = Duration(seconds: 30);
+
+  bool get _isFresh => remainingSeconds > 0;
 
   String get targetLabel => '$username@${endpointLabel(endpoint)}';
-  int get remainingSeconds =>
-      (30999 - _age.elapsedMilliseconds).clamp(0, 30999) ~/ 1000;
+
+  int get remainingSeconds {
+    final monotonic = _lifetime - _age.elapsed;
+    final wall = expiresAt.difference(DateTime.now().toUtc());
+    final remaining = monotonic < wall ? monotonic : wall;
+    if (remaining <= Duration.zero) return 0;
+    return (remaining.inMicroseconds - 1) ~/ Duration.microsecondsPerSecond + 1;
+  }
 }
 
 class CommandResult {
@@ -116,7 +122,7 @@ CommandIntent _prepareCommand(
     source: source,
     risk: _commandRisk(command),
     createdAt: now,
-    expiresAt: now.add(const Duration(seconds: 30)),
+    expiresAt: now.add(CommandIntent._lifetime),
     approvalId: newId(),
   );
 }

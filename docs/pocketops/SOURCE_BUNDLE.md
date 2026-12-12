@@ -6,7 +6,7 @@
 
 只读作业 `checks` 和 `release-build` 并行执行，两者都成功才允许签名。`checks` 使用固定 Flutter 和应用锁，仅进行 Dart 严格分析及格式检查。单项失败会保留失败状态，其余满足前提的静态检查与取证可继续执行。运行行为由另行授权的真机手工验收确认。
 
-构建使用一个只读权限的 Ubuntu 24.04 runner 校验提交与源码、解析固定 Pub 和 Android Release Maven 图、检查 Dart、编译一次 Release，并核验未签名 APK。配置签名交接后，第二个新 runner 负责签名与最终 APK 核验。构建入口是 `flutter build apk --release --no-pub --target-platform android-arm64,android-x64`。报告核验 R8 mapping、APK ID、版本、合并 Manifest、证书状态、两种 ABI、原生 ELF 与 ZIP 16 KiB 对齐。报表保留 14 天。手动勾选 `source_evidence` 时，同一次构建额外采集上游固定源码与通知，供合规审查。候选 SBOM 的缺口仍以 `incomplete` 标记。 [工具链](toolchain.md) · [审查清单](release-build-audit.md)
+`checks` 和 `release-build` 在不同的 Ubuntu 24.04 托管 runner 上并行。前者按锁解析 Pub，检查 Dart 分析和格式。后者核对提交与源码、解析固定依赖、编译一次 Release 并核验未签名 APK。签名作业 `sign-release` 依赖两者成功，并要求手动运行、关闭 `evidence_only` 且存在交接工件。它在独立 runner 上签名并复核最终 APK。构建入口是 `flutter build apk --release --no-pub --target-platform android-arm64,android-x64`。报告核验 R8 mapping、APK ID、版本、合并 Manifest、证书状态、两种 ABI、原生 ELF 与 ZIP 16 KiB 对齐。报表保留 14 天。手动勾选 `source_evidence` 时，同一次构建额外采集上游固定源码与通知，供合规审查。候选 SBOM 的缺口仍以 `incomplete` 标记。 [工具链](toolchain.md) · [审查清单](release-build-audit.md)
 
 单次取证使用 `evidence_only=true`、`publish_beta=false`。该模式在托管 runner 取回 Maven 固定通知、冷启动依赖缓存、构建并检查两种 ABI 的未签名 APK，生成候选 SBOM、源码取证与提交快照。签名与公开发布作业不会进入。通知摘要和匹配原文先行收集，Gradle 已观察到的摘要也会在失败的解析后尽量记录。
 

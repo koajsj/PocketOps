@@ -2,6 +2,32 @@
 
 此处记录当前发布线的源码状态。历史 GitHub 托管验收曾观察 API 36 的 16 KiB 模拟器安装、首帧、系统 PIN、Keystore 加密持久化与重启后的直连认证。不同提交和 APK 的结果见 [发布状态](PUBLICATION_STATUS.md)，真机行为和公开分发仍需对应证据。
 
+## 2026-12-12 静态复核
+
+基线 `main` / `9a901e6`。本轮按 Git 当前路径清点，基线 266 项，新增两份 TSV，共 268 项。原有 [audit-coverage.tsv](audit-coverage.tsv)、[本地审查](local-static-audit.md)和[发布审查](release-build-audit.md)按原字节保留。[当前清单](audit-coverage-9a901e6.tsv)包含自身，[问题台账](audit-findings.tsv)按根因分组。FIXED 仅指源码或文字已改，运行验证均为 NOT_RUN。
+
+- FULLY_REVIEWED 共 39 项。31 个手写 Dart 文件和 7 个 Kotlin 文件逐项追踪业务语义，另审查 1 个 Release 工作流。界面范围见 [21 项清单](frontend.md)。
+- MECHANICALLY_CHECKED 共 93 项。包括 26 个脚本、其余 14 个配置、44 个文档与许可文件及 9 个资产。脚本同时沿工作流追踪关键入口、失败与交接路径，未执行项目脚本。文档核对入口、引用及与现行实现相关的陈述，历史报告不作为本轮证据。
+- THIRD_PARTY_REVIEWED 共 135 项。按边界复核 91 个嵌入库文件及 44 个图标源文件和索引。另有 1 个 GENERATED 图标映射。未排除或漏列工作树文件。此范围不含未物化的外部依赖、托管环境或 APK 内容。
+- 无自有自动化测试、测试作业或独立测试依赖。固定 dartssh2 的两个 `*_testing.dart` 是上游库的 part，公共入口隐藏这些扩展。上游开发声明与应用锁内的传递依赖保留，避免破坏嵌入来源和锁。未新增、执行或删除测试。
+- 43 个固定字形中界面直接引用 40 个。`flagOutlined`、`menuBookOutlined`、`saveAlt` 仍属于固定 SVG 清单与生成映射。构建入口按清单摘要及逐字节生成结果核验，因此保留原稿和生成物，未单独删改。
+- 23 组修复中 P0 为 0，P1 为 5，P2 为 12，P3 为 6。没有将待实机确认的风险或缺少发布材料计作已修复缺陷。
+
+| 链路 | 源码检查与边界 | 台账 |
+|---|---|---|
+| A 服务器录入 | 新建或编辑、持久化、选择目标、文件选钥、身份核对、授权、打开终端 | PO-05、06、15、16、18 |
+| B 直连与多跳 | 逐跳核对公钥、授权后认证、转发、超时、逆序关闭。拒绝授权后不再尝试解锁 | PO-01、02、07 |
+| C 终端与剪贴板 | 标签租约、输入代际、焦点、草稿和粘贴、显式发送、销毁。终端交互没有结构化退出码保证 | PO-04、16 |
+| D 助手 | 模板、显式补全、审阅与批准、消费一次、提交、断线未知和不重放 | PO-12 至 14、17 |
+| E 文件 | 目录流结束检查、只读预览、单件暂存、SAF 新建和本地回读。外部并发限制见 [SFTP](sftp.md) | PO-03、09 至 11、23 |
+| F 系统和容器 | 固定查询、详情标识、解析、手动样本、过期和权限不足。核对 CLI 上下文与管理页差异 | PO-17、19、23 |
+| G 配置 | v1 过滤、预览、信任失效、原子保存。导出从选定目录后限时 30 秒，开始创建后未完成回读即未知。系统阻塞时保留写入占位 | PO-02、06、08、16、18 |
+| H 恢复 | 后台、休眠、权限撤销、Activity 重建、过期回包和存储重读。进程死亡后不能保证旧回包送达，需人工核对未决文件 | PO-02、03、07、08、14 |
+
+动效与文档修正见 PO-20 至 23。未接触真实主机或凭据。无签名候选、SBOM 或本次设备收据。授权后按[托管流程](SOURCE_BUNDLE.md)和[手工矩阵](acceptance-matrix.md)核对同一制品，待正式证据与独立批准齐备再分发。
+
+## 产品能力
+
 | 工作项 | 状态 | 可审查证据与剩余工作 |
 |---|---|---|
 | 独立 Android 身份和来源 | IMPLEMENTED | [入口](../../pocketops/lib/main.dart)、[安卓配置](../../pocketops/android/app/build.gradle)。固定 Git 基线与候选 application ID 已设定。 |
@@ -38,7 +64,7 @@ Android 配置导出仅接受系统本机 ExternalStorageProvider 目录。收�
 - 候选 Git 为 detached HEAD `2aa0fbf04f4aba90172ab2a0d1dc5b24854f1e15`，完整历史。递归 11 个 pin 中 10 个已检出，`fl_build` 未初始化。保留 43 个原有未跟踪路径，增量修改其中 24 个，新加 3 个。原始上游受跟踪文件、索引、提交和远端未变。
 - 在原 Kotlin 仓 `main` / `2a45fd5eddf2a5681bce4a7b6e873295073b7d95`，`cmp` 比对本轮前后 Git 快照相同。范围为 32 项已修改和 14 项未跟踪文件的字节哈希、模式、路径，及 Git 状态、差异、索引、引用和远端。两份快照 SHA-256 均为 `2eb59bc61f1d75da9401eceeb20fca650dc544d573072ae804e0f8ce0535b8ed`。
 - `git diff --check`、`git diff --cached --check` 及 46 个未跟踪路径的 `git diff --no-index --check` 未报告空白错误。核对了候选 18 个 Dart 文件的导入及部件图、5 条 Flutter/Kotlin 方法通道和 33 个原生模板 ID。Kotlin PSI 检查 5 个 Kotlin 文件，0 个语法错误。4 个 XML、Pub YAML、11 份文档的相对链接及固定 Shell 语法检查通过。凭据扫描限候选文件中的常见密钥和令牌字面量。
-- 依赖解析、Dart 分析、Dart 格式化、类型检查、Gradle、Flutter、Cargo 构建、设备、SSH/SFTP、发布和签名均为 **NOT_RUN**。测试与运行仍以[验收矩阵](acceptance-matrix.md)为准。
+- 依赖解析、Dart 分析、Dart 格式化、类型检查、Gradle、Flutter、Cargo 构建、设备、SSH/SFTP、发布和签名均为 **NOT_RUN**。后续设备行为按[手工验收矩阵](acceptance-matrix.md)核对。
 
 ## 历史 Flutter Beta 静态复核
 

@@ -57,7 +57,8 @@ String _label(String value, int max, {bool allowEmpty = false}) {
   final text = value.trim();
   if ((!allowEmpty && text.isEmpty) ||
       text.length > max ||
-      _displayControl.hasMatch(text)) {
+      _displayControl.hasMatch(text) ||
+      utf8.decode(utf8.encode(text)) != text) {
     throw const FormatException();
   }
   return text;
@@ -325,7 +326,7 @@ class ProfileStore {
     Map<String, List<String>>? routes,
   }) async {
     if (_requiresReload) throw PlatformException(code: 'storage_unconfirmed');
-    if (_updating) throw StateError('Local update in progress');
+    if (_updating) throw PlatformException(code: 'storage_busy');
     final pending = pendingCredentialDeletes ?? _pendingCredentialDeletes;
     final selectedRoutes = routes ?? _routes;
     _updating = true;
@@ -466,9 +467,11 @@ class ProfileStore {
     required String? expectedRevision,
   }) {
     final prior = _trust[endpoint];
-    if (prior?.revision != expectedRevision ||
-        (prior == null && _trust.length >= 200)) {
+    if (prior?.revision != expectedRevision) {
       throw const FormatException();
+    }
+    if (prior == null && _trust.length >= 200) {
+      throw PlatformException(code: 'trust_capacity');
     }
     final now = DateTime.now().toUtc();
     return _save(_profiles, {
@@ -577,8 +580,10 @@ class ProfileStore {
         ],
       }),
     );
-    if (_profiles.isEmpty || bytes.length > 256 * 1024)
-      throw const FormatException();
+    if (_profiles.isEmpty) throw const FormatException();
+    if (bytes.length > 256 * 1024) {
+      throw PlatformException(code: 'export_size');
+    }
     return await _channel.invokeMethod<bool>(
           'exportProfiles',
           Uint8List.fromList(bytes),

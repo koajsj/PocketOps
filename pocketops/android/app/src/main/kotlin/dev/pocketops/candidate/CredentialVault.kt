@@ -3,6 +3,7 @@ package dev.pocketops.candidate
 import android.app.Activity
 import android.app.KeyguardManager
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -32,14 +33,23 @@ internal class CredentialVault(private val activity: MainActivity) {
     private val handler = Handler(Looper.getMainLooper())
     private val idPattern = Regex("[a-f0-9]{32}")
     private var pending: Request? = null
-    private var promptOutstanding = false
+    private var promptRequest: Int? = null
+    private var nextRequest = CREDENTIAL_REQUESTS.first
     private val expire = Runnable {
         cancelPending()
         activity.endSystemDialogGrace()
     }
 
     val showingPrompt: Boolean
-        get() = promptOutstanding && pending?.isExpired == false
+        get() = promptRequest != null && pending?.isExpired == false
+
+    fun saveState(state: Bundle) {
+        state.putInt(NEXT_CREDENTIAL_REQUEST, nextRequest)
+    }
+
+    fun restoreState(state: Bundle) {
+        nextRequest = state.getInt(NEXT_CREDENTIAL_REQUEST, CREDENTIAL_REQUESTS.first)
+    }
 
     private data class Identity(val id: String, val binding: String)
 
@@ -139,28 +149,33 @@ internal class CredentialVault(private val activity: MainActivity) {
             request.result.error("device_lock", null, null)
             return
         }
-        if (!activity.isResumedForLocalOperations || promptOutstanding) {
+        if (!activity.isResumedForLocalOperations || promptRequest != null) {
             request.plaintext?.fill(0)
             request.result.error("cancelled", null, null)
             return
         }
+        if (nextRequest !in CREDENTIAL_REQUESTS) {
+            request.plaintext?.fill(0)
+            request.result.error("credential_unavailable", null, null)
+            return
+        }
+        val requestCode = nextRequest++
         pending = request
-        promptOutstanding = true
+        promptRequest = requestCode
         handler.postDelayed(expire, PROMPT_TIMEOUT_MS)
         try {
-            activity.startActivityForResult(intent, CONFIRM_CREDENTIAL)
+            activity.startActivityForResult(intent, requestCode)
         } catch (_: android.content.ActivityNotFoundException) {
-            promptOutstanding = false
             cancelPending()
         } catch (_: SecurityException) {
-            promptOutstanding = false
             cancelPending()
         }
     }
 
     fun onActivityResult(requestCode: Int, code: Int): Boolean {
-        if (requestCode != CONFIRM_CREDENTIAL) return false
-        promptOutstanding = false
+        if (requestCode !in CREDENTIAL_REQUESTS) return false
+        if (requestCode != promptRequest) return true
+        promptRequest = null
         if (code != Activity.RESULT_OK) cancelPending()
         else if (activity.isResumedForLocalOperations) onResumed()
         // FlutterActivity receives the result before resuming on most devices.
@@ -169,7 +184,7 @@ internal class CredentialVault(private val activity: MainActivity) {
 
     fun onResumed() {
         val request = pending ?: return
-        if (promptOutstanding) return
+        if (promptRequest != null) return
         if (request.isExpired) {
             cancelPending()
             return
@@ -215,6 +230,7 @@ internal class CredentialVault(private val activity: MainActivity) {
 
     fun cancelPending() {
         handler.removeCallbacks(expire)
+        promptRequest = null
         val request = pending ?: return
         pending = null
         request.plaintext?.fill(0)
@@ -355,7 +371,8 @@ internal class CredentialVault(private val activity: MainActivity) {
     }
 
     private companion object {
-        const val CONFIRM_CREDENTIAL = 7292
+        val CREDENTIAL_REQUESTS = 0x2000..0x3fff
+        const val NEXT_CREDENTIAL_REQUEST = "pocketops.nextCredentialRequest"
         const val PROMPT_TIMEOUT_MS = 35_000L
         const val MAX_SECRET = 64 * 1024
         const val MAX_ROW = 96 * 1024
