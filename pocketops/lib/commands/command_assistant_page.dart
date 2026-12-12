@@ -33,7 +33,9 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
     'certificate-dates',
     'apt-updates',
   ];
-  final _draft = TextEditingController();
+  var _draft = TextEditingController();
+  VerifiedConnection? _connection;
+  Route<dynamic>? _draftDialog;
   final _search = TextEditingController();
   final _scroll = ScrollController();
   CommandTemplate? _selectedTemplate;
@@ -72,7 +74,7 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
     _draft.addListener(_draftChanged);
     _search.addListener(_searchChanged);
     _load();
-    _watchConnection(widget.connection);
+    _bindConnection(widget.connection);
   }
 
   Future<void> _load() async {
@@ -96,42 +98,70 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
     if (mounted) setState(() {});
   }
 
-  void _watchConnection(VerifiedConnection? connection) {
-    if (connection == null) return;
-    connection.closed.then((_) {
-      if (!mounted || widget.connection != connection) return;
+  void _bindConnection(VerifiedConnection? connection) {
+    if (identical(_connection, connection)) return;
+    // Each verified connection owns exactly one immutable SSH attempt.
+    // Preserve drafts prepared offline, but retire the old editor and its undo
+    // history as soon as its session ends, even before the parent rebuilds.
+    if (_connection != null) {
+      final previous = _draft..removeListener(_draftChanged);
+      _draft = TextEditingController()..addListener(_draftChanged);
+      final dialog = _draftDialog;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        previous.clear();
+        previous.dispose();
+        if (dialog != null && dialog.isActive) {
+          dialog.navigator?.removeRoute(dialog);
+        }
+      });
+      _selectedTemplate = null;
+      _templateText = null;
       _clearApproval();
       _cancelCompletion();
-      setState(() {
-        _version++;
-        _candidates = const [];
-        _completionDraft = null;
-        _completionStatus = '补全请求已过期。';
-        _output = '';
-        if (_running) _result = _interruptedResult;
-      });
+      _completionRequest = null;
+      _completing = false;
+      _version++;
+      _candidates = const [];
+      _completionDraft = null;
+      _completionRange = null;
+      _localCandidates = false;
+      _completionStatus = null;
+      _output = '';
+      _result = _running ? _interruptedResult : null;
+      _running = false;
+    }
+    _connection = connection;
+    if (connection == null) return;
+    _result = null;
+    connection.closed.then((_) {
+      if (!mounted || !identical(_connection, connection)) return;
+      setState(() => _bindConnection(null));
     });
   }
 
   @override
   void didUpdateWidget(covariant CommandAssistantPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.connection != widget.connection) {
-      oldWidget.connection?.revokeApproval();
-      _clearApproval();
-      _cancelCompletion();
-      _version++;
-      _candidates = const [];
-      _completionDraft = null;
-      _completionStatus = null;
-      _output = '';
-      if (widget.connection != null) {
-        _result = null;
-      } else if (_running) {
-        _result = _interruptedResult;
-      }
-      _watchConnection(widget.connection);
+    if (!identical(oldWidget.connection, widget.connection)) {
+      _bindConnection(widget.connection);
     }
+  }
+
+  Future<T?> _showDraftDialog<T>({
+    required WidgetBuilder builder,
+    bool barrierDismissible = true,
+  }) async {
+    final owner = _draft;
+    final dialog = DialogRoute<T>(
+      context: context,
+      builder: builder,
+      barrierDismissible: barrierDismissible,
+    );
+    _draftDialog = dialog;
+    final navigator = Navigator.of(context, rootNavigator: true);
+    final choice = await navigator.push(dialog);
+    if (identical(_draftDialog, dialog)) _draftDialog = null;
+    return mounted && identical(owner, _draft) ? choice : null;
   }
 
   @override
@@ -171,8 +201,7 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
     }
     final form = GlobalKey<FormState>();
     var unit = '';
-    final choice = await showDialog<String>(
-      context: context,
+    final choice = await _showDraftDialog<String>(
       builder: (context) => AlertDialog(
         scrollable: true,
         title: Text(template.title),
@@ -226,7 +255,7 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
   }
 
   Future<void> _complete() async {
-    final connection = widget.connection;
+    final connection = _connection;
     final value = _draft.value;
     final text = value.text;
     final cursor = value.selection.baseOffset;
@@ -300,11 +329,11 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
       path: path,
       cancel: request.future,
     );
-    if (!mounted) return;
+    if (!mounted || !identical(_completionRequest, request)) return;
     setState(() {
       _completing = false;
       _completionRequest = null;
-      if (widget.connection != connection ||
+      if (_connection != connection ||
           !connection.isActive ||
           version != _version ||
           _draft.value != value) {
@@ -373,7 +402,7 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
     final range = _completionRange;
     if (range == null ||
         _completionDraft != value ||
-        (!_localCandidates && widget.connection?.isActive != true))
+        (!_localCandidates && _connection?.isActive != true))
       return;
     final (start: start, end: end, quoted: quoted) = range;
     final replacement = quoted || candidate.contains(' ')
@@ -389,11 +418,11 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
     _approvalTicker?.cancel();
     _approvalTicker = null;
     _approved = null;
-    widget.connection?.revokeApproval();
+    _connection?.revokeApproval();
   }
 
   Future<void> _review() async {
-    final connection = widget.connection;
+    final connection = _connection;
     final text = _draft.text;
     if (_loading ||
         connection == null ||
@@ -419,8 +448,7 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
     }
     bool impactConfirmed = false;
     Timer? expiryTimer;
-    final approved = await showDialog<bool>(
-      context: context,
+    final approved = await _showDraftDialog<bool>(
       barrierDismissible: false,
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, updateDialog) {
@@ -500,7 +528,7 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
       return;
     }
     if (approved != true ||
-        widget.connection != connection ||
+        _connection != connection ||
         !connection.isActive ||
         _version != version ||
         _draft.text != intent.command) {
@@ -529,7 +557,7 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
   }
 
   Future<void> _submit() async {
-    final connection = widget.connection;
+    final connection = _connection;
     final intent = _approved;
     final template = _selectedTemplate;
     if (connection == null || intent == null || _running) return;
@@ -552,10 +580,7 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
     });
     try {
       final result = await connection.executeApproved(intent);
-      if (!mounted ||
-          (widget.connection != null && widget.connection != connection)) {
-        return;
-      }
+      if (!mounted || !identical(_connection, connection)) return;
       if (result.outcome == CommandOutcome.succeeded ||
           result.outcome == CommandOutcome.failed) {
         if (template != null && intent.source == CommandSource.template) {
@@ -574,7 +599,7 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
           '已查询到可用更新（DNF 退出码 100）。',
         CommandOutcome.failed => '执行失败（退出码 ${result.exitCode ?? '未知'}）。',
       };
-      final active = connection.isActive && widget.connection == connection;
+      final active = connection.isActive;
       setState(() {
         _result = active && _draft.text == intent.command
             ? status
@@ -582,11 +607,13 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
         _output = active ? _visibleOutput(result.output) : '';
       });
     } catch (_) {
-      if (mounted && widget.connection == connection) {
+      if (mounted && identical(_connection, connection)) {
         setState(() => _result = '结果未知，远端命令可能仍在执行，请在服务器核对。');
       }
     } finally {
-      if (mounted) setState(() => _running = false);
+      if (mounted && identical(_connection, connection)) {
+        setState(() => _running = false);
+      }
     }
   }
 
@@ -612,7 +639,7 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
       return matches &&
           (!_favoritesOnly || _library.favorites.contains(template.id));
     }).toList();
-    final connected = widget.connection?.isActive == true;
+    final connected = _connection?.isActive == true;
     return ListView(
       controller: _scroll,
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
@@ -629,6 +656,7 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
         Semantics(
           identifier: 'command-draft',
           child: TextField(
+            key: ObjectKey(_draft),
             controller: _draft,
             autocorrect: false,
             enableSuggestions: false,
@@ -839,8 +867,7 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
   }
 
   Future<void> _showGuidedTask(CommandTemplate template) async {
-    final selected = await showDialog<bool>(
-      context: context,
+    final selected = await _showDraftDialog<bool>(
       builder: (dialogContext) => AlertDialog(
         title: Text(template.title),
         content: SingleChildScrollView(

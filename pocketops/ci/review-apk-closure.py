@@ -1,4 +1,4 @@
-"""Inventory an exact signed APK and gate publication on a reviewed dependency closure."""
+"""Inventory one APK and gate publication on a reviewed, signed dependency closure."""
 import argparse
 import csv
 import gzip
@@ -416,7 +416,33 @@ def check_review(report, rows, origins, android_payload, flutter_sections_by_lab
     return gaps
 
 
-def write_review_candidate(output, report, metadata, evidence, receipt):
+def unsigned_notice_evidence(directory, commit, required):
+    path = directory / "maven-notice-originals.json"
+    if not path.is_file():
+        return {"status": "NOT_COLLECTED"}
+    notices = read_json(path)
+    require(notices["commit"] == commit and notices["ledgerSha256"] == file_sha256(MAVEN_SOURCE_REVIEW),
+            "Maven originals refer to another commit or ledger")
+    originals = {item["sha256"]: item for item in notices["originals"]}
+    require(len(originals) == len(notices["originals"]), "Duplicate Maven original digest")
+    local = {file_sha256(item) for item in MAVEN_SOURCE_REVIEW.parent.glob("notices/*.txt")}
+    matches = {}
+    for digest, refs in required.items():
+        item = originals.get(digest, {})
+        if not set(refs).issubset(item.get("components", [])):
+            matches[digest] = "MISSING_COORDINATES"
+        elif item["status"] == "EXISTING_ORIGINAL_MATCHED" and digest in local:
+            matches[digest] = "REPOSITORY_BYTES_MATCHED"
+        elif item["status"] == "SHA256_MATCHED":
+            original = directory / "maven-notice-originals" / f"{digest}.txt"
+            require(file_sha256(original) == digest, "Maven notice bytes differ from the collected digest")
+            matches[digest] = "RUNNER_BYTES_MATCHED"
+        else:
+            matches[digest] = "NEEDS_EVIDENCE"
+    return {"status": "NEEDS_DISTRIBUTION_REVIEW", "receiptSha256": file_sha256(path), "matches": matches}
+
+
+def write_review_candidate(output, report, metadata, evidence, receipt, directory):
     sources = {item["id"]: item for item in receipt["sources"]}
     rows = evidence["components"]
     mappings = {}
@@ -445,9 +471,8 @@ def write_review_candidate(output, report, metadata, evidence, receipt):
         }
         for ref, row in rows.items()
     }
-    write_json(output / "release-review-candidate.json", {
-        "status": "NEEDS_REVIEW",
-        "reviewedSourceCommit": metadata["commit"], "apkSha256": report["apkSha256"],
+    candidate = {
+        "apkSha256": report["apkSha256"],
         "certificateSha256": report["certificateSha256"], "payloadSha256": evidence["payloadSha256"],
         "flutterNoticeSourceLedgerSha256": evidence["flutterNoticeLedgerSha256"],
         "dependencyPins": {
@@ -465,7 +490,18 @@ def write_review_candidate(output, report, metadata, evidence, receipt):
         },
         "mavenOriginalNoticeSha256": required_notices,
         "sourceCandidates": sorted(sources.values(), key=lambda item: item["id"]),
-    })
+    }
+    if report["signature"] == "RELEASE-KEY-SIGNED":
+        write_json(output / "release-review-candidate.json", {
+            **candidate, "status": "NEEDS_REVIEW", "reviewedSourceCommit": metadata["commit"],
+        })
+    else:
+        write_json(output / "unsigned-source-review.json", {
+            **candidate, "status": "UNSIGNED_NOT_FOR_RELEASE", "sourceCommit": metadata["commit"],
+            "candidateSbomSha256": file_sha256(output / "sbom-apk.cdx.json"),
+            "sourceReceiptSha256": file_sha256(directory / "pocketops-source-evidence.json"),
+            "mavenOriginals": unsigned_notice_evidence(directory, metadata["commit"], required_notices),
+        })
 
 
 def write_reports(output, report, observed, maven, rows, support, gaps, evidence):
@@ -770,8 +806,8 @@ def main():
                 "materialIconSourceReceipt": icons,
                 "components": rows, "gaps": gaps, "status": "BLOCKED" if gaps else "REVIEWED"}
     write_reports(output, report, observed, maven, rows, support, gaps, evidence)
-    if source_receipt and report["signature"] == "RELEASE-KEY-SIGNED" and not args.enforce:
-        write_review_candidate(output, report, metadata, evidence, source_receipt)
+    if source_receipt and not args.enforce:
+        write_review_candidate(output, report, metadata, evidence, source_receipt, evidence_dir)
     print(f"APK closure {evidence['status']}: {len(entries)} files, {len(rows)} components, {len(gaps)} gaps")
     if args.enforce and gaps:
         raise SystemExit("APK distribution closure is incomplete; see sbom-summary.md and apk-closure.json")

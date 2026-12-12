@@ -92,10 +92,14 @@ def verification_xml(pins):
     return ET.tostring(root, encoding="utf-8", xml_declaration=True) + b"\n"
 
 
-def verify_artifact(pins, ref, name, checksum):
+def artifact_key(ref, name):
     group, artifact_version = ref.removeprefix("pkg:maven/").split("/", 1)
     artifact, version = artifact_version.rsplit("@", 1)
-    if pins.get((group, artifact, version, name)) != checksum:
+    return group, artifact, version, name
+
+
+def verify_artifact(pins, ref, name, checksum):
+    if pins.get(artifact_key(ref, name)) != checksum:
         raise SystemExit(f"Resolved build evidence is absent from or differs from the Maven pins: {ref} {name}")
 
 
@@ -132,6 +136,46 @@ def build_receipt(output, pins, metadata, locked):
             "pinnedArtifacts": len(pins), "observed": counted}
 
 
+def resolved_cache_evidence(output, files):
+    # Cache contents alone do not establish use. Join only the exact resolved
+    # coordinate, filename and digest, keeping unmatched inputs visible.
+    runtime = output / "release-maven-evidence.json"
+    build = output / "gradle-build-evidence.json"
+    inputs = []
+
+    def compare(scope, ref, name, digest):
+        observed = files.get(artifact_key(ref, name), set())
+        if digest is None:
+            status = "NO_RESOLVED_DIGEST"
+        elif not observed:
+            status = "MISSING"
+        elif len(observed) > 1:
+            status = "CONFLICT"
+        else:
+            status = "MATCHED" if digest in observed else "MISMATCH"
+        inputs.append({
+            "scope": scope, "ref": ref, "artifact": name, "resolvedSha256": digest,
+            "cacheStatus": status,
+        })
+
+    if runtime.is_file():
+        graph = read_json(runtime)
+        for module in graph["modules"]:
+            compare("runtime-pom", module["ref"], f"{module['name']}-{module['version']}.pom",
+                    module["pom"]["sha256"] if module["pom"] else None)
+        for item in graph["artifacts"]:
+            compare("runtime", item["ref"], item["filename"], item["sha256"])
+    if build.is_file():
+        for owner, graph in read_json(build)["classpaths"].items():
+            for item in graph["artifacts"]:
+                if item["ref"].startswith("pkg:maven/"):
+                    compare(f"buildscript{owner}", item["ref"], item["filename"], item["sha256"])
+    return {
+        "reports": {path.name: file_sha256(path) if path.is_file() else None for path in (runtime, build)},
+        "inputs": inputs,
+    }
+
+
 def observe(output):
     require_hosted_main()
     cache = Path(os.environ["GRADLE_USER_HOME"]) / "caches/modules-2/files-2.1"
@@ -150,6 +194,7 @@ def observe(output):
             unsupported.append(":".join(key))
     locked = locked_runtime()
     missing = sorted(":".join(key) for key in locked if (*key, f"{key[1]}-{key[2]}.pom") not in files)
+    resolved = resolved_cache_evidence(output, files)
     write_json(output / "gradle-observed-checksums.json", {
         "status": "NEEDS_INDEPENDENT_REVIEW",
         "commit": os.environ["GITHUB_SHA"],
@@ -157,6 +202,7 @@ def observe(output):
         "runtimeLockSha256": file_sha256(LOCK),
         "scope": "Fresh GitHub runner Gradle file cache after the attempted release build",
         "missingLockedRuntimePoms": missing,
+        "resolvedEvidence": resolved,
         "unsupportedCacheCoordinates": sorted(set(unsupported)),
         "artifacts": [
             {"group": group, "module": module, "version": version, "artifact": artifact,
@@ -166,6 +212,8 @@ def observe(output):
         ],
     })
     print(f"Recorded {len(files)} Gradle artifact observations for independent review")
+    matched = sum(item["cacheStatus"] == "MATCHED" for item in resolved["inputs"])
+    print(f"Exact cache matches: {matched}/{len(resolved['inputs'])}. Missing locked POMs: {len(missing)}")
 
 
 def main():

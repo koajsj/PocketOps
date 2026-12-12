@@ -2,11 +2,15 @@
 
 维护者 Mac 上只检查已有源码、配置、Git 数据及只读网页资料。构建、上游制品字节取证、签名、源码快照和正式归档放在另行授权的 GitHub 托管 `main` 运行中。原始制品、许可证副本和权限机密留在各自的受控环境。对应源码脚本在创建暂存目录前验证 runner 上下文。
 
-[Android 工作流](../../.github/workflows/pocketops-android.yml) 只从本仓库 `main` 构建。应用、构建配置和许可输入变更自动触发候选构建。README 和常规文档变更跳过构建。也可以在 **Actions → PocketOps Android Release → Run workflow** 选择 `main` 手动运行。候选构建可取消较旧候选，正式发布使用独立的并发组。
+[Android 工作流](../../.github/workflows/pocketops-android.yml) 只从本仓库 `main` 构建。应用、构建配置和许可输入变更自动触发检查与未签名构建。README 和常规文档变更跳过构建。签名仅限在 **Actions → PocketOps Android Release → Run workflow** 选择 `main` 并关闭 `evidence_only` 的手动运行。候选构建可取消较旧候选，正式发布使用独立的并发组。
+
+只读作业 `checks` 和 `release-build` 并行执行，两者都成功才允许签名。`checks` 使用固定 Flutter 和应用锁运行 Dart 严格分析及格式检查，在独立的 `pocketops/regression` 包内运行模拟会话和平台通道的 Flutter 回归，并用托管环境的 `kotlinc` 运行配置导出状态回归。测试依赖不进入 APK 构建的 Pub 图。单项失败会保留失败状态，其余满足前提的检查与取证可继续执行。
 
 构建使用一个只读权限的 Ubuntu 24.04 runner 校验提交与源码、解析固定 Pub 和 Android Release Maven 图、检查 Dart、编译一次 Release，并核验未签名 APK。配置签名交接后，第二个新 runner 负责签名与最终 APK 核验。构建入口是 `flutter build apk --release --no-pub --target-platform android-arm64,android-x64`。报告核验 R8 mapping、APK ID、版本、合并 Manifest、证书状态、两种 ABI、原生 ELF 与 ZIP 16 KiB 对齐。报表保留 14 天。手动勾选 `source_evidence` 时，同一次构建额外采集上游固定源码与通知，供合规审查。候选 SBOM 的缺口仍以 `incomplete` 标记。 [工具链](toolchain.md) · [审查清单](release-build-audit.md)
 
 单次取证使用 `evidence_only=true`、`publish_beta=false`。该模式在托管 runner 取回 Maven 固定通知、冷启动依赖缓存、构建并检查两种 ABI 的未签名 APK，生成候选 SBOM、源码取证与提交快照。签名与公开发布作业不会进入。通知摘要和匹配原文先行收集，Gradle 已观察到的摘要也会在失败的解析后尽量记录。
+
+未签名 APK 和同次来源回执齐备时，`unsigned-source-review.json` 记录 APK、候选 SBOM 和来源回执的 SHA-256，列出 Flutter 通知来源候选，并对与固定源 JAR 匹配的 Maven 坐标复核许可原文字节。该报告标为 `UNSIGNED_NOT_FOR_RELEASE`，不能作为签名验收或正式审阅输入。仍缺源 JAR、来源映射或原文的条目须逐项复核。
 
 缓存保存按摘要复核的 SDK 归档、Pub 和 Maven 下载。依赖缓存键含宿主架构、工具链、配置和锁摘要。已存在的固定 Android SDK 组件直接复用。Gradle 的同一发行 ZIP 用于生成项目 wrapper 及其首次安装。Release Maven 取证随 `assembleRelease` 在同一次 Gradle 调用中执行。构建脚本仅对可识别的瞬态依赖失败退避重试，固定摘要、签名和锁错误直接报告。
 
@@ -20,7 +24,7 @@
 
 以后获授权后，先在隔离的无签名 runner 记录完整解析，分别列出 AGP 9.4.1、Kotlin 2.3.21 的 marker 和实现、Flutter included build 的差异版本与插件，以及实际解析的传递 JAR、AAR、POM 和 `.module`。独立审阅者对照固定发布记录、可信签名或可独立复核的发布工件批准摘要，然后用干净的 Gradle Home 和恢复缓存各核对一次。该过程应分别留下插件和传递覆盖范围、解析仓库与缺失或不同摘要的阻断证据。SDK、NDK、JDK、Flutter 工具缓存和本机生成的 included build 产物使用各自的来源证据。缺少摘要表的私有候选收据仍为 `NOT_RUN`。 [Gradle 启动参数](https://docs.gradle.org/current/javadoc/org/gradle/StartParameter.html) · [固定 Flutter 构建插件](https://github.com/flutter/flutter/blob/ae9b586f34a8443573f82ef57c3bf914a908cbf7/packages/flutter_tools/gradle/build.gradle.kts)
 
-`gradle-observed-checksums.json` 保留本次冷缓存文件的坐标、摘要、仓库候选和缺失的运行时 POM。实际使用或来源归属须和解析证据与上游对账。记录状态为 `NEEDS_INDEPENDENT_REVIEW`。生成该记录的步骤只读依赖缓存，正式基线仍由独立审阅流程提交。
+`gradle-observed-checksums.json` 保留本次冷缓存文件的坐标、摘要、仓库候选和缺失的运行时 POM。`resolvedEvidence` 依据实际解析报告，按坐标、文件名和摘要分别核对运行时 POM、制品及根项目与应用的构建类路径。报告缺失时对应摘要为 `null`。缓存匹配仍需独立核对上游来源，记录状态为 `NEEDS_INDEPENDENT_REVIEW`。生成该记录的步骤只读依赖缓存，正式基线仍由独立审阅流程提交。
 
 候选的 `expat-evidence.json` 记录实际 APK 的两种 ABI、原生工件来源、固定源码和可达性检查状态。公开发布要求通过 Expat 门槛，当前固定的 2.7.1 阻断公开分发。 [Expat 源码与 APK 证据](expat-evidence.md)
 

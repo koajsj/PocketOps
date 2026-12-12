@@ -183,7 +183,9 @@ class _CandidateHomeState extends State<CandidateHome> {
         'invalid_import' => '请选择设备本地的 UTF-8 配置文件，格式须有效且不超过 256 KiB。',
         'import_timeout' => '读取配置超时。请检查文件位置后重试。',
         'export_provider' => '请选择支持创建文件的设备本地目录。',
-        'export_unknown' => '导出结果未能校验。请检查所选位置的新文档。',
+        'export_not_created' => '未创建导出文件，目录不可写或响应超时。',
+        'export_unknown' => '导出结果未知，请检查所选目录',
+        'export_busy' => '上次导出仍在等待系统返回，请稍后重试。',
         _ => '本地存储操作失败，请重试。',
       };
     } finally {
@@ -429,8 +431,10 @@ class _CandidateHomeState extends State<CandidateHome> {
         ],
       ),
     );
-    if (confirm == true && await _store.exportProfiles())
+    if (confirm != true || !mounted) return;
+    if (await _store.exportProfiles()) {
       _message = '已导出并校验配置文件。若存在同名文件，新文件可能带有后缀。';
+    }
   });
 
   Future<void> _checkTrust(ssh.TrustChallenge challenge) =>

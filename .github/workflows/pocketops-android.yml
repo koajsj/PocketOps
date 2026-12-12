@@ -50,6 +50,57 @@ env:
   PYTHONDONTWRITEBYTECODE: '1'
 
 jobs:
+  checks:
+    if: github.repository == 'koajsj/PocketOps' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        id: checkout
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Cache the checksum-pinned Flutter archive for checks
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ runner.temp }}/pocketops-sdk-downloads
+          key: pocketops-checks-flutter-24.04-${{ runner.arch }}-${{ hashFiles('pocketops/ci/toolchain.sh') }}
+      - name: Check the profile export state machine without Android I/O
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        working-directory: pocketops
+        run: |
+          set -euo pipefail
+          kotlinc -version
+          script="$RUNNER_TEMP/ProfileExportTest.kts"
+          cat android/app/src/main/kotlin/dev/pocketops/candidate/ProfileExport.kt \
+              regression/profile_export.kts > "$script"
+          kotlinc -script "$script"
+      - name: Bootstrap pinned Flutter for checks
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        id: flutter
+        run: bash pocketops/ci/toolchain.sh flutter
+      - name: Resolve the locked application for analysis
+        if: ${{ !cancelled() && steps.flutter.outcome == 'success' }}
+        id: resolve
+        working-directory: pocketops
+        run: flutter pub get --enforce-lockfile
+      - name: Analyze Dart
+        if: ${{ !cancelled() && steps.resolve.outcome == 'success' }}
+        working-directory: pocketops
+        run: dart analyze --fatal-infos lib
+      - name: Check Dart formatting
+        if: ${{ !cancelled() && steps.flutter.outcome == 'success' }}
+        working-directory: pocketops
+        run: dart format --output=none --set-exit-if-changed lib
+      - name: Run session and export widget regressions with simulated platform calls
+        if: ${{ !cancelled() && steps.flutter.outcome == 'success' }}
+        working-directory: pocketops/regression
+        run: |
+          set -euo pipefail
+          flutter pub get
+          flutter test --no-pub --reporter expanded test/session_and_export_test.dart
+          git diff --exit-code -- ../pubspec.lock
+
   release-build:
     if: github.repository == 'koajsj/PocketOps' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
@@ -62,7 +113,7 @@ jobs:
       POCKETOPS_SIGNING_HANDOFF_CERT_SHA256: ${{ vars.POCKETOPS_SIGNING_HANDOFF_CERT_SHA256 }}
       POCKETOPS_ANDROID_SIGNER_SHA256: ${{ vars.POCKETOPS_ANDROID_SIGNER_SHA256 }}
       POCKETOPS_HAS_SOURCE_EVIDENCE: ${{ github.event_name == 'workflow_dispatch' && (inputs.evidence_only || inputs.source_evidence || inputs.publish_beta) }}
-      POCKETOPS_EVIDENCE_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.evidence_only }}
+      POCKETOPS_EVIDENCE_ONLY: ${{ github.event_name == 'push' || inputs.evidence_only }}
       POCKETOPS_PUBLISH_BETA: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_beta }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -140,38 +191,37 @@ jobs:
         run: bash pocketops/ci/toolchain.sh flutter
       - name: Resolve the locked Pub graph
         run: bash pocketops/ci/build-android.sh resolve
-      - name: Analyze and check Dart formatting
-        working-directory: pocketops
-        run: |
-          dart analyze --fatal-infos lib
-          dart format --output=none --set-exit-if-changed lib
       - name: Bootstrap Android SDK and the verified Gradle wrapper
         run: bash pocketops/ci/toolchain.sh android
       - name: Build the Android Release APK with R8 and record the resolved runtime
         id: build_release
         run: bash pocketops/ci/build-android.sh release
-      - name: Record observed checksums from the fresh Gradle file cache
-        if: ${{ !cancelled() && env.POCKETOPS_HAS_SOURCE_EVIDENCE == 'true' && env.POCKETOPS_PUBLISH_BETA == 'false' && (steps.build_release.outcome == 'success' || steps.build_release.outcome == 'failure') }}
-        continue-on-error: true
-        run: python3 pocketops/ci/gradle-verify.py observe "$POCKETOPS_OUTPUT"
       - name: Inspect an unsigned APK on the build runner
         id: unsigned_verification
         run: |
           set -euo pipefail
           bash pocketops/ci/sign-android.sh unsigned "$POCKETOPS_OUTPUT"
           bash pocketops/ci/verify-release.sh
+      - name: Reconcile observed checksums from the fresh Gradle file cache
+        if: ${{ !cancelled() && env.POCKETOPS_HAS_SOURCE_EVIDENCE == 'true' && env.POCKETOPS_PUBLISH_BETA == 'false' && (steps.build_release.outcome == 'success' || steps.build_release.outcome == 'failure') }}
+        run: python3 pocketops/ci/gradle-verify.py observe "$POCKETOPS_OUTPUT"
       - name: Collect upstream source evidence
         if: ${{ !cancelled() && env.POCKETOPS_HAS_SOURCE_EVIDENCE == 'true' && steps.build_release.outcome == 'success' }}
         run: bash pocketops/ci/source-bundle.sh evidence "$POCKETOPS_OUTPUT" "$POCKETOPS_OUTPUT/pocketops-source-evidence.json"
+      - name: Inspect both ABIs for Expat evidence
+        if: ${{ !cancelled() && steps.unsigned_verification.outcome == 'success' && steps.signing.outputs.ready != 'true' }}
+        run: |
+          set -euo pipefail
+          output="$POCKETOPS_OUTPUT"
+          python3 pocketops/ci/expat-evidence.py "$output/app-release.apk" "$output/app-release.json" \
+            "$output" "$output/expat-evidence.json"
       - name: Record candidate SBOM and verify source exclusions
         if: ${{ !cancelled() && steps.unsigned_verification.outcome == 'success' && steps.signing.outputs.ready != 'true' }}
         run: |
           set -euo pipefail
           output="$POCKETOPS_OUTPUT"
-          bash pocketops/ci/source-bundle.sh snapshot "$output" "$output/pocketops-source-snapshot.tar.gz"
-          python3 pocketops/ci/expat-evidence.py "$output/app-release.apk" "$output/app-release.json" \
-            "$output" "$output/expat-evidence.json"
           python3 pocketops/ci/review-apk-closure.py "$output/app-release.apk" "$output/app-release.json" "$output" "$output"
+          bash pocketops/ci/source-bundle.sh snapshot "$output" "$output/pocketops-source-snapshot.tar.gz"
           python3 pocketops/ci/legacy-exclusions.py "$output/app-release.apk" "$output/pocketops-source-snapshot.tar.gz" \
             "$output/sbom-apk.cdx.json" "$output/legacy-exclusions.json"
       - name: Encrypt only the APK and the signing evidence
@@ -219,8 +269,8 @@ jobs:
           retention-days: 14
 
   sign-release:
-    if: needs.release-build.outputs.handoff_artifact != ''
-    needs: release-build
+    if: github.event_name == 'workflow_dispatch' && !inputs.evidence_only && needs.release-build.outputs.handoff_artifact != ''
+    needs: [checks, release-build]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     environment: pocketops-release-build

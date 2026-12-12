@@ -44,6 +44,7 @@ internal class LocalProfiles(private val activity: MainActivity) {
     )
 
     private var picker: Picker? = null
+    private var exportTimeout: Runnable? = null
     private var reading = false
     private val readTimeout = Runnable {
         val pending = picker
@@ -144,6 +145,10 @@ internal class LocalProfiles(private val activity: MainActivity) {
     }
 
     private fun chooseDocument(result: MethodChannel.Result, intent: Intent, request: Int, bytes: ByteArray? = null) {
+        if (ProfileExport.busy) {
+            result.error("export_busy", null, null)
+            return
+        }
         if (picker != null || reading || !activity.isResumedForLocalOperations) throw IOException()
         try {
             activity.startActivityForResult(intent, request)
@@ -167,68 +172,98 @@ internal class LocalProfiles(private val activity: MainActivity) {
         if (request == EXPORT_DOCUMENT) {
             val bytes = pending.exportBytes
             if (bytes == null || uri.scheme != "content" ||
-                uri.authority != "com.android.externalstorage.documents" || !DocumentsContract.isTreeUri(uri)) {
+                uri.authority != EXTERNAL_STORAGE || !DocumentsContract.isTreeUri(uri)) {
                 picker = null
                 callback.error("export_provider", null, null)
                 return true
             }
-            documentsWorker.execute {
-                val verified = try {
-                    val resolver = activity.contentResolver
-                    if (!activity.isSystemDocumentProvider(EXTERNAL_STORAGE)) throw IOException()
-                    val treeId = DocumentsContract.getTreeDocumentId(uri)
-                    val parent = DocumentsContract.buildDocumentUriUsingTree(uri, treeId)
-                    val flags = resolver.query(parent, arrayOf(Document.COLUMN_FLAGS), null, null, null)?.use {
-                        if (!it.moveToFirst()) throw IOException()
-                        it.getInt(0)
-                    } ?: throw IOException()
-                    if (flags and Document.FLAG_DIR_SUPPORTS_CREATE == 0) throw IOException()
-                    // ExternalStorageProvider creates a separate child for a name collision.
-                    val created = DocumentsContract.createDocument(
-                        resolver, parent, "application/json", "PocketOps-profiles.json"
-                    ) ?: throw IOException()
-                    if (created.authority != uri.authority) throw IOException()
-                    val id = DocumentsContract.getDocumentId(created)
-                    val prefix = if (treeId.endsWith(':')) treeId else "$treeId/"
-                    if (!id.startsWith(prefix) || id.length == prefix.length || '/' in id.substring(prefix.length)) {
-                        throw IOException()
-                    }
-                    val document = DocumentsContract.buildDocumentUriUsingTree(uri, id)
-                    val descriptor = resolver.openFileDescriptor(document, "wa") ?: throw IOException()
-                    ParcelFileDescriptor.AutoCloseOutputStream(descriptor).use { output ->
-                        val stat = Os.fstat(output.fd)
-                        if (!OsConstants.S_ISREG(stat.st_mode) || stat.st_size != 0L ||
-                            Os.fcntlInt(output.fd, OsConstants.F_GETFL, 0) and OsConstants.O_APPEND == 0
-                        ) throw IOException()
-                        output.write(bytes)
-                        output.fd.sync()
-                    }
-                    val input = resolver.openInputStream(document) ?: throw IOException()
-                    input.buffered().use { source ->
-                        bytes.all { source.read() == (it.toInt() and 0xff) } && source.read() == -1
-                    }
-                } catch (_: IOException) {
-                    false
-                } catch (_: SecurityException) {
-                    false
-                } catch (_: ErrnoException) {
-                    false
-                } catch (_: IllegalArgumentException) {
-                    false
-                } catch (_: IllegalStateException) {
-                    false
-                }
-                activity.runOnUiThread {
-                    if (picker === pending) {
-                        picker = null
-                        if (verified) callback.success(true) else callback.error("export_unknown", null, null)
-                    }
-                }
-            }
+            picker = null
+            exportDocument(uri, bytes, callback)
             return true
         }
         activity.whenResumed { if (picker === pending) readDocument(uri, pending) }
         return true
+    }
+
+    private fun exportDocument(uri: Uri, bytes: ByteArray, callback: MethodChannel.Result) {
+        val operation = ProfileExport.start()
+        if (operation == null) {
+            callback.error("export_busy", null, null)
+            return
+        }
+        fun reply(result: ProfileExport.Result?) {
+            if (result == null) return
+            exportTimeout?.let { main.removeCallbacks(it) }
+            exportTimeout = null
+            when (result) {
+                ProfileExport.Result.VERIFIED -> callback.success(true)
+                ProfileExport.Result.NOT_CREATED -> callback.error("export_not_created", null, null)
+                ProfileExport.Result.UNKNOWN -> callback.error("export_unknown", null, null)
+            }
+        }
+        val timeout = Runnable { reply(operation.finish()) }
+        exportTimeout = timeout
+        main.postDelayed(timeout, DOCUMENT_TIMEOUT_MS)
+        documentsWorker.execute {
+            var verified = false
+            try {
+                verified = writeAndVerify(uri, bytes, operation)
+            } finally {
+                main.post { reply(operation.workerReturned(verified)) }
+            }
+        }
+    }
+
+    private fun writeAndVerify(uri: Uri, bytes: ByteArray, operation: ProfileExport): Boolean {
+        return try {
+            val resolver = activity.contentResolver
+            if (!activity.isSystemDocumentProvider(EXTERNAL_STORAGE)) throw IOException()
+            val treeId = DocumentsContract.getTreeDocumentId(uri)
+            val parent = DocumentsContract.buildDocumentUriUsingTree(uri, treeId)
+            val flags = resolver.query(parent, arrayOf(Document.COLUMN_FLAGS), null, null, null)?.use {
+                if (!it.moveToFirst()) throw IOException()
+                it.getInt(0)
+            } ?: throw IOException()
+            if (flags and Document.FLAG_DIR_SUPPORTS_CREATE == 0) throw IOException()
+            if (!operation.beginCreation()) return false
+            // ExternalStorageProvider creates a separate child for a name collision.
+            val created = DocumentsContract.createDocument(
+                resolver, parent, "application/json", "PocketOps-profiles.json"
+            ) ?: throw IOException()
+            if (operation.finished || created.authority != uri.authority) throw IOException()
+            val id = DocumentsContract.getDocumentId(created)
+            val prefix = if (treeId.endsWith(':')) treeId else "$treeId/"
+            if (!id.startsWith(prefix) || id.length == prefix.length || '/' in id.substring(prefix.length)) {
+                throw IOException()
+            }
+            val document = DocumentsContract.buildDocumentUriUsingTree(uri, id)
+            val descriptor = resolver.openFileDescriptor(document, "wa") ?: throw IOException()
+            ParcelFileDescriptor.AutoCloseOutputStream(descriptor).use { output ->
+                val stat = Os.fstat(output.fd)
+                if (!OsConstants.S_ISREG(stat.st_mode) || stat.st_size != 0L ||
+                    Os.fcntlInt(output.fd, OsConstants.F_GETFL, 0) and OsConstants.O_APPEND == 0
+                ) throw IOException()
+                if (operation.finished) return false
+                output.write(bytes)
+                output.fd.sync()
+            }
+            if (operation.finished) return false
+            val input = resolver.openInputStream(document) ?: throw IOException()
+            input.buffered().use { source ->
+                bytes.all { !operation.finished && source.read() == (it.toInt() and 0xff) } &&
+                    source.read() == -1
+            }
+        } catch (_: IOException) {
+            false
+        } catch (_: SecurityException) {
+            false
+        } catch (_: ErrnoException) {
+            false
+        } catch (_: IllegalArgumentException) {
+            false
+        } catch (_: IllegalStateException) {
+            false
+        }
     }
 
     private fun readDocument(uri: Uri, pending: Picker) {
@@ -236,7 +271,7 @@ internal class LocalProfiles(private val activity: MainActivity) {
         val limit = if (privateKey) MAX_PRIVATE_KEY else MAX_IMPORT
         val errorCode = if (privateKey) "private_key_read" else "invalid_import"
         reading = true
-        main.postDelayed(readTimeout, READ_TIMEOUT_MS)
+        main.postDelayed(readTimeout, DOCUMENT_TIMEOUT_MS)
         documentsWorker.execute {
             var payload: ByteArray? = null
             val error = try {
@@ -349,13 +384,15 @@ internal class LocalProfiles(private val activity: MainActivity) {
     }
 
     fun close() {
+        exportTimeout?.run()
         main.removeCallbacks(readTimeout)
         picker?.let {
             it.cancelled.set(true)
             it.result.success(null)
         }
         picker = null
-        documentsWorker.shutdownNow()
+        // A queued export must still run its finally block to release the writer.
+        if (reading) documentsWorker.shutdownNow() else documentsWorker.shutdown()
     }
 
     private companion object {
@@ -364,7 +401,7 @@ internal class LocalProfiles(private val activity: MainActivity) {
         const val IMPORT_PRIVATE_KEY = 7295
         const val MAX_IMPORT = 256 * 1024
         const val MAX_PRIVATE_KEY = 64 * 1024
-        const val READ_TIMEOUT_MS = 30_000L
+        const val DOCUMENT_TIMEOUT_MS = 30_000L
         const val MAX_CLIPBOARD = 64 * 1024
         const val EXTERNAL_STORAGE = "com.android.externalstorage.documents"
         val LOCAL_PROVIDERS = setOf(

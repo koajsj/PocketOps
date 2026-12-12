@@ -176,6 +176,7 @@ class _CredentialDialogState extends State<_CredentialDialog> {
         setState(
           () => _error = switch (failure.code) {
             'private_key_timeout' => '读取私钥文件超时，请重试。',
+            'export_busy' => '上次导出仍在等待系统返回，请稍后重试。',
             'private_key_size' => '请选择非空且不超过 64 KiB 的私钥文件。',
             _ => '无法读取私钥，请检查文件访问权限或重新选择。',
           },
