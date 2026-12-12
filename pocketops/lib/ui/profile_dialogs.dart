@@ -9,11 +9,13 @@ import '../platform/credential_vault.dart';
 import '../profiles/profile_store.dart';
 import '../ssh/private_key_credential.dart';
 import '../ssh/workspace.dart';
+import 'workspace_components.dart';
 import 'workspace_icon.dart';
 
 Future<Profile?> editProfile(BuildContext context, {Profile? profile}) =>
     showDialog<Profile>(
       context: context,
+      animationStyle: WorkspaceMotion.dialog(context),
       builder: (_) => _ProfileDialog(profile: profile),
     );
 
@@ -22,12 +24,14 @@ Future<({Uint8List bytes, String? publicKey})?> editCredential(
   Profile profile,
 ) => showDialog(
   context: context,
+  animationStyle: WorkspaceMotion.dialog(context),
   builder: (_) => _CredentialDialog(profile: profile),
 );
 
 Future<String?> reviewHostKey(BuildContext context, TrustChallenge challenge) =>
     showDialog(
       context: context,
+      animationStyle: WorkspaceMotion.dialog(context),
       builder: (_) => _TrustDialog(challenge: challenge),
     );
 
@@ -82,9 +86,17 @@ class _ProfileDialogState extends State<_ProfileDialog> {
     content: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
+        const _FieldGroup('本地标识'),
         _field(_name, '名称', 100, identifier: 'profile-name'),
         _field(_group, '分组（可选）', 100),
-        _field(_host, '主机名或 IP', 255, identifier: 'profile-host'),
+        const _FieldGroup('SSH 连接'),
+        _field(
+          _host,
+          '主机名或 IP',
+          255,
+          identifier: 'profile-host',
+          keyboard: TextInputType.url,
+        ),
         _field(
           _port,
           '端口',
@@ -97,6 +109,7 @@ class _ProfileDialogState extends State<_ProfileDialog> {
           icon: const WorkspaceIcon(WorkspaceGlyph.arrowDropDown),
           initialValue: _kind,
           isExpanded: true,
+          itemHeight: null,
           decoration: const InputDecoration(labelText: '认证方式'),
           items: const [
             DropdownMenuItem(value: CredentialKind.password, child: Text('密码')),
@@ -106,17 +119,21 @@ class _ProfileDialogState extends State<_ProfileDialog> {
             ),
             DropdownMenuItem(
               value: CredentialKind.privateKey,
-              child: Text('SSH 私钥（OpenSSH / PEM）'),
+              child: Text('SSH 私钥'),
             ),
           ],
           onChanged: (value) => setState(() => _kind = value!),
         ),
-        if (widget.profile != null)
-          const Padding(
-            padding: EdgeInsets.only(top: 12),
-            child: Text('更改端点、账号或认证方式后，需要重新录入凭据。'),
-          ),
-        if (_error != null) _failure(context, _error!),
+        const SizedBox(height: WorkspaceSpace.sm),
+        if (_kind == CredentialKind.privateKey)
+          const Text('可使用 OpenSSH 或受支持的 PEM 私钥文件。'),
+        Text(
+          widget.profile == null
+              ? '保存后可单独录入凭据，连接由你发起。'
+              : '更改端点、账号或认证方式后，需要重新录入凭据。',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        if (_error != null) _failure(_error!),
       ],
     ),
     actions: [
@@ -265,7 +282,11 @@ class _CredentialDialogState extends State<_CredentialDialog> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(widget.profile.targetLabel),
+          Text(
+            widget.profile.name,
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          Text(widget.profile.targetLabel, style: WorkspaceType.mono),
           const SizedBox(height: 12),
           if (useKey) ...[
             OutlinedButton.icon(
@@ -283,6 +304,15 @@ class _CredentialDialogState extends State<_CredentialDialog> {
               onPressed: _busy ? null : _pastePrivateKey,
               child: const Text('从剪贴板读取私钥'),
             ),
+            if (_busy)
+              WorkspaceProgress(label: _readingKey ? '正在读取私钥' : '正在核对私钥')
+            else if (_privateKey != null)
+              const WorkspaceStatus(
+                '已读取，保存前将核对私钥',
+                tone: WorkspaceTone.info,
+                icon: WorkspaceGlyph.fileOpenOutlined,
+              ),
+            const SizedBox(height: WorkspaceSpace.md),
             _field(_publicKey, '公钥（可选，.pub 单行）', 6000, readOnly: _busy),
           ],
           if (!useKey)
@@ -312,12 +342,15 @@ class _CredentialDialogState extends State<_CredentialDialog> {
               decoration: const InputDecoration(labelText: 'OpenSSH 私钥口令（如有）'),
             ),
           if (useKey)
-            const Text(
-              '支持 OpenSSH Ed25519、RSA、ECDSA 和未加密的 RSA / EC PEM。公钥可从私钥推导。',
+            Text(
+              widget.profile.kind == CredentialKind.ed25519
+                  ? '当前配置仅接受 OpenSSH Ed25519 私钥。'
+                  : '支持 OpenSSH Ed25519、RSA、ECDSA 和未加密的 RSA / EC PEM。公钥可从私钥推导。',
+              style: Theme.of(context).textTheme.bodySmall,
             ),
           const SizedBox(height: 8),
-          const Text('保存时需要系统锁屏授权。'),
-          if (_error != null) _failure(context, _error!),
+          const Text('保存时需要系统锁屏授权。连接时，只有核对主机身份后才会使用凭据。'),
+          if (_error != null) _failure(_error!),
         ],
       ),
       actions: [
@@ -362,20 +395,35 @@ class _TrustDialogState extends State<_TrustDialog> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(endpointLabel(widget.challenge.endpoint)),
-          const SizedBox(height: 8),
-          SelectableText(
-            '${widget.challenge.algorithm}\n${widget.challenge.fingerprint}',
+          WorkspaceNotice(
+            icon: WorkspaceGlyph.gppMaybeOutlined,
+            tone: old == null ? WorkspaceTone.warning : WorkspaceTone.error,
+            message: old == null ? '尚未信任此端点' : '请先确认换钥原因，警惕冒充服务器',
+            description: endpointLabel(widget.challenge.endpoint),
           ),
-          if (old != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: SelectableText('已保存的指纹\n${old.key.fingerprint}'),
-            ),
+          const SizedBox(height: WorkspaceSpace.lg),
+          _FieldGroup('本次握手 · ${widget.challenge.algorithm}'),
+          SelectableText(
+            widget.challenge.fingerprint,
+            style: WorkspaceType.mono,
+          ),
+          if (old != null) ...[
+            const SizedBox(height: WorkspaceSpace.md),
+            const _FieldGroup('已保存的指纹'),
+            SelectableText(old.key.fingerprint, style: WorkspaceType.mono),
+          ],
           const SizedBox(height: 12),
           const Text('通过云控制台、管理员或其他独立渠道取得该服务器的主机公钥，再粘贴 OpenSSH 公钥单行。'),
           const SizedBox(height: 12),
-          _field(_key, '独立取得的主机公钥', 10000, identifier: 'host-public-key'),
+          _field(
+            _key,
+            '独立取得的主机公钥',
+            10000,
+            identifier: 'host-public-key',
+            onChanged: (_) {
+              if (_confirmed) setState(() => _confirmed = false);
+            },
+          ),
           CheckboxListTile(
             contentPadding: EdgeInsets.zero,
             value: _confirmed,
@@ -390,6 +438,7 @@ class _TrustDialogState extends State<_TrustDialog> {
           child: const Text('取消'),
         ),
         FilledButton(
+          style: old == null ? null : destructiveStyle(context),
           onPressed: !_confirmed
               ? null
               : () => Navigator.pop(context, _key.text),
@@ -407,6 +456,7 @@ Widget _field(
   TextInputType? keyboard,
   String? identifier,
   bool readOnly = false,
+  ValueChanged<String>? onChanged,
 }) => Padding(
   padding: const EdgeInsets.only(bottom: 12),
   child: Semantics(
@@ -414,6 +464,7 @@ Widget _field(
     child: TextField(
       controller: controller,
       readOnly: readOnly,
+      onChanged: onChanged,
       maxLength: max,
       keyboardType: keyboard,
       autocorrect: false,
@@ -424,10 +475,29 @@ Widget _field(
   ),
 );
 
-Widget _failure(BuildContext context, String text) => Semantics(
-  liveRegion: true,
-  child: Text(
-    text,
-    style: TextStyle(color: Theme.of(context).colorScheme.error),
+Widget _failure(String text) => Padding(
+  padding: const EdgeInsets.only(top: WorkspaceSpace.md),
+  child: WorkspaceNotice(
+    attention: true,
+    icon: WorkspaceGlyph.errorOutline,
+    message: text,
   ),
 );
+
+class _FieldGroup extends StatelessWidget {
+  const _FieldGroup(this.title);
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: AlignmentDirectional.centerStart,
+    child: Padding(
+      padding: const EdgeInsets.only(bottom: WorkspaceSpace.sm),
+      child: Semantics(
+        header: true,
+        child: Text(title, style: Theme.of(context).textTheme.titleSmall),
+      ),
+    ),
+  );
+}

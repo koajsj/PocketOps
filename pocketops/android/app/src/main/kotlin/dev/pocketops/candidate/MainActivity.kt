@@ -31,12 +31,18 @@ class MainActivity : FlutterActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         setIntent(launcherIntent())
         super.onCreate(savedInstanceState)
+        if (savedInstanceState != null && ::local.isInitialized) local.restoreState(savedInstanceState)
         if (android.os.Build.VERSION.SDK_INT >= 33) {
             registerReceiver(screenLock, IntentFilter(Intent.ACTION_SCREEN_OFF), Context.RECEIVER_NOT_EXPORTED)
         } else {
             @Suppress("DEPRECATION")
             registerReceiver(screenLock, IntentFilter(Intent.ACTION_SCREEN_OFF))
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (::local.isInitialized) local.saveState(outState)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -80,6 +86,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onPause() {
         isResumedForLocalOperations = false
+        if (::local.isInitialized) local.suspendExport()
         super.onPause()
     }
 
@@ -100,7 +107,10 @@ class MainActivity : FlutterActivity() {
 
     private fun closeWorkspace() {
         if (::vault.isInitialized) vault.cancelPending()
-        if (::local.isInitialized) local.suspendDocumentRead()
+        if (::local.isInitialized) {
+            local.suspendExport()
+            local.suspendDocumentRead()
+        }
         if (::documents.isInitialized) documents.suspendOperation()
         if (::lifecycleChannel.isInitialized) lifecycleChannel.invokeMethod("background", null)
     }

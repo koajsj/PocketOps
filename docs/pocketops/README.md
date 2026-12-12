@@ -4,6 +4,7 @@
 
 - [实施状态与已关闭能力](implementation-status.md)
 - [架构、依赖边界和生命周期](architecture.md)
+- [Flutter 界面清单、动效与静态审查范围](frontend.md)
 - [安全边界](security-model.md)
 - [安全审查与修复台账](security-hardening.md)
 - [Expat 源码与 APK 取证](expat-evidence.md)

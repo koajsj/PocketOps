@@ -4,7 +4,7 @@
 
 [Android 工作流](../../.github/workflows/pocketops-android.yml) 只从本仓库 `main` 构建。应用、构建配置和许可输入变更自动触发检查与未签名构建。README 和常规文档变更跳过构建。签名仅限在 **Actions → PocketOps Android Release → Run workflow** 选择 `main` 并关闭 `evidence_only` 的手动运行。候选构建可取消较旧候选，正式发布使用独立的并发组。
 
-只读作业 `checks` 和 `release-build` 并行执行，两者都成功才允许签名。`checks` 使用固定 Flutter 和应用锁运行 Dart 严格分析及格式检查，在独立的 `pocketops/regression` 包内运行模拟会话和平台通道的 Flutter 回归，并用托管环境的 `kotlinc` 运行配置导出状态回归。测试依赖不进入 APK 构建的 Pub 图。单项失败会保留失败状态，其余满足前提的检查与取证可继续执行。
+只读作业 `checks` 和 `release-build` 并行执行，两者都成功才允许签名。`checks` 使用固定 Flutter 和应用锁，仅进行 Dart 严格分析及格式检查。单项失败会保留失败状态，其余满足前提的静态检查与取证可继续执行。运行行为由另行授权的真机手工验收确认。
 
 构建使用一个只读权限的 Ubuntu 24.04 runner 校验提交与源码、解析固定 Pub 和 Android Release Maven 图、检查 Dart、编译一次 Release，并核验未签名 APK。配置签名交接后，第二个新 runner 负责签名与最终 APK 核验。构建入口是 `flutter build apk --release --no-pub --target-platform android-arm64,android-x64`。报告核验 R8 mapping、APK ID、版本、合并 Manifest、证书状态、两种 ABI、原生 ELF 与 ZIP 16 KiB 对齐。报表保留 14 天。手动勾选 `source_evidence` 时，同一次构建额外采集上游固定源码与通知，供合规审查。候选 SBOM 的缺口仍以 `incomplete` 标记。 [工具链](toolchain.md) · [审查清单](release-build-audit.md)
 

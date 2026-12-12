@@ -9,6 +9,7 @@ import android.content.ClipboardManager
 import android.content.ContentResolver
 import android.content.Intent
 import android.net.Uri
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
@@ -30,6 +31,7 @@ import java.io.InputStream
 import java.io.StringReader
 import java.nio.ByteBuffer
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.atomic.AtomicBoolean
 
 internal class LocalProfiles(private val activity: MainActivity) {
@@ -45,6 +47,8 @@ internal class LocalProfiles(private val activity: MainActivity) {
 
     private var picker: Picker? = null
     private var exportTimeout: Runnable? = null
+    private var nextExportRequest = EXPORT_REQUESTS.first
+    private var exportUnknown = false
     private var reading = false
     private val readTimeout = Runnable {
         val pending = picker
@@ -59,6 +63,17 @@ internal class LocalProfiles(private val activity: MainActivity) {
     }
 
     private class DocumentTooLarge : IOException()
+
+    // Never restore a pending request, a URI or the export payload.
+    fun saveState(state: Bundle) {
+        state.putInt(NEXT_EXPORT_REQUEST, nextExportRequest)
+        state.putBoolean(EXPORT_UNKNOWN, exportUnknown || exportTimeout != null)
+    }
+
+    fun restoreState(state: Bundle) {
+        nextExportRequest = state.getInt(NEXT_EXPORT_REQUEST, EXPORT_REQUESTS.first)
+        exportUnknown = state.getBoolean(EXPORT_UNKNOWN)
+    }
 
     fun handle(call: MethodCall, result: MethodChannel.Result) {
         try {
@@ -121,10 +136,14 @@ internal class LocalProfiles(private val activity: MainActivity) {
                 }
                 "chooseImport" -> chooseInput(result, IMPORT_DOCUMENT, "application/json")
                 "choosePrivateKey" -> chooseInput(result, IMPORT_PRIVATE_KEY, "*/*")
+                "exportNeedsReview" -> result.success(exportUnknown)
                 "exportProfiles" -> {
                     val bytes = call.arguments<ByteArray>() ?: throw IOException()
                     if (bytes.isEmpty() || bytes.size > MAX_IMPORT) throw IOException()
-                    chooseDocument(result, Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), EXPORT_DOCUMENT, bytes)
+                    // A delayed directory result must never choose a target for a newer export.
+                    if (nextExportRequest !in EXPORT_REQUESTS) throw IOException()
+                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+                    chooseDocument(result, intent, nextExportRequest++, bytes)
                 }
                 else -> result.notImplemented()
             }
@@ -159,7 +178,7 @@ internal class LocalProfiles(private val activity: MainActivity) {
     }
 
     fun onActivityResult(request: Int, code: Int, data: Intent?): Boolean {
-        if (request != IMPORT_DOCUMENT && request != EXPORT_DOCUMENT && request != IMPORT_PRIVATE_KEY) return false
+        if (request != IMPORT_DOCUMENT && request !in EXPORT_REQUESTS && request != IMPORT_PRIVATE_KEY) return false
         val pending = picker ?: return true
         if (request != pending.request) return true
         val callback = pending.result
@@ -169,7 +188,7 @@ internal class LocalProfiles(private val activity: MainActivity) {
             callback.success(null)
             return true
         }
-        if (request == EXPORT_DOCUMENT) {
+        if (request in EXPORT_REQUESTS) {
             val bytes = pending.exportBytes
             if (bytes == null || uri.scheme != "content" ||
                 uri.authority != EXTERNAL_STORAGE || !DocumentsContract.isTreeUri(uri)) {
@@ -186,7 +205,7 @@ internal class LocalProfiles(private val activity: MainActivity) {
     }
 
     private fun exportDocument(uri: Uri, bytes: ByteArray, callback: MethodChannel.Result) {
-        val operation = ProfileExport.start()
+        val operation = ProfileExport.start(DOCUMENT_TIMEOUT_MS)
         if (operation == null) {
             callback.error("export_busy", null, null)
             return
@@ -195,27 +214,45 @@ internal class LocalProfiles(private val activity: MainActivity) {
             if (result == null) return
             exportTimeout?.let { main.removeCallbacks(it) }
             exportTimeout = null
+            exportUnknown = result == ProfileExport.Result.UNKNOWN
             when (result) {
                 ProfileExport.Result.VERIFIED -> callback.success(true)
                 ProfileExport.Result.NOT_CREATED -> callback.error("export_not_created", null, null)
                 ProfileExport.Result.UNKNOWN -> callback.error("export_unknown", null, null)
             }
         }
-        val timeout = Runnable { reply(operation.finish()) }
+        var submitted = false
+        val timeout = Runnable {
+            // Before submission there is no worker to release the slot. Once
+            // submitted, only the worker's finally block can release it.
+            reply(if (submitted) operation.finish() else operation.releaseWriter(false))
+        }
         exportTimeout = timeout
         main.postDelayed(timeout, DOCUMENT_TIMEOUT_MS)
-        documentsWorker.execute {
-            var verified = false
+        activity.whenResumed {
+            if (operation.stopped) {
+                timeout.run()
+                return@whenResumed
+            }
             try {
-                verified = writeAndVerify(uri, bytes, operation)
-            } finally {
-                main.post { reply(operation.workerReturned(verified)) }
+                documentsWorker.execute {
+                    var verified = false
+                    try {
+                        verified = writeAndVerify(uri, bytes, operation)
+                    } finally {
+                        main.post { reply(operation.releaseWriter(verified)) }
+                    }
+                }
+                submitted = true
+            } catch (_: RejectedExecutionException) {
+                reply(operation.releaseWriter(false))
             }
         }
     }
 
     private fun writeAndVerify(uri: Uri, bytes: ByteArray, operation: ProfileExport): Boolean {
         return try {
+            if (operation.stopped) return false
             val resolver = activity.contentResolver
             if (!activity.isSystemDocumentProvider(EXTERNAL_STORAGE)) throw IOException()
             val treeId = DocumentsContract.getTreeDocumentId(uri)
@@ -230,7 +267,9 @@ internal class LocalProfiles(private val activity: MainActivity) {
             val created = DocumentsContract.createDocument(
                 resolver, parent, "application/json", "PocketOps-profiles.json"
             ) ?: throw IOException()
-            if (operation.finished || created.authority != uri.authority) throw IOException()
+            if (operation.stopped || created.scheme != uri.scheme || created.authority != uri.authority) {
+                throw IOException()
+            }
             val id = DocumentsContract.getDocumentId(created)
             val prefix = if (treeId.endsWith(':')) treeId else "$treeId/"
             if (!id.startsWith(prefix) || id.length == prefix.length || '/' in id.substring(prefix.length)) {
@@ -238,26 +277,38 @@ internal class LocalProfiles(private val activity: MainActivity) {
             }
             val document = DocumentsContract.buildDocumentUriUsingTree(uri, id)
             val descriptor = resolver.openFileDescriptor(document, "wa") ?: throw IOException()
-            ParcelFileDescriptor.AutoCloseOutputStream(descriptor).use { output ->
+            val written = ParcelFileDescriptor.AutoCloseOutputStream(descriptor).use { output ->
                 val stat = Os.fstat(output.fd)
                 if (!OsConstants.S_ISREG(stat.st_mode) || stat.st_size != 0L ||
                     Os.fcntlInt(output.fd, OsConstants.F_GETFL, 0) and OsConstants.O_APPEND == 0
                 ) throw IOException()
-                if (operation.finished) return false
+                if (operation.stopped) return false
                 output.write(bytes)
                 output.fd.sync()
+                stat
             }
-            if (operation.finished) return false
-            val input = resolver.openInputStream(document) ?: throw IOException()
-            input.buffered().use { source ->
+            if (operation.stopped) return false
+            val readback = resolver.openFileDescriptor(document, "r") ?: throw IOException()
+            ParcelFileDescriptor.AutoCloseInputStream(readback).buffered().use { source ->
+                val actual = Os.fstat(readback.fileDescriptor)
+                if (operation.stopped || !OsConstants.S_ISREG(actual.st_mode) ||
+                    actual.st_dev != written.st_dev || actual.st_ino != written.st_ino ||
+                    actual.st_size != bytes.size.toLong()
+                ) return false
                 bytes.all { !operation.finished && source.read() == (it.toInt() and 0xff) } &&
-                    source.read() == -1
+                    !operation.stopped && source.read() == -1
             }
         } catch (_: IOException) {
             false
         } catch (_: SecurityException) {
             false
         } catch (_: ErrnoException) {
+            false
+        } catch (_: android.os.OperationCanceledException) {
+            false
+        } catch (_: UnsupportedOperationException) {
+            false
+        } catch (_: android.database.SQLException) {
             false
         } catch (_: IllegalArgumentException) {
             false
@@ -374,6 +425,10 @@ internal class LocalProfiles(private val activity: MainActivity) {
         }
     }
 
+    fun suspendExport() {
+        exportTimeout?.run()
+    }
+
     fun suspendDocumentRead() {
         if (!reading) return
         main.removeCallbacks(readTimeout)
@@ -384,7 +439,7 @@ internal class LocalProfiles(private val activity: MainActivity) {
     }
 
     fun close() {
-        exportTimeout?.run()
+        suspendExport()
         main.removeCallbacks(readTimeout)
         picker?.let {
             it.cancelled.set(true)
@@ -397,8 +452,10 @@ internal class LocalProfiles(private val activity: MainActivity) {
 
     private companion object {
         const val IMPORT_DOCUMENT = 7293
-        const val EXPORT_DOCUMENT = 7294
         const val IMPORT_PRIVATE_KEY = 7295
+        val EXPORT_REQUESTS = 0x4000..0xffff
+        const val NEXT_EXPORT_REQUEST = "pocketops.nextExportRequest"
+        const val EXPORT_UNKNOWN = "pocketops.exportUnknown"
         const val MAX_IMPORT = 256 * 1024
         const val MAX_PRIVATE_KEY = 64 * 1024
         const val DOCUMENT_TIMEOUT_MS = 30_000L

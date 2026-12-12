@@ -2,11 +2,17 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../profiles/profile_store.dart' show endpointLabel;
 import '../ssh/workspace.dart';
 import '../ui/workspace_components.dart';
 import '../ui/workspace_icon.dart';
 import 'command_catalog.dart';
 import 'command_library.dart';
+
+part 'command_approval_view.dart';
+part 'command_catalog_view.dart';
+
+typedef _CommandFeedback = ({String message, WorkspaceTone tone});
 
 /// An offline draft editor. Remote execution goes through the connection's
 /// one-time approval gateway and never through the terminal input stream.
@@ -20,23 +26,9 @@ class CommandAssistantPage extends StatefulWidget {
 }
 
 class _CommandAssistantPageState extends State<CommandAssistantPage> {
-  static const _guidedTasks = [
-    'disk',
-    'large-dirs',
-    'memory',
-    'cpu',
-    'listening',
-    'route-diagnosis',
-    'containers',
-    'failed',
-    'journal',
-    'certificate-dates',
-    'apt-updates',
-  ];
   var _draft = TextEditingController();
   VerifiedConnection? _connection;
   Route<dynamic>? _draftDialog;
-  final _search = TextEditingController();
   final _scroll = ScrollController();
   CommandTemplate? _selectedTemplate;
   String? _templateText;
@@ -47,13 +39,24 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
   );
   bool _loading = true;
   bool _running = false;
-  bool _favoritesOnly = false;
-  String? _result;
+  _CommandFeedback? _result;
   String _output = '';
-  static const _interruptedResult = '连接已失效。若命令已经提交，请在服务器核对结果。';
+  static const _interruptedResult = (
+    message: '连接已失效，结果未知。请在原服务器核对执行情况。',
+    tone: WorkspaceTone.warning,
+  );
+  static const _expired = (
+    message: '审批已过期，请重新审阅。',
+    tone: WorkspaceTone.warning,
+  );
+  static const _unknown = (
+    message: '结果未知，远端命令可能仍在执行，请在服务器核对。',
+    tone: WorkspaceTone.warning,
+  );
   int _version = 0;
   CommandIntent? _approved;
   Timer? _approvalTicker;
+  final _remaining = ValueNotifier<int>(0);
   bool _completing = false;
   String? _completionStatus;
   List<String> _candidates = const [];
@@ -72,7 +75,6 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
   void initState() {
     super.initState();
     _draft.addListener(_draftChanged);
-    _search.addListener(_searchChanged);
     _load();
     _bindConnection(widget.connection);
   }
@@ -82,9 +84,14 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
     if (mounted) setState(() => _loading = false);
   }
 
-  void _searchChanged() => setState(() {});
-
   void _draftChanged() {
+    // TextField and the action row listen to edits directly. Only rebuild the
+    // rest of the page if a visible template, suggestion or approval changed.
+    final reset =
+        _approved != null ||
+        _completionStatus != null ||
+        _candidates.isNotEmpty ||
+        (_selectedTemplate != null && _templateText != _draft.text);
     if (_templateText != _draft.text) {
       _selectedTemplate = null;
       _templateText = null;
@@ -95,7 +102,7 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
     _completionDraft = null;
     _completionStatus = null;
     _clearApproval();
-    if (mounted) setState(() {});
+    if (reset && mounted) setState(() {});
   }
 
   void _bindConnection(VerifiedConnection? connection) {
@@ -151,9 +158,11 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
     required WidgetBuilder builder,
     bool barrierDismissible = true,
   }) async {
+    if (_draftDialog != null) return null;
     final owner = _draft;
     final dialog = DialogRoute<T>(
       context: context,
+      animationStyle: WorkspaceMotion.dialog(context),
       builder: builder,
       barrierDismissible: barrierDismissible,
     );
@@ -169,9 +178,8 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
     _cancelCompletion();
     _clearApproval();
     _draft.removeListener(_draftChanged);
-    _search.removeListener(_searchChanged);
     _draft.dispose();
-    _search.dispose();
+    _remaining.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -179,8 +187,10 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
   void _useTemplate(CommandTemplate template, [String? command]) {
     FocusManager.instance.primaryFocus?.unfocus();
     final text = command ?? template.command;
-    _selectedTemplate = template;
-    _templateText = text;
+    setState(() {
+      _selectedTemplate = template;
+      _templateText = text;
+    });
     final value = TextEditingValue(
       text: text,
       selection: TextSelection.collapsed(offset: text.length),
@@ -212,7 +222,10 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(template.explanation),
-              const SizedBox(height: 12),
+              Text(template.privileges),
+              const SizedBox(height: WorkspaceSpace.sm),
+              SelectableText(template.command, style: WorkspaceType.mono),
+              const SizedBox(height: WorkspaceSpace.md),
               TextFormField(
                 maxLength: 128,
                 onChanged: (text) => unit = text.trim(),
@@ -227,6 +240,8 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
                 decoration: const InputDecoration(
                   labelText: '服务单元（可选）',
                   helperText: '只允许英文字母、数字和 . _ @ : -',
+                  helperMaxLines: 3,
+                  errorMaxLines: 3,
                 ),
               ),
             ],
@@ -425,6 +440,8 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
     final connection = _connection;
     final text = _draft.text;
     if (_loading ||
+        _completing ||
+        _draftDialog != null ||
         connection == null ||
         !connection.isActive ||
         _running ||
@@ -442,92 +459,33 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
     CommandIntent intent;
     try {
       intent = connection.createIntent(text, source: source);
-    } catch (_) {
-      setState(() => _result = '草稿无法审阅，请检查命令和连接状态。');
+    } on FormatException {
+      setState(() {
+        _result = (
+          message: '无法审阅。请确认只有一行命令，且没有控制字符。',
+          tone: WorkspaceTone.error,
+        );
+        _output = '';
+      });
       return;
     }
-    bool impactConfirmed = false;
-    Timer? expiryTimer;
-    final approved = await _showDraftDialog<bool>(
+    final decision = await _showDraftDialog<_ReviewDecision>(
       barrierDismissible: false,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (dialogContext, updateDialog) {
-          expiryTimer ??= Timer.periodic(const Duration(seconds: 1), (_) {
-            if (!dialogContext.mounted) return;
-            updateDialog(() {});
-          });
-          final valid =
-              connection.isActive &&
-              _version == version &&
-              intent.remainingSeconds > 0;
-          return AlertDialog(
-            title: const Text('确认执行命令'),
-            content: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('目标：${intent.targetLabel}'),
-                  if (connection.routeLabels.length > 1)
-                    Text('路径：${connection.routeLabels.join(" → ")}'),
-                  WorkspaceNotice(
-                    attention: intent.highRisk,
-                    icon: intent.highRisk
-                        ? WorkspaceGlyph.warningAmberRounded
-                        : WorkspaceGlyph.infoOutline,
-                    message: switch (intent.risk) {
-                      CommandRisk.readOnly => '风险提示：常见只读命令',
-                      CommandRisk.modifying => '风险提示：可能创建文件或目录',
-                      CommandRisk.high => '风险提示：影响取决于命令、远端环境和权限',
-                      CommandRisk.destructive => '风险提示：可能永久删除或破坏数据',
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  const Text('完整命令'),
-                  SelectableText(intent.command),
-                  const SizedBox(height: 12),
-                  Text(
-                    valid
-                        ? '确认有效期：${intent.remainingSeconds} 秒'
-                        : '确认已失效，请重新审阅。',
-                  ),
-                  if (intent.highRisk)
-                    CheckboxListTile(
-                      contentPadding: EdgeInsets.zero,
-                      value: impactConfirmed,
-                      onChanged: valid
-                          ? (value) => updateDialog(
-                              () => impactConfirmed = value ?? false,
-                            )
-                          : null,
-                      title: const Text('我已核对目标、权限及可能产生的影响'),
-                      controlAffinity: ListTileControlAffinity.leading,
-                    ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext, false),
-                child: const Text('取消'),
-              ),
-              FilledButton(
-                onPressed: valid && (!intent.highRisk || impactConfirmed)
-                    ? () => Navigator.pop(dialogContext, true)
-                    : null,
-                child: const Text('批准本次命令'),
-              ),
-            ],
-          );
-        },
+      builder: (_) => _ReviewDialog(
+        intent: intent,
+        route: connection.routeLabels,
+        stillCurrent: () =>
+            mounted &&
+            connection.isActive &&
+            identical(_connection, connection) &&
+            _version == version,
       ),
     );
-    expiryTimer?.cancel();
     if (!mounted) {
       connection.revokeApproval();
       return;
     }
-    if (approved != true ||
+    if (decision == null ||
         _connection != connection ||
         !connection.isActive ||
         _version != version ||
@@ -535,23 +493,36 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
       connection.revokeApproval();
       return;
     }
-    if (!connection.approveIntent(intent, impactConfirmed: impactConfirmed)) {
+    if (!connection.approveIntent(
+      intent,
+      impactConfirmed: decision.impactConfirmed,
+    )) {
       connection.revokeApproval();
-      setState(() => _result = '审批已过期，请重新审阅。');
+      setState(() {
+        _result = _expired;
+        _output = '';
+      });
       return;
     }
     setState(() {
       _approved = intent;
+      _candidates = const [];
+      _completionStatus = null;
+      _completionRange = null;
+      _completionDraft = null;
+      _remaining.value = intent.remainingSeconds;
       _result = null;
       _output = '';
     });
     _approvalTicker = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted) return;
+      final seconds = intent.remainingSeconds;
+      if (seconds > 0 && connection.isActive) {
+        _remaining.value = seconds;
+        return;
+      }
       setState(() {
-        if (intent.remainingSeconds == 0 || !connection.isActive) {
-          _clearApproval();
-          _result = '审批已过期，请重新审阅。';
-        }
+        _clearApproval();
+        _result = _expired;
       });
     });
   }
@@ -566,7 +537,7 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
         _draft.text != intent.command) {
       setState(() {
         _clearApproval();
-        _result = '审批已过期，请重新审阅。';
+        _result = _expired;
       });
       return;
     }
@@ -588,27 +559,33 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
         }
       }
       final status = switch (result.outcome) {
-        CommandOutcome.notSubmitted => '命令未提交。',
-        CommandOutcome.submittedUnknown => '结果未知，远端命令可能仍在执行，请在服务器核对。',
-        CommandOutcome.succeeded => '执行成功（退出码 ${result.exitCode}）。',
+        CommandOutcome.notSubmitted => (
+          message: '命令未提交，请检查连接与审批状态。',
+          tone: WorkspaceTone.warning,
+        ),
+        CommandOutcome.submittedUnknown => _unknown,
+        CommandOutcome.succeeded => (
+          message: '执行成功（退出码 ${result.exitCode}）',
+          tone: WorkspaceTone.success,
+        ),
         CommandOutcome.failed
             when result.exitCode == 100 &&
                 intent.source == CommandSource.template &&
                 template?.id == 'dnf-updates' &&
                 intent.command == template?.command =>
-          '已查询到可用更新（DNF 退出码 100）。',
-        CommandOutcome.failed => '执行失败（退出码 ${result.exitCode ?? '未知'}）。',
+          (message: '已查询到可用更新（DNF 退出码 100）', tone: WorkspaceTone.info),
+        CommandOutcome.failed => (
+          message: '执行失败（退出码 ${result.exitCode ?? '未知'}）',
+          tone: WorkspaceTone.error,
+        ),
       };
-      final active = connection.isActive;
       setState(() {
-        _result = active && _draft.text == intent.command
-            ? status
-            : '上次请求：$status';
-        _output = active ? _visibleOutput(result.output) : '';
+        _result = status;
+        _output = connection.isActive ? _visibleOutput(result.output) : '';
       });
     } catch (_) {
       if (mounted && identical(_connection, connection)) {
-        setState(() => _result = '结果未知，远端命令可能仍在执行，请在服务器核对。');
+        setState(() => _result = _unknown);
       }
     } finally {
       if (mounted && identical(_connection, connection)) {
@@ -628,36 +605,45 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final query = _search.text.trim().toLowerCase();
-    final visible = commandTemplates.where((template) {
-      final matches =
-          query.isEmpty ||
-          '${template.title} ${template.category} ${template.command} ${template.explanation}'
-              .toLowerCase()
-              .contains(query);
-      return matches &&
-          (!_favoritesOnly || _library.favorites.contains(template.id));
-    }).toList();
+  Widget build(BuildContext context) => CustomScrollView(
+    controller: _scroll,
+    keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+    slivers: [
+      SliverToBoxAdapter(
+        child: Padding(padding: WorkspaceSpace.page, child: _editor()),
+      ),
+      _TemplateCatalog(
+        library: _library,
+        loading: _loading,
+        choose: _chooseTemplate,
+        guide: _showGuidedTask,
+      ),
+    ],
+  );
+
+  Widget _editor() {
     final connected = _connection?.isActive == true;
-    return ListView(
-      controller: _scroll,
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      padding: const EdgeInsets.all(16),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (!connected) ...[
           const WorkspaceNotice(
             icon: WorkspaceGlyph.linkOff,
-            message: '未连接服务器',
-            description: '可以浏览离线模板并准备草稿。连接后可请求补全，命令需审阅后提交。',
+            message: '离线编辑',
+            description: '可以使用模板和离线补词。连接服务器后才能审阅和提交。',
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: WorkspaceSpace.lg),
+        ],
+        if (_selectedTemplate case final template?) ...[
+          WorkspaceHeading(template.title, detail: template.explanation),
+          const SizedBox(height: WorkspaceSpace.md),
         ],
         Semantics(
+          key: ObjectKey(_draft),
           identifier: 'command-draft',
           child: TextField(
-            key: ObjectKey(_draft),
             controller: _draft,
+            style: WorkspaceType.mono,
             autocorrect: false,
             enableSuggestions: false,
             enableIMEPersonalizedLearning: false,
@@ -666,207 +652,143 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
             maxLength: 4096,
             decoration: const InputDecoration(
               labelText: '命令草稿',
-              border: OutlineInputBorder(),
-              helperText: 'Bash 补全查询命令名或简单路径。相对路径取自 SSH 默认工作目录。',
-              helperMaxLines: 3,
+              hintText: '输入单行命令，或从下方模板开始',
             ),
           ),
         ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            OutlinedButton.icon(
-              onPressed: _completing || _running ? null : _suggestFromCatalog,
-              icon: const WorkspaceIcon(WorkspaceGlyph.menuBookOutlined),
-              label: const Text('离线补词'),
-            ),
-            OutlinedButton.icon(
-              onPressed: connected && !_completing && !_running
-                  ? _complete
-                  : null,
-              icon: const WorkspaceIcon(WorkspaceGlyph.moreHoriz),
-              label: const Text('Bash 补全'),
-            ),
-            if (_completing)
-              TextButton(
-                onPressed: _cancelCompletion,
-                child: const Text('取消补全'),
-              ),
-            FilledButton.icon(
-              onPressed:
-                  connected &&
-                      !_loading &&
-                      !_running &&
-                      _approved == null &&
-                      _draft.text.trim().isNotEmpty &&
-                      (!_draft.value.isComposingRangeValid ||
-                          _draft.value.composing.isCollapsed)
-                  ? _review
-                  : null,
-              icon: const WorkspaceIcon(WorkspaceGlyph.factCheckOutlined),
-              label: Text(_running ? '正在等待结果' : '审阅命令'),
-            ),
-          ],
-        ),
+        if (_approved case final approval?)
+          _approvedActions(approval)
+        else if (_running)
+          const WorkspaceProgress(label: '正在提交并等待远端结果')
+        else
+          _draftActions(connected),
         if (_completionStatus case final status?)
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: WorkspaceNotice(icon: WorkspaceGlyph.code, message: status),
+            padding: const EdgeInsets.symmetric(vertical: WorkspaceSpace.sm),
+            child: _completing
+                ? WorkspaceProgress(label: status)
+                : WorkspaceNotice(icon: WorkspaceGlyph.code, message: status),
           ),
         if (_candidates.isNotEmpty)
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            children: [
-              for (final candidate in _candidates)
-                ActionChip(
-                  label: Text(candidate),
-                  onPressed: () => _applyCandidate(candidate),
-                ),
-            ],
-          ),
-        if (_approved case final approval?) ...[
-          const SizedBox(height: 8),
-          Text('本次审批还可使用 ${approval.remainingSeconds} 秒。'),
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            children: [
-              FilledButton(
-                onPressed: connected ? _submit : null,
-                child: const Text('提交已批准命令'),
-              ),
-              TextButton(
-                onPressed: () => setState(_clearApproval),
-                child: const Text('撤销审批'),
-              ),
-            ],
-          ),
-        ],
-        if (_result != null) ...[
-          const SizedBox(height: 12),
-          WorkspacePanel(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Semantics(header: true, child: const Text('执行结果')),
-                  const SizedBox(height: 8),
-                  Semantics(liveRegion: true, child: Text(_result!)),
-                  if (_output.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    SelectableText(
-                      _output,
-                      style: const TextStyle(fontFamily: 'monospace'),
-                    ),
+          WorkspaceReveal(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (!_localCandidates)
+                  const Text('Bash 候选 · 选择后只替换草稿中的当前词'),
+                Wrap(
+                  spacing: WorkspaceSpace.sm,
+                  runSpacing: WorkspaceSpace.xs,
+                  children: [
+                    for (final candidate in _candidates)
+                      OutlinedButton(
+                        onPressed: () => _applyCandidate(candidate),
+                        child: Text(candidate, style: WorkspaceType.mono),
+                      ),
                   ],
-                ],
-              ),
+                ),
+              ],
             ),
           ),
-        ],
-        const SizedBox(height: 24),
-        Text('常见任务', style: Theme.of(context).textTheme.titleLarge),
-        const Text('选择任务查看说明并准备可编辑的命令。'),
-        Wrap(
-          spacing: 8,
-          runSpacing: 4,
-          children: [
-            for (final id in _guidedTasks)
-              ActionChip(
-                label: Text(templatesById[id]!.title),
-                onPressed: () => _showGuidedTask(templatesById[id]!),
+        if (_result case final result?) ...[
+          const SizedBox(height: WorkspaceSpace.md),
+          WorkspaceReveal(
+            key: ValueKey(result),
+            child: WorkspaceNotice(
+              tone: result.tone,
+              icon: result.tone.icon,
+              message: '上次请求 · ${result.message}',
+            ),
+          ),
+          if (_output.isNotEmpty) ...[
+            const SizedBox(height: WorkspaceSpace.sm),
+            WorkspacePanel(
+              child: Padding(
+                padding: WorkspaceSpace.page,
+                child: SelectableText(
+                  _output,
+                  style: WorkspaceType.mono,
+                  maxLines: 12,
+                ),
               ),
+            ),
           ],
-        ),
-        const SizedBox(height: 24),
-        Text('命令模板', style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: 8),
-        TextField(
-          controller: _search,
-          textInputAction: TextInputAction.search,
-          decoration: InputDecoration(
-            labelText: '搜索命令或用途',
-            prefixIcon: const WorkspaceIcon(WorkspaceGlyph.search),
-            suffixIcon: _search.text.isEmpty
-                ? null
-                : IconButton(
-                    tooltip: '清除命令搜索',
-                    onPressed: _search.clear,
-                    icon: const WorkspaceIcon(WorkspaceGlyph.clear),
-                  ),
-            border: const OutlineInputBorder(),
-          ),
-        ),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('只看收藏'),
-          value: _favoritesOnly,
-          onChanged: _loading
-              ? null
-              : (value) => setState(() => _favoritesOnly = value),
-        ),
-        if (_loading)
-          const LinearProgressIndicator(semanticsLabel: '正在读取收藏和使用历史'),
-        if (!_loading && !_library.persistent)
-          const Text('本次收藏和历史仅保存在当前页面，无法写入本地存储。'),
-        if (visible.isEmpty && !_loading)
-          WorkspaceEmptyState(
-            icon: _favoritesOnly
-                ? WorkspaceGlyph.starBorder
-                : WorkspaceGlyph.search,
-            title: _favoritesOnly && query.isEmpty ? '尚未收藏模板' : '没有匹配的模板',
-          ),
-        for (final template in visible)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: WorkspacePanel(
-              child: ListTile(
-                title: Text(template.title),
-                subtitle: Text(
-                  '${template.category} · ${template.explanation}\n${template.privileges}\n命令：${template.command}',
-                ),
-                isThreeLine: true,
-                onTap: () => _chooseTemplate(template),
-                trailing: IconButton(
-                  tooltip: _library.favorites.contains(template.id)
-                      ? '取消收藏 ${template.title}'
-                      : '收藏 ${template.title}',
-                  onPressed: _loading
-                      ? null
-                      : () => setState(() => _library.toggle(template.id)),
-                  icon: WorkspaceIcon(
-                    _library.favorites.contains(template.id)
-                        ? WorkspaceGlyph.star
-                        : WorkspaceGlyph.starBorder,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        if (!_loading && _library.history.isNotEmpty) ...[
-          const SizedBox(height: 20),
-          Text('最近使用', style: Theme.of(context).textTheme.titleLarge),
-          const Text('仅保存内置模板标识和时间。'),
-          for (final item in _library.history.take(10))
-            ListTile(
-              title: Text(templatesById[item.id]!.title),
-              subtitle: Text(
-                DateTime.fromMillisecondsSinceEpoch(item.timestamp)
-                    .toLocal()
-                    .toString(),
-              ),
-              onTap: () => _chooseTemplate(templatesById[item.id]!),
-            ),
         ],
       ],
     );
   }
 
+  Widget _draftActions(bool connected) => Wrap(
+    spacing: WorkspaceSpace.sm,
+    runSpacing: WorkspaceSpace.xs,
+    children: [
+      ValueListenableBuilder<TextEditingValue>(
+        valueListenable: _draft,
+        builder: (context, value, _) {
+          final ready =
+              connected &&
+              !_loading &&
+              !_completing &&
+              value.text.trim().isNotEmpty &&
+              value.text.length <= 4096 &&
+              (!value.isComposingRangeValid || value.composing.isCollapsed);
+          return FilledButton.icon(
+            onPressed: ready ? _review : null,
+            icon: const WorkspaceIcon(WorkspaceGlyph.factCheckOutlined),
+            label: const Text('审阅命令'),
+          );
+        },
+      ),
+      TextButton(
+        onPressed: _completing ? null : _suggestFromCatalog,
+        child: const Text('离线补词'),
+      ),
+      if (_completing)
+        TextButton(onPressed: _cancelCompletion, child: const Text('取消补全'))
+      else
+        Tooltip(
+          message: '查询服务器上的命令名或简单路径，相对路径从 SSH 默认工作目录开始',
+          child: TextButton(
+            onPressed: connected ? _complete : null,
+            child: const Text('Bash 补全'),
+          ),
+        ),
+    ],
+  );
+
+  Widget _approvedActions(CommandIntent approval) => WorkspaceReveal(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ValueListenableBuilder<int>(
+          valueListenable: _remaining,
+          builder: (context, seconds, _) => Text(
+            '已批准，尚未提交 · 剩余 $seconds 秒',
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+        ),
+        Text(approval.targetLabel, style: WorkspaceType.mono),
+        const SizedBox(height: WorkspaceSpace.sm),
+        Wrap(
+          spacing: WorkspaceSpace.sm,
+          children: [
+            FilledButton(
+              style: _approvalStyle(context, approval),
+              onPressed: _submit,
+              child: Text(approval.highRisk ? '提交高风险命令' : '提交已批准命令'),
+            ),
+            TextButton(
+              onPressed: () => setState(_clearApproval),
+              child: const Text('撤销审批'),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
+
   Future<void> _showGuidedTask(CommandTemplate template) async {
+    if (template.unitFilter) return _chooseTemplate(template);
     final selected = await _showDraftDialog<bool>(
       builder: (dialogContext) => AlertDialog(
         title: Text(template.title),
@@ -876,11 +798,11 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(template.explanation),
-              const SizedBox(height: 8),
+              const SizedBox(height: WorkspaceSpace.sm),
               Text(template.privileges),
-              const SizedBox(height: 12),
+              const SizedBox(height: WorkspaceSpace.md),
               const Text('命令草稿'),
-              SelectableText(template.command),
+              SelectableText(template.command, style: WorkspaceType.mono),
             ],
           ),
         ),
@@ -896,6 +818,6 @@ class _CommandAssistantPageState extends State<CommandAssistantPage> {
         ],
       ),
     );
-    if (selected == true && mounted) await _chooseTemplate(template);
+    if (selected == true && mounted) _useTemplate(template);
   }
 }

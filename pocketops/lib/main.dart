@@ -31,14 +31,22 @@ void main() {
 class PocketOpsCandidate extends StatelessWidget {
   const PocketOpsCandidate({super.key});
 
+  static final _light = workspaceTheme(Brightness.light);
+  static final _dark = workspaceTheme(Brightness.dark);
+
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'PocketOps',
     locale: const Locale('zh', 'CN'),
     supportedLocales: const [Locale('zh', 'CN')],
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
-    theme: workspaceTheme(Brightness.light),
-    darkTheme: workspaceTheme(Brightness.dark),
+    themeAnimationDuration: WorkspaceMotion.duration(
+      context,
+      WorkspaceMotion.panel,
+    ),
+    themeAnimationCurve: WorkspaceMotion.curve,
+    theme: _light,
+    darkTheme: _dark,
     home: const CandidateHome(),
   );
 }

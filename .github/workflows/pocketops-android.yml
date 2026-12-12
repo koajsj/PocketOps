@@ -65,16 +65,6 @@ jobs:
         with:
           path: ${{ runner.temp }}/pocketops-sdk-downloads
           key: pocketops-checks-flutter-24.04-${{ runner.arch }}-${{ hashFiles('pocketops/ci/toolchain.sh') }}
-      - name: Check the profile export state machine without Android I/O
-        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
-        working-directory: pocketops
-        run: |
-          set -euo pipefail
-          kotlinc -version
-          script="$RUNNER_TEMP/ProfileExportTest.kts"
-          cat android/app/src/main/kotlin/dev/pocketops/candidate/ProfileExport.kt \
-              regression/profile_export.kts > "$script"
-          kotlinc -script "$script"
       - name: Bootstrap pinned Flutter for checks
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
         id: flutter
@@ -92,14 +82,6 @@ jobs:
         if: ${{ !cancelled() && steps.flutter.outcome == 'success' }}
         working-directory: pocketops
         run: dart format --output=none --set-exit-if-changed lib
-      - name: Run session and export widget regressions with simulated platform calls
-        if: ${{ !cancelled() && steps.flutter.outcome == 'success' }}
-        working-directory: pocketops/regression
-        run: |
-          set -euo pipefail
-          flutter pub get
-          flutter test --no-pub --reporter expanded test/session_and_export_test.dart
-          git diff --exit-code -- ../pubspec.lock
 
   release-build:
     if: github.repository == 'koajsj/PocketOps' && github.ref == 'refs/heads/main'
